@@ -5,6 +5,7 @@ import { alertDialog, credentialDialog, hostKeyDialog, sessionDialog } from './d
 import { h, icon, uid } from './dom';
 import { keyManagerDialog } from './keyManager';
 import { SessionManager } from './sessionManager';
+import { ProductivityUi } from './productivityUi';
 import { SftpTab } from './sftpTab';
 import { TerminalTab } from './terminalTab';
 
@@ -22,6 +23,23 @@ const byConnection = new Map<string, Tab>();
 let active: Tab | null = null;
 /** The active tab if it is a terminal. */
 const termTab = (): TerminalTab | null => (active instanceof TerminalTab ? active : null);
+let currentKeywords: { re: RegExp; color: string }[] = [];
+
+const productivity = new ProductivityUi(
+  {
+    send(text, toAll) {
+      if (!toAll) return termTab()?.send(text) ? 1 : 0;
+      let n = 0;
+      for (const t of tabs) if (t instanceof TerminalTab && t.send(text)) n++;
+      return n;
+    },
+  },
+  (compiled) => {
+    currentKeywords = compiled;
+    for (const t of tabs) if (t instanceof TerminalTab) t.keywords.setRules(compiled);
+  },
+  () => requestAnimationFrame(() => tabs.forEach((t) => t.refit())),
+);
 
 const tabEvents = {
   onActivate: (t: Tab) => activate(t),
@@ -49,6 +67,7 @@ function openTab(session: SessionConfig, kind: 'terminal' | 'sftp' = 'terminal')
   $('tabbar').append(tab.tabEl);
   tab.mount($('terminals'));
   wireTabDrag(tab);
+  if (tab instanceof TerminalTab) tab.keywords.setRules(currentKeywords);
   activate(tab);
   applyLayout();
   $('workspace').classList.add('has-tabs');
@@ -115,6 +134,11 @@ function wireTabDrag(tab: Tab): void {
 
 api.onData((id, data) => byConnection.get(id)?.handleData(data));
 api.onStatus((id, status, message) => byConnection.get(id)?.setStatus(status, message));
+api.onLogStatus((id, path, error) => {
+  const t = byConnection.get(id);
+  if (t instanceof TerminalTab) t.setLogPath(path);
+  if (error) void alertDialog('Logging', `Could not start the session log: ${error}`);
+});
 api.onTransfer((p) => { const t = byConnection.get(p.connectionId); if (t instanceof SftpTab) t.onProgress(p); });
 api.onHostKeyPrompt(async (p) => api.answerHostKey(p.requestId, await hostKeyDialog(p)));
 api.onCredentialPrompt(async (p) => api.answerCredentials(p.requestId, await credentialDialog(p)));
@@ -166,6 +190,7 @@ function buildToolbar(): void {
   btn('disconnect', 'disconnect', 'Disconnect', 'Disconnect the current tab', () => active?.disconnect());
   btn('clone', 'clone', 'Clone', 'Open another tab for the same session (Ctrl+Shift+T)', () => run('duplicate-tab'));
   btn('sftp', 'folder', 'SFTP', 'Open an SFTP file browser for this session (Alt+P)', () => run('open-sftp'));
+  btn('log', 'log', 'Log', 'Start or stop logging this session to a file (Alt+L)', () => run('toggle-logging'));
   btn('keys', 'key', 'Keys', 'Key Manager (Alt+K)', () => run('key-manager'));
   btn('layout', 'tile', 'Layout', 'Switch between tabbed and tiled layouts (Alt+1 to Alt+4)', () => run('layout-cycle'));
   sep();
@@ -179,7 +204,7 @@ function updateToolbar(): void {
   const connected = active?.status === 'connected' || active?.status === 'connecting';
   toolbarButtons.reconnect && (toolbarButtons.reconnect.disabled = !active || connected);
   toolbarButtons.disconnect && (toolbarButtons.disconnect.disabled = !connected);
-  for (const k of ['copy', 'paste', 'find']) toolbarButtons[k] && (toolbarButtons[k].disabled = !termTab());
+  for (const k of ['copy', 'paste', 'find', 'log']) toolbarButtons[k] && (toolbarButtons[k].disabled = !termTab());
   for (const k of ['clone']) toolbarButtons[k] && (toolbarButtons[k].disabled = !active);
 }
 
@@ -189,6 +214,8 @@ function updateStatusBar(): void {
   $('st-protocol').textContent = t ? (t instanceof SftpTab ? 'SFTP' : PROTOCOL_LABELS[t.session.protocol]) : '';
   $('st-layout').textContent = tabs.length > 1 && layout !== 'tabs' ? LAYOUT_LABELS[layout] : '';
   $('st-term').textContent = t instanceof TerminalTab ? t.session.terminal.terminalType : '';
+  $('st-log').textContent = t instanceof TerminalTab && t.logPath ? 'Logging' : '';
+  $('st-log').title = t instanceof TerminalTab && t.logPath ? t.logPath : '';
   $('st-size').textContent = t instanceof TerminalTab ? `${t.term.cols} × ${t.term.rows}` : '';
 }
 
@@ -272,6 +299,19 @@ async function run(action: MenuAction): Promise<void> {
     case 'zoom-out': return termTab()?.setZoom(-1);
     case 'zoom-reset': return termTab()?.setZoom('reset');
     case 'key-manager': await keyManagerDialog(); return;
+    case 'toggle-logging': {
+      const t = termTab();
+      if (!t || !t.connectionId || t.status !== 'connected') return alertDialog('Logging', 'Connect a terminal session first.');
+      if (t.logPath) { await api.stopLog(t.connectionId); t.setLogPath(null); return; }
+      const r = await api.startLog(t.connectionId);
+      if (r?.ok) t.setLogPath(r.value);
+      else if (r) await alertDialog('Logging', `Could not start the log: ${r.error}`);
+      return;
+    }
+    case 'toggle-button-bar': return productivity.toggleButtonBar();
+    case 'toggle-command-window': return productivity.toggleCommandWindow();
+    case 'keywords': return productivity.editKeywords();
+    case 'add-button': return productivity.editButton();
     case 'open-sftp': {
       const s = active?.session.protocol === 'ssh2' ? active.session : sessions.selectedSession();
       if (s?.protocol === 'ssh2') openSftpTab(s);
@@ -302,3 +342,4 @@ window.addEventListener('beforeunload', () => tabs.forEach((t) => t.disconnect()
 buildToolbar();
 wireSplitter();
 void sessions.load();
+void productivity.load();

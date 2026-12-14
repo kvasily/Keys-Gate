@@ -4,7 +4,7 @@ A free, open-source, cross-platform SSH and terminal client with a session manag
 
 ![SecureKeyRT connected to a session](docs/screenshot.png)
 
-> **Status:** early development (Phase 4). Expect breaking changes.
+> **Status:** early development (Phase 5). Expect breaking changes.
 
 ## Features
 
@@ -21,6 +21,10 @@ Available now:
 - **Port forwarding** per session: local, remote, and dynamic (SOCKS5 proxy), with results shown when you connect
 - **Agent forwarding** (opt-in per session)
 - **SFTP file browser** (Alt+P, the SFTP button, or right-click a saved session): this computer and the server side by side, upload and download files and whole folders, drag and drop between panes or from your desktop, rename, delete, new folder, and a transfer list with progress
+- **Button bar** (View > Button Bar, Alt+B): your own buttons that send text, such as commands or key sequences, to the active session or all sessions
+- **Command window** (View > Command Window, Alt+C): type once and send to the active session or every connected session, with history
+- **Session logging** (Alt+L or the Log button, or automatic per session): plain text with escape codes removed and optional timestamps, or raw bytes; file names can include the session, host and date
+- **Keyword highlighting** (Tools > Keyword Highlighting): color matching words or regular expressions in output; errors, warnings and successes are set up by default
 - **Host key verification** (trust on first use) with a loud warning when a key changes
 - **Saved passwords encrypted** with the OS keychain (DPAPI, Keychain, libsecret), never stored in plain text
 
@@ -31,8 +35,8 @@ Available now:
 | 1 | Session manager, tabbed SSH2 terminal *(done)* |
 | 2 | Telnet, RLogin, Serial; tiled sessions; clone session *(done)* |
 | 3 | Key manager (generate/import keys, agent forwarding); local, remote and dynamic port forwarding *(done)* |
-| 4 | SFTP tab and drag-and-drop file transfer *(this release)* |
-| 5 | Button bar, command window (send to one or all tabs), session logging, keyword highlighting |
+| 4 | SFTP tab and drag-and-drop file transfer *(done)* |
+| 5 | Button bar, command window (send to one or all tabs), session logging, keyword highlighting *(this release)* |
 | 6 | Scripting API, themes, settings import and export |
 
 RLogin servers usually only accept clients from a reserved source port (below 1024). SecureKeyRT tries one first, which works on Windows or with elevated rights, and falls back to a normal port otherwise.
@@ -68,6 +72,8 @@ node scripts/dev-ssh-server.mjs
 | Clone session | Ctrl+Shift+T |
 | Key Manager | Alt+K |
 | Open SFTP tab | Alt+P |
+| Start or stop logging | Alt+L |
+| Button bar / command window | Alt+B / Alt+C |
 | Tabbed / side by side / stacked / grid | Alt+1 / Alt+2 / Alt+3 / Alt+4 |
 
 ## Development
@@ -85,7 +91,7 @@ Layout:
 - `src/renderer` the UI: session manager, tabs, dialogs, terminal
 - `src/shared` types and pure logic shared by both sides
 
-Session data is stored in your user data folder (`sessions.json`, `known_hosts.json`). New keys go to `~/.ssh`; imported keys are copied to `keys/` in the user data folder.
+Session data is stored in your user data folder (`sessions.json`, `known_hosts.json`, `settings.json`). Logs go to `Documents/SecureKeyRT Logs` unless you choose another place. New keys go to `~/.ssh`; imported keys are copied to `keys/` in the user data folder.
 
 ## Legal
 

@@ -36,6 +36,7 @@ const PATHS: Record<string, string> = {
   sidebar: 'M3 4h18v16H3zM9 4v16',
   clone: 'M9 9h11v11H9zM5 15H4V4h11v1',
   key: 'M14 10a4 4 0 1 0-3.5 3.97L9 15.5V18H6.5v2.5H4V18l6.03-6.03A4 4 0 0 0 14 10zM16 8.5h.01',
+  log: 'M6 3h9l4 4v14H6zM14 3v5h5M9 12h7M9 16h7',
   tile: 'M4 4h7v16H4zM13 4h7v7h-7zM13 13h7v7h-7z',
 };
 
