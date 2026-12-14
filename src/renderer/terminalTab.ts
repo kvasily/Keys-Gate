@@ -8,7 +8,7 @@ import { SearchAddon } from '@xterm/addon-search';
 import { WebLinksAddon } from '@xterm/addon-web-links';
 import { Terminal } from '@xterm/xterm';
 import { schemeById, toXtermTheme } from '../shared/themes';
-import { PROTOCOL_LABELS, reconnectDelay, sessionTarget, type ConnectionStatus, type CredentialPrompt, type SessionConfig } from '../shared/types';
+import { DEFAULT_TERMINAL, PROTOCOL_LABELS, reconnectDelay, sessionTarget, type ConnectionStatus, type CredentialPrompt, type SessionConfig } from '../shared/types';
 import { LineReader, promptText } from '../shared/linePrompt';
 import { DEFAULT_BEHAVIOR, findMapping, fontForColumns, webSearchLink, type KeyMapping, type TerminalBehavior } from '../shared/terminalPrefs';
 import { expandAnswerback, unescapeSendText } from '../shared/productivity';
@@ -492,6 +492,10 @@ export class TerminalTab {
     const scheme = schemeById(this.session.terminal.scheme ?? defaultId);
     this.term.options.theme = toXtermTheme(scheme);
     this.termEl.style.background = scheme.background;
+    // A scheme can bring its own font, used only while the session keeps the default font.
+    const usesDefaultFont = this.session.terminal.fontFamily === DEFAULT_TERMINAL.fontFamily;
+    const font = scheme.fontFamily && usesDefaultFont ? scheme.fontFamily : this.session.terminal.fontFamily;
+    if (this.term.options.fontFamily !== font) { this.term.options.fontFamily = font; this.refit(); }
   }
 
   setZoom(delta: number | 'reset'): void {
