@@ -22,6 +22,8 @@ export interface TerminalBehavior {
   cursorBlink: boolean;
   /** Ask before pasting text with more than one line. */
   confirmMultilinePaste: boolean;
+  /** Let the host print through ESC [ 5 i ... ESC [ 4 i (each job opens the print dialog). */
+  hostPrinting: boolean;
 }
 
 export const DEFAULT_BEHAVIOR: TerminalBehavior = {
@@ -34,6 +36,7 @@ export const DEFAULT_BEHAVIOR: TerminalBehavior = {
   cursorStyle: 'block',
   cursorBlink: true,
   confirmMultilinePaste: true,
+  hostPrinting: true,
 };
 
 export function normaliseBehavior(raw: unknown): TerminalBehavior {
@@ -49,6 +52,7 @@ export function normaliseBehavior(raw: unknown): TerminalBehavior {
     cursorStyle: pick(r.cursorStyle, ['block', 'underline', 'bar'] as const, DEFAULT_BEHAVIOR.cursorStyle),
     cursorBlink: typeof r.cursorBlink === 'boolean' ? r.cursorBlink : DEFAULT_BEHAVIOR.cursorBlink,
     confirmMultilinePaste: typeof r.confirmMultilinePaste === 'boolean' ? r.confirmMultilinePaste : DEFAULT_BEHAVIOR.confirmMultilinePaste,
+    hostPrinting: typeof r.hostPrinting === 'boolean' ? r.hostPrinting : DEFAULT_BEHAVIOR.hostPrinting,
   };
 }
 

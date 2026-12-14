@@ -1,6 +1,7 @@
 import type { Duplex } from 'node:stream';
 import { BRK, IAC, TelnetCodec } from '../shared/telnet';
 import { BaseConnection } from './connection';
+import { wrapTls } from './tlsWrap';
 import { describeRoute, openTransport, type Transport } from './transport';
 
 export class TelnetConnection extends BaseConnection {
@@ -11,10 +12,19 @@ export class TelnetConnection extends BaseConnection {
   connect(): void {
     const { host, port } = this.session;
     this.connecting(`Connecting to ${host}:${port}...`);
-    openTransport(this.session, this.host, { progress: (m) => this.progress(m) }).then(
-      (t) => this.attach(t),
-      (err: Error) => this.finish(err.message),
-    );
+    this.open().catch((err: Error) => this.finish(err.message));
+  }
+
+  private async open(): Promise<void> {
+    const progress = (m: string) => this.progress(m);
+    let t = await openTransport(this.session, this.host, { progress });
+    if (this.session.tls?.enabled) {
+      if (this.closedByUser) { t.close(); return this.finish(); }
+      const wrapped = await wrapTls(t, this.session, this.host, progress);
+      t = wrapped.transport;
+      this.host.onInfo?.(this.id, { cipher: wrapped.details.cipher, tls: wrapped.details });
+    }
+    this.attach(t);
   }
 
   private attach(t: Transport): void {
@@ -36,7 +46,7 @@ export class TelnetConnection extends BaseConnection {
     socket.on('close', () => { t.close(); this.finish(); });
     this.flush();
     const via = describeRoute(this.session.proxy);
-    this.connected(`Connected to ${host} (Telnet)${via ? ' ' + via : ''}`);
+    this.connected(`Connected to ${host} (Telnet${this.session.tls?.enabled ? ' over TLS' : ''})${via ? ' ' + via : ''}`);
   }
 
   write(data: string): void {

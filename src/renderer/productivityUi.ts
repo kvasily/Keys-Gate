@@ -394,6 +394,7 @@ export class ProductivityUi {
       const right = sel([['paste-or-copy', 'Copy if text is selected, otherwise paste'], ['menu', 'Show a menu'], ['paste', 'Always paste']], b.rightClick);
       const middle = check(b.middleClickPaste);
       const confirmPaste = check(b.confirmMultilinePaste);
+      const hostPrint = check(b.hostPrinting);
       const words = h('input', { type: 'text', value: b.wordSeparators, spellcheck: 'false' });
       const bell = sel([['none', 'Off'], ['visual', 'Flash the terminal'], ['sound', 'Play a short tone'], ['both', 'Flash and tone']], b.bell);
       const cursor = sel([['block', 'Block'], ['underline', 'Underline'], ['bar', 'Bar']], b.cursorStyle);
@@ -408,7 +409,7 @@ export class ProductivityUi {
         autoLock: Number(autoLock.value),
         b: {
           altSendsMeta: alt.checked, copyOnSelect: copySel.checked, rightClick: right.value as TerminalBehavior['rightClick'],
-          middleClickPaste: middle.checked, confirmMultilinePaste: confirmPaste.checked, wordSeparators: words.value,
+          middleClickPaste: middle.checked, confirmMultilinePaste: confirmPaste.checked, wordSeparators: words.value, hostPrinting: hostPrint.checked,
           bell: bell.value as TerminalBehavior['bell'], cursorStyle: cursor.value as TerminalBehavior['cursorStyle'], cursorBlink: blink.checked,
         },
       });
@@ -420,6 +421,7 @@ export class ProductivityUi {
           ...row('Right click', right),
           ...row('Middle click', middle, 'Paste'),
           ...row('Paste safety', confirmPaste, 'Ask before pasting more than one line'),
+          ...row('Host printing', hostPrint, 'Let the remote host print (opens the print dialog for each job)'),
           ...row('Word characters', words),
           h('span', {}), h('span', { class: 'muted small' }, 'Double-click selection stops at these characters.'),
           ...row('Bell', bell),
