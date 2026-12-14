@@ -66,7 +66,9 @@ export class SerialConnection extends BaseConnection {
       if (rest) this.data(Buffer.from(rest, 'latin1'));
     });
     port.on('error', (err: Error) => this.finish(err.message));
-    port.on('close', () => this.finish());
+    // serialport passes an error with `disconnected` set when the device went away (unplugged
+    // USB adapter): report it as an error so auto-reconnect can bring the session back.
+    port.on('close', (err?: Error & { disconnected?: boolean }) => this.finish(err?.disconnected ? 'The serial device was disconnected.' : undefined));
     port.open((err) => {
       if (err) return this.finish(err.message);
       const settings = `${opts.baudRate} ${opts.dataBits}${opts.parity[0].toUpperCase()}${opts.stopBits}`;
