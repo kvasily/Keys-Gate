@@ -1,6 +1,7 @@
 import type { SerialPort as SerialPortType } from 'serialport';
 import { DEFAULT_SERIAL, translateNewline } from '../shared/types';
 import { BaseConnection } from './connection';
+import { DEFAULT_MODEM, ModemDialer } from '../shared/modem';
 
 type SerialModule = typeof import('serialport');
 let serialModule: SerialModule | null | undefined;
@@ -18,6 +19,11 @@ export function loadSerial(): SerialModule | null {
   return serialModule;
 }
 
+/** Tests use a stand-in for the native module. */
+export function setSerialModule(mod: SerialModule | null | undefined): void {
+  serialModule = mod;
+}
+
 export async function listSerialPorts(): Promise<{ path: string; description: string }[]> {
   const mod = loadSerial();
   if (!mod) return [];
@@ -30,6 +36,10 @@ export async function listSerialPorts(): Promise<{ path: string; description: st
 
 export class SerialConnection extends BaseConnection {
   private port: SerialPortType | null = null;
+  /** Set while a modem is dialing. */
+  private dialer: ModemDialer | null = null;
+  /** The call went through a modem, so closing hangs up. */
+  private viaModem = false;
 
   connect(): void {
     const opts = { ...DEFAULT_SERIAL, ...this.session.serial };
@@ -49,18 +59,45 @@ export class SerialConnection extends BaseConnection {
       autoOpen: false,
     });
     this.port = port;
-    port.on('data', (chunk: Buffer) => this.data(chunk));
+    port.on('data', (chunk: Buffer) => {
+      const dialer = this.dialer;
+      if (!dialer) return this.data(chunk);
+      const rest = dialer.feed(chunk.toString('latin1'));
+      if (rest) this.data(Buffer.from(rest, 'latin1'));
+    });
     port.on('error', (err: Error) => this.finish(err.message));
     port.on('close', () => this.finish());
     port.open((err) => {
       if (err) return this.finish(err.message);
       const settings = `${opts.baudRate} ${opts.dataBits}${opts.parity[0].toUpperCase()}${opts.stopBits}`;
+      if (opts.modem?.phone) return this.dial(port, opts.path, settings);
       this.connected(`Connected to ${opts.path} (${settings})`);
     });
   }
 
+  private dial(port: SerialPortType, path: string, settings: string): void {
+    const modem = { ...DEFAULT_MODEM, ...this.session.serial!.modem };
+    this.connecting(`Dialing ${modem.phone} through the modem on ${path}...`);
+    this.dialer = new ModemDialer(modem, {
+      send: (text) => { if (port.isOpen) port.write(text); },
+      progress: (text) => this.progress(text),
+      later: (fn, ms) => { const t = setTimeout(fn, ms); return () => clearTimeout(t); },
+      done: (ok, message) => {
+        this.dialer = null;
+        if (ok) {
+          this.viaModem = true;
+          this.connected(`${message} on ${path} (${settings})`);
+        } else {
+          this.finish(message);
+          if (port.isOpen) port.close();
+        }
+      },
+    });
+    this.dialer.start();
+  }
+
   write(data: string): void {
-    if (!this.port?.isOpen) return;
+    if (!this.port?.isOpen || this.dialer) return;
     const opts = { ...DEFAULT_SERIAL, ...this.session.serial };
     const text = translateNewline(data, opts.newline);
     this.port.write(this.encodeText(text));
@@ -85,7 +122,25 @@ export class SerialConnection extends BaseConnection {
 
   close(): void {
     this.closedByUser = true;
-    if (this.port?.isOpen) this.port.close();
+    const port = this.port;
+    if (this.dialer) { this.dialer.cancel(); return; }
+    if (port?.isOpen && this.viaModem && this.session.serial?.modem?.hangup !== false) {
+      // Hang up: a second of quiet, +++ to reach command mode, another second, then ATH0.
+      this.viaModem = false;
+      setTimeout(() => {
+        if (!port.isOpen) return;
+        port.write('+++');
+        setTimeout(() => {
+          if (!port.isOpen) return;
+          port.write('ATH0\r', () => setTimeout(() => { if (port.isOpen) port.close(); else this.finish(); }, 300));
+        }, SerialConnection.guardMs);
+      }, SerialConnection.guardMs);
+      return;
+    }
+    if (port?.isOpen) port.close();
     else this.finish();
   }
+
+  /** The guard time around +++ (Hayes S12 default: one second). Shorter in tests. */
+  static guardMs = 1100;
 }

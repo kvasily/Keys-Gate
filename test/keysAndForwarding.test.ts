@@ -44,7 +44,7 @@ describe('key store', () => {
       if (utils.parseKey(readFileSync(k.path)) instanceof Error) unreadable++;
     }
     expect(unreadable).toBe(0);
-  });
+  }, 60_000); // writes 1500 files; slow on Windows runners
 
   it('fingerprints a public key line like OpenSSH', () => {
     const line = keyPair('ed25519').public;
