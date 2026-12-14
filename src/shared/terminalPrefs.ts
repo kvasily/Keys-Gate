@@ -158,6 +158,11 @@ export const KEYMAP_PRESETS: { label: string; mapping: Omit<KeyMapping, 'id'> }[
   { label: 'Shift+Insert pastes', mapping: { key: 'Shift+Insert', kind: 'action', action: 'paste' } },
   { label: 'Ctrl+Insert copies', mapping: { key: 'Ctrl+Insert', kind: 'action', action: 'copy' } },
   { label: 'Ctrl+Break sends a break (Ctrl+C)', mapping: { key: 'Ctrl+Pause', kind: 'send', text: '\\x03' } },
+  { label: 'Delete sends DEL (0x7F) instead of ESC [3~', mapping: { key: 'Delete', kind: 'send', text: '\\x7f' } },
+  { label: 'Home sends ESC [1~ (VT220 Find)', mapping: { key: 'Home', kind: 'send', text: '\\x1b[1~' } },
+  { label: 'End sends ESC [4~ (VT220 Select)', mapping: { key: 'End', kind: 'send', text: '\\x1b[4~' } },
+  { label: 'Ctrl+Shift+C copies', mapping: { key: 'Ctrl+Shift+C', kind: 'action', action: 'copy' } },
+  { label: 'Ctrl+Shift+V pastes', mapping: { key: 'Ctrl+Shift+V', kind: 'action', action: 'paste' } },
 ];
 
 // ---------- tab groups and send targets ----------

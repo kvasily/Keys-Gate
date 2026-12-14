@@ -11,7 +11,7 @@ import { schemeById, toXtermTheme } from '../shared/themes';
 import { PROTOCOL_LABELS, reconnectDelay, sessionTarget, type ConnectionStatus, type CredentialPrompt, type SessionConfig } from '../shared/types';
 import { LineReader, promptText } from '../shared/linePrompt';
 import { DEFAULT_BEHAVIOR, findMapping, fontForColumns, webSearchLink, type KeyMapping, type TerminalBehavior } from '../shared/terminalPrefs';
-import { unescapeSendText } from '../shared/productivity';
+import { expandAnswerback, unescapeSendText } from '../shared/productivity';
 import { PrintCapture, printableText } from '../shared/printCapture';
 import type { MenuAction } from '../shared/api';
 import { confirmDialog } from './dialogs';
@@ -252,7 +252,7 @@ export class TerminalTab {
 
   /** Replies to ENQ with the session's answerback text (even while the tab is locked, like a real terminal). */
   private answerback(): void {
-    if (this.connectionId && this.status === 'connected') window.skrt.write(this.connectionId, unescapeSendText(this.session.terminal.answerback!));
+    if (this.connectionId && this.status === 'connected') window.skrt.write(this.connectionId, unescapeSendText(expandAnswerback(this.session.terminal.answerback!, this.session)));
   }
 
   private async printJob(bytes: Uint8Array, kind: 'controller' | 'auto'): Promise<void> {

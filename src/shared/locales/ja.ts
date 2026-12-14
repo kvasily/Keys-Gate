@@ -134,4 +134,9 @@ export const ja: Record<string, string> = {
   'Mainframe applications print to this computer. A job ends when the host says so, or after this many seconds without data (0: only when the host says so).': 'メインフレームのアプリケーションがこのコンピューターに印刷します。ジョブはホストが終了を通知したとき、またはこの秒数データが届かなかったときに終了します (0: ホストの通知時のみ)。',
   "Go to the host's command line first (TSO READY, the CMS Ready prompt, or a clear CICS screen). The command is typed at the cursor.": '先にホストのコマンド行 (TSO の READY、CMS の Ready プロンプト、または消去した CICS 画面) に移動してください。コマンドはカーソル位置に入力されます。',
   'Connect a TN3270 tab first.': '先に TN3270 タブを接続してください。',
+  "Text sent when the host asks for the terminal's identity (ENQ). \\r and \\n work, and %n, %h, %u and %p give the session name, host, username and port.": 'ホストが端末の識別を要求したとき (ENQ) に送るテキスト。\\r と \\n が使えます。%n、%h、%u、%p はセッション名、ホスト、ユーザー名、ポートになります。',
+  'Delete sends DEL (0x7F) instead of ESC [3~': 'Delete で ESC [3~ の代わりに DEL (0x7F) を送る', 'Home sends ESC [1~ (VT220 Find)': 'Home で ESC [1~ を送る (VT220 の Find)',
+  'End sends ESC [4~ (VT220 Select)': 'End で ESC [4~ を送る (VT220 の Select)', 'Ctrl+Shift+C copies': 'Ctrl+Shift+C でコピー', 'Ctrl+Shift+V pastes': 'Ctrl+Shift+V で貼り付け',
+  'Backspace sends Ctrl+H (some network gear)': 'Backspace で Ctrl+H を送る (一部のネットワーク機器)', 'Shift+Insert pastes': 'Shift+Insert で貼り付け', 'Ctrl+Insert copies': 'Ctrl+Insert でコピー',
+  'Ctrl+Break sends a break (Ctrl+C)': 'Ctrl+Break でブレーク (Ctrl+C) を送る',
 };

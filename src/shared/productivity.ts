@@ -339,3 +339,12 @@ export function findKeywordMatches(line: string, compiled: { re: RegExp; color: 
   }
   return taken.sort((a, b) => a.start - b.start);
 }
+
+/**
+ * The answerback text with session variables filled in: %n session name, %h host, %u username,
+ * %p port, %% a percent sign. Escapes such as \r are handled by unescapeSendText afterwards.
+ */
+export function expandAnswerback(text: string, s: { name: string; host: string; username?: string; port: number }): string {
+  return text.replace(/%([nhup%])/g, (_m, c: string) =>
+    c === 'n' ? s.name : c === 'h' ? s.host : c === 'u' ? (s.username ?? '') : c === 'p' ? String(s.port || '') : '%');
+}
