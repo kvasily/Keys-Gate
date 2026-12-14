@@ -10,6 +10,8 @@ export interface ConnectionHost {
   /** Resolves with one answer per prompt, or null if the user cancelled. */
   askCredentials(prompt: CredentialPrompt): Promise<string[] | null>;
   decryptPassword(encrypted: string): string | null;
+  /** Looks up a saved session by id (used for jump hosts). */
+  resolveSession?(id: string): SessionConfig | undefined;
   onData(connectionId: string, data: Uint8Array): void;
   onStatus(connectionId: string, status: ConnectionStatus, message?: string): void;
 }
@@ -58,15 +60,20 @@ export abstract class BaseConnection implements Connection {
     this.host.onStatus(this.id, 'connected', message);
   }
 
+  /** A grey progress line in the terminal, e.g. while going through a proxy. */
+  protected progress(message: string): void {
+    if (message) this.host.onData(this.id, Buffer.from(`\x1b[90m${message.replace(/\r?\n/g, '\r\n')}\x1b[0m\r\n`));
+  }
+
   protected data(bytes: Uint8Array): void {
     if (bytes.length) this.host.onData(this.id, bytes);
   }
 
   /** Reports the final status once. An error after a user-initiated close counts as a disconnect. */
-  protected finish(error?: string): void {
+  protected finish(error?: string, closedMessage?: string): void {
     if (this.ended) return;
     this.ended = true;
     if (error && !this.closedByUser) this.host.onStatus(this.id, 'error', error);
-    else this.host.onStatus(this.id, 'disconnected', this.opened ? 'Connection closed.' : 'Disconnected.');
+    else this.host.onStatus(this.id, 'disconnected', closedMessage ?? (this.opened ? 'Connection closed.' : 'Disconnected.'));
   }
 }

@@ -1,15 +1,70 @@
 // Types shared between the main process, preload bridge and renderer.
 
-export type Protocol = 'ssh2' | 'telnet' | 'rlogin' | 'serial';
+export type Protocol = 'ssh2' | 'telnet' | 'rlogin' | 'serial' | 'local';
 
 export const PROTOCOL_LABELS: Record<Protocol, string> = {
   ssh2: 'SSH2',
   telnet: 'Telnet',
   rlogin: 'RLogin',
   serial: 'Serial',
+  local: 'Local shell',
 };
 
-export const DEFAULT_PORTS: Record<Protocol, number> = { ssh2: 22, telnet: 23, rlogin: 513, serial: 0 };
+export const DEFAULT_PORTS: Record<Protocol, number> = { ssh2: 22, telnet: 23, rlogin: 513, serial: 0, local: 0 };
+
+/** Protocols that open a TCP connection to host:port, and so can go through a proxy or jump host. */
+export function isNetworkProtocol(p: Protocol): boolean {
+  return p === 'ssh2' || p === 'telnet' || p === 'rlogin';
+}
+
+export interface LocalShellOptions {
+  /** Program to run, e.g. powershell.exe, /bin/zsh, wsl.exe */
+  shell: string;
+  args: string[];
+  /** Starting folder; empty means the home folder. */
+  cwd?: string;
+}
+
+export interface ShellInfo {
+  name: string;
+  shell: string;
+  args: string[];
+}
+
+/**
+ * How a network session reaches its host.
+ * jump:    open an SSH connection to another saved session and tunnel through it (can chain).
+ * socks4 / socks5 / http: connect through a proxy server (http uses CONNECT).
+ * command: run a local program and talk to the host over its stdin/stdout (%h host, %p port, %r user).
+ */
+export type ProxyType = 'none' | 'jump' | 'socks4' | 'socks5' | 'http' | 'command';
+
+export interface ProxyConfig {
+  type: ProxyType;
+  /** jump: id of the saved SSH2 session to go through */
+  jumpSessionId?: string;
+  host?: string;
+  port?: number;
+  username?: string;
+  /** Proxy password, encrypted with the OS keychain, base64. */
+  encryptedPassword?: string;
+  command?: string;
+}
+
+export const PROXY_DEFAULT_PORTS: Partial<Record<ProxyType, number>> = { socks4: 1080, socks5: 1080, http: 8080 };
+
+export interface ReconnectOptions {
+  enabled: boolean;
+  /** Give up after this many attempts in a row. */
+  maxAttempts: number;
+}
+
+export const DEFAULT_RECONNECT: ReconnectOptions = { enabled: false, maxAttempts: 10 };
+
+/** Seconds to wait before reconnect attempt n (1-based): 2, 4, 8, 16, then 30. */
+export function reconnectDelay(attempt: number): number {
+  return Math.min(30, 2 ** Math.max(1, attempt));
+}
 
 export interface SerialOptions {
   path: string; // COM3, /dev/ttyUSB0
@@ -78,6 +133,9 @@ export interface SessionConfig {
   logonScript?: string;
   logging?: import('./productivity').LogOptions;
   forwards?: PortForward[];
+  local?: LocalShellOptions;
+  proxy?: ProxyConfig;
+  reconnect?: ReconnectOptions;
   description?: string;
 }
 
@@ -150,6 +208,7 @@ export function newSession(partial: Partial<SessionConfig> & { id: string }): Se
 /** Short "where" text for a session, used in tooltips and the tree. */
 export function sessionTarget(s: SessionConfig): string {
   if (s.protocol === 'serial') return `${s.serial?.path ?? '?'} ${s.serial?.baudRate ?? ''}`.trim();
+  if (s.protocol === 'local') return s.local?.shell ? s.local.shell.split(/[\\/]/).pop()! : '';
   const port = s.port !== DEFAULT_PORTS[s.protocol] ? `:${s.port}` : '';
   return `${s.username ? s.username + '@' : ''}${s.host}${port}`;
 }

@@ -4,7 +4,7 @@ import { SearchAddon } from '@xterm/addon-search';
 import { WebLinksAddon } from '@xterm/addon-web-links';
 import { Terminal } from '@xterm/xterm';
 import { schemeById, toXtermTheme } from '../shared/themes';
-import { PROTOCOL_LABELS, sessionTarget, type ConnectionStatus, type SessionConfig } from '../shared/types';
+import { PROTOCOL_LABELS, reconnectDelay, sessionTarget, type ConnectionStatus, type SessionConfig } from '../shared/types';
 import { h } from './dom';
 import { KeywordHighlighter } from './keywordHighlighter';
 
@@ -27,6 +27,9 @@ export class TerminalTab {
   readonly keywords: KeywordHighlighter;
   logPath: string | null = null;
   private readonly recBadge: HTMLSpanElement;
+  /** Auto-reconnect state: attempts so far in this outage, and the pending timer. */
+  private retry = { attempt: 0, timer: 0 as ReturnType<typeof setTimeout> | 0, wasConnected: false };
+  private userDisconnected = false;
 
   constructor(
     readonly session: SessionConfig,
@@ -65,7 +68,10 @@ export class TerminalTab {
 
     this.term.onData((d) => {
       if (this.connectionId && this.status === 'connected') window.skrt.write(this.connectionId, d);
-      else if (d === '\r' && (this.status === 'disconnected' || this.status === 'error')) void this.connect();
+      else if (this.status === 'disconnected' || this.status === 'error') {
+        if (d === '\r') { this.cancelRetry(); void this.connect(); }
+        else if (d === '\x1b' && this.retry.timer) { this.cancelRetry(); this.term.write('\x1b[90mAuto reconnect cancelled. Press Enter to reconnect.\x1b[0m\r\n'); }
+      }
     });
     this.term.onResize(({ cols, rows }) => {
       if (this.connectionId) window.skrt.resize(this.connectionId, cols, rows);
@@ -94,6 +100,9 @@ export class TerminalTab {
   }
 
   async connect(): Promise<void> {
+    this.userDisconnected = false;
+    if (this.retry.timer) clearTimeout(this.retry.timer);
+    this.retry.timer = 0;
     const target = sessionTarget(this.session);
     this.setStatus('connecting', `Connecting to ${target}...`);
     this.term.write(`\x1b[90mConnecting to ${target} (${PROTOCOL_LABELS[this.session.protocol]})...\x1b[0m\r\n`);
@@ -102,6 +111,8 @@ export class TerminalTab {
   }
 
   disconnect(): void {
+    this.userDisconnected = true;
+    this.cancelRetry();
     if (this.connectionId && (this.status === 'connected' || this.status === 'connecting')) window.skrt.close(this.connectionId);
   }
 
@@ -129,11 +140,42 @@ export class TerminalTab {
     this.statusMessage = message;
     this.dot.className = `dot ${status}`;
     this.paneDot.className = `dot ${status}`;
+    if (status === 'connected') this.retry = { attempt: 0, timer: 0, wasConnected: true };
     if ((status === 'disconnected' || status === 'error') && was !== status) {
       const color = status === 'error' ? '31' : '90';
-      this.term.write(`\r\n\x1b[${color}m${message || 'Disconnected.'}\x1b[0m\r\n\x1b[90mPress Enter to reconnect.\x1b[0m\r\n`);
+      this.term.write(`\r\n\x1b[${color}m${message || 'Disconnected.'}\x1b[0m\r\n`);
+      if (!this.scheduleRetry(status)) this.term.write('\x1b[90mPress Enter to reconnect.\x1b[0m\r\n');
     }
     this.events.onChange(this);
+  }
+
+  /** True while an automatic reconnect is waiting. */
+  get reconnecting(): boolean {
+    return !!this.retry.timer;
+  }
+
+  /**
+   * Starts the next automatic reconnect when the session asks for it and the connection dropped
+   * on its own (an error after it had been up). Returns whether one was scheduled.
+   */
+  private scheduleRetry(status: ConnectionStatus): boolean {
+    const opts = this.session.reconnect;
+    if (!opts?.enabled || this.userDisconnected || status !== 'error' || !this.retry.wasConnected) return false;
+    if (this.retry.attempt >= opts.maxAttempts) {
+      this.term.write(`\x1b[33mGave up after ${opts.maxAttempts} reconnect attempts.\x1b[0m\r\n`);
+      this.retry.wasConnected = false;
+      return false;
+    }
+    this.retry.attempt += 1;
+    const wait = reconnectDelay(this.retry.attempt);
+    this.term.write(`\x1b[90mReconnecting in ${wait}s (attempt ${this.retry.attempt} of ${opts.maxAttempts}). Press Enter to retry now or Esc to cancel.\x1b[0m\r\n`);
+    this.retry.timer = setTimeout(() => { this.retry.timer = 0; void this.connect(); }, wait * 1000);
+    return true;
+  }
+
+  private cancelRetry(): void {
+    if (this.retry.timer) clearTimeout(this.retry.timer);
+    this.retry = { attempt: 0, timer: 0, wasConnected: false };
   }
 
   setActive(active: boolean): void {
@@ -170,6 +212,7 @@ export class TerminalTab {
 
   dispose(): void {
     this.disconnect();
+    this.cancelRetry();
     this.resizeObserver.disconnect();
     this.keywords.dispose();
     this.term.dispose();

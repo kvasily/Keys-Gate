@@ -1,9 +1,9 @@
 // Modal dialogs: all built on one <dialog> element, one at a time, queued.
-import type { AuthMethod, CredentialPrompt, ForwardType, HostKeyDecision, HostKeyPrompt, PortForward, Protocol, SerialOptions, SessionConfig } from '../shared/types';
+import type { AuthMethod, CredentialPrompt, ForwardType, HostKeyDecision, HostKeyPrompt, PortForward, Protocol, ProxyConfig, ProxyType, SerialOptions, SessionConfig, ShellInfo } from '../shared/types';
 import { validateForward } from '../shared/forwarding';
 import { DEFAULT_LOG, type LogOptions } from '../shared/productivity';
 import { SCHEMES } from '../shared/themes';
-import { DEFAULT_PORTS, DEFAULT_SERIAL, PROTOCOL_LABELS, newSession } from '../shared/types';
+import { DEFAULT_PORTS, DEFAULT_RECONNECT, DEFAULT_SERIAL, PROTOCOL_LABELS, PROXY_DEFAULT_PORTS, isNetworkProtocol, newSession } from '../shared/types';
 import { h, uid } from './dom';
 
 const dlg = () => document.getElementById('dialog') as HTMLDialogElement;
@@ -125,13 +125,40 @@ export interface SessionDialogResult {
  * Session properties. mode 'quick' offers Connect with an optional Save; mode 'edit' saves only;
  * mode 'new' saves, with an extra Save and Connect.
  */
+export interface SessionDialogDeps {
+  encrypt: (plain: string) => Promise<string | null>;
+  chooseKey: () => Promise<string | null>;
+  listSerial?: () => Promise<{ path: string; description: string }[]>;
+  listShells?: () => Promise<ShellInfo[]>;
+  /** Saved sessions, offered as jump hosts. */
+  savedSessions?: SessionConfig[];
+}
+
+const PROXY_LABELS: Record<ProxyType, string> = {
+  none: 'None (connect directly)',
+  jump: 'Jump host (another saved SSH2 session)',
+  socks5: 'SOCKS5 proxy',
+  socks4: 'SOCKS4 / 4a proxy',
+  http: 'HTTP proxy (CONNECT)',
+  command: 'Proxy command',
+};
+
+/** Splits a command-line argument string, honouring double quotes. */
+export function splitArgs(text: string): string[] {
+  const out: string[] = [];
+  const re = /"([^"]*)"|(\S+)/g;
+  for (let m = re.exec(text); m; m = re.exec(text)) out.push(m[1] ?? m[2]);
+  return out;
+}
+
+const joinArgs = (args: string[]) => args.map((a) => (/\s/.test(a) || !a ? `"${a}"` : a)).join(' ');
+
 export function sessionDialog(
   initial: SessionConfig,
   mode: 'quick' | 'edit' | 'new',
-  encrypt: (plain: string) => Promise<string | null>,
-  chooseKey: () => Promise<string | null>,
-  listSerial: () => Promise<{ path: string; description: string }[]> = async () => [],
+  deps: SessionDialogDeps,
 ): Promise<SessionDialogResult | null> {
+  const { encrypt, chooseKey, listSerial = async () => [], listShells = async () => [], savedSessions = [] } = deps;
   return modal<SessionDialogResult | null>((done) => {
     const s: SessionConfig = structuredClone(initial);
     const el = <K extends keyof HTMLElementTagNameMap>(tag: K, attrs: Record<string, string | number | boolean | undefined> = {}) =>
@@ -249,6 +276,63 @@ export function sessionDialog(
     const stopBits = choice([1, 1.5, 2], ser.stopBits);
     const flow = choice(['none', 'rtscts', 'xonxoff'], ser.flowControl);
     const row = (label: string, field: Node) => h('div', { class: 'row' }, h('label', {}, label), field);
+
+    // Local shell
+    const shellPath = el('input', { type: 'text', value: s.local?.shell ?? '', spellcheck: 'false', placeholder: 'Default shell', list: 'local-shells' });
+    const shellList = h('datalist', { id: 'local-shells' });
+    const shellArgs = el('input', { type: 'text', value: joinArgs(s.local?.args ?? []), spellcheck: 'false', placeholder: 'Optional' });
+    const shellCwd = el('input', { type: 'text', value: s.local?.cwd ?? '', spellcheck: 'false', placeholder: 'Home folder' });
+    void listShells().then((shells) => {
+      shellList.replaceChildren(...shells.map((x) => h('option', { value: x.shell }, x.name)));
+      shellPath.addEventListener('change', () => {
+        const hit = shells.find((x) => x.shell === shellPath.value);
+        if (hit && !shellArgs.value) shellArgs.value = joinArgs(hit.args);
+      });
+    });
+    const localRows = [row('Shell', h('div', {}, shellPath, shellList)), row('Arguments', shellArgs), row('Start in', shellCwd)];
+
+    // Proxy / jump host
+    const px: ProxyConfig = { type: 'none', ...s.proxy };
+    const proxyType = el('select');
+    for (const [v, l] of Object.entries(PROXY_LABELS)) proxyType.append(h('option', { value: v, selected: v === px.type }, l));
+    const jumpSel = el('select');
+    const jumpChoices = savedSessions.filter((x) => x.protocol === 'ssh2' && x.id !== s.id);
+    jumpSel.append(h('option', { value: '' }, jumpChoices.length ? 'Choose a session...' : 'No saved SSH2 sessions yet'),
+      ...jumpChoices.map((x) => h('option', { value: x.id, selected: x.id === px.jumpSessionId }, `${x.name} (${x.username ? x.username + '@' : ''}${x.host})`)));
+    const proxyHost = el('input', { type: 'text', value: px.host ?? '', spellcheck: 'false', placeholder: 'proxy hostname or IP' });
+    const proxyPort = el('input', { type: 'number', value: px.port ?? '', min: 1, max: 65535 });
+    const proxyUser = el('input', { type: 'text', value: px.username ?? '', spellcheck: 'false', placeholder: 'Optional' });
+    const proxyPass = el('input', { type: 'password', autocomplete: 'off', placeholder: px.encryptedPassword ? '(saved, type to replace)' : 'Optional, saved encrypted' });
+    const proxyClear = el('input', { type: 'checkbox' });
+    const proxyCmd = el('input', { type: 'text', value: px.command ?? '', spellcheck: 'false', placeholder: 'e.g. ncat --proxy-type socks5 --proxy gw:1080 %h %p' });
+    const proxyRows: Record<string, HTMLElement[]> = {
+      jump: [h('label', {}, 'Jump session'), jumpSel,
+        h('span', {}), h('span', { class: 'muted small' }, 'This session is opened through an SSH connection to the chosen session. That session can use a jump host too, to chain several hops.')],
+      server: [h('label', {}, 'Proxy server'), proxyHost, h('label', {}, 'Proxy port'), proxyPort,
+        h('label', {}, 'Proxy username'), proxyUser, h('label', {}, 'Proxy password'), proxyPass,
+        h('span', {}), h('div', { class: 'inline' }, proxyClear, h('span', {}, 'Forget the saved proxy password'))],
+      command: [h('label', {}, 'Command'), proxyCmd,
+        h('span', {}), h('span', { class: 'muted small' }, 'Runs on this computer; the session talks to it over standard input and output. %h is the host, %p the port, %r the username.')],
+    };
+    const applyProxy = () => {
+      const t = proxyType.value as ProxyType;
+      for (const x of proxyRows.jump) x.hidden = t !== 'jump';
+      for (const x of proxyRows.server) x.hidden = !(t === 'socks4' || t === 'socks5' || t === 'http');
+      for (const x of proxyRows.command) x.hidden = t !== 'command';
+      proxyPort.placeholder = String(PROXY_DEFAULT_PORTS[t] ?? '');
+      proxyPass.disabled = t === 'socks4';
+    };
+    proxyType.onchange = applyProxy;
+    applyProxy();
+
+    // Auto-reconnect
+    const rc = { ...DEFAULT_RECONNECT, ...s.reconnect };
+    const reconnectOn = el('input', { type: 'checkbox', checked: rc.enabled });
+    const reconnectMax = el('input', { type: 'number', value: rc.maxAttempts, min: 1, max: 1000 });
+    const reconnectRow: HTMLElement[] = [
+      h('label', {}, 'Auto reconnect'), h('div', { class: 'inline' }, reconnectOn, h('span', {}, 'Reconnect automatically if the connection drops')),
+      h('label', {}, 'Attempts'), h('div', { class: 'inline' }, reconnectMax, h('span', { class: 'muted small' }, 'Waits 2, 4, 8, 16, then 30 seconds between tries')),
+    ];
     const netRows = [row('Hostname', host), row('Port', port)];
     const userRow = row('Username', user);
     const serialRows = [
@@ -261,17 +345,23 @@ export function sessionDialog(
       const pr = protocol.value as Protocol;
       if (Number(port.value) === DEFAULT_PORTS[currentProtocol] || !port.value) port.value = String(DEFAULT_PORTS[pr]);
       currentProtocol = pr;
-      for (const r of netRows) r.hidden = pr === 'serial';
-      userRow.hidden = pr === 'serial' || pr === 'telnet';
+      for (const r of netRows) r.hidden = !isNetworkProtocol(pr);
+      userRow.hidden = !isNetworkProtocol(pr) || pr === 'telnet';
       for (const r of serialRows) r.hidden = pr !== 'serial';
-      for (const b of tabs.children) if (b.textContent === 'Authentication' || b.textContent === 'Port Forwarding') (b as HTMLElement).hidden = pr !== 'ssh2';
+      for (const r of localRows) r.hidden = pr !== 'local';
+      for (const b of tabs.children) {
+        const t = b.textContent;
+        if (t === 'Authentication' || t === 'Port Forwarding') (b as HTMLElement).hidden = pr !== 'ssh2';
+        if (t === 'Proxy') (b as HTMLElement).hidden = !isNetworkProtocol(pr);
+      }
+      reconnectRow.forEach((x) => (x.hidden = pr === 'local'));
     };
     protocol.onchange = applyProtocol;
 
     const pages: Record<string, HTMLElement> = {
       Connection: h('div', { class: 'form-grid' },
         h('label', {}, 'Protocol'), protocol,
-        ...netRows, userRow, ...serialRows,
+        ...netRows, userRow, ...serialRows, ...localRows,
         mode !== 'quick' ? h('label', {}, 'Session name') : null, mode !== 'quick' ? name : null,
         mode !== 'quick' ? h('label', {}, 'Description') : null, mode !== 'quick' ? description : null,
         mode === 'quick' ? h('label', {}, 'Save session') : null,
@@ -283,6 +373,9 @@ export function sessionDialog(
         h('label', {}, 'Password'), password,
         h('label', {}, 'Agent forwarding'), h('div', { class: 'inline' }, agentFwd, h('span', {}, 'Let the server use your local SSH agent (only for servers you trust)'))),
       'Port Forwarding': fwdTable,
+      Proxy: h('div', { class: 'form-grid' },
+        h('label', {}, 'Connect via'), proxyType,
+        ...proxyRows.jump, ...proxyRows.server, ...proxyRows.command),
       Logging: h('div', { class: 'form-grid' },
         h('label', {}, 'Log automatically'), h('div', { class: 'inline' }, logAuto, h('span', {}, 'Start logging when this session connects')),
         h('label', {}, 'File name'), logPath,
@@ -298,6 +391,7 @@ export function sessionDialog(
       Advanced: h('div', { class: 'form-grid' },
         h('label', {}, 'Keepalive (sec)'), keepAlive,
         h('span', { class: 'full', style: 'color: var(--muted)' }, '0 turns keepalive off.'),
+        ...reconnectRow,
         h('label', {}, 'Logon script'), logonScript,
         h('span', {}), h('span', { class: 'muted small' }, 'Runs after connecting. See docs/scripting.md for the script API.')),
     };
@@ -314,8 +408,9 @@ export function sessionDialog(
     const collect = async (): Promise<SessionConfig | null> => {
       const pr = protocol.value as Protocol;
       const isSerial = pr === 'serial';
-      const hostname = isSerial ? '' : host.value.trim();
-      const p = isSerial ? 0 : Number(port.value);
+      const isNet = isNetworkProtocol(pr);
+      const hostname = isNet ? host.value.trim() : '';
+      const p = isNet ? Number(port.value) : 0;
       const serial: SerialOptions | undefined = isSerial
         ? {
             path: serialPath.value.trim(),
@@ -328,8 +423,37 @@ export function sessionDialog(
         : undefined;
       if (serial && !serial.path) { show('Connection'); error.textContent = 'Enter a serial port.'; return null; }
       if (serial && !(serial.baudRate > 0)) { show('Connection'); error.textContent = 'Enter a baud rate.'; return null; }
-      if (!isSerial && !hostname) { show('Connection'); error.textContent = 'Enter a hostname.'; return null; }
-      if (!isSerial && (!Number.isInteger(p) || p < 1 || p > 65535)) { show('Connection'); error.textContent = 'Port must be 1 to 65535.'; return null; }
+      if (isNet && !hostname) { show('Connection'); error.textContent = 'Enter a hostname.'; return null; }
+      if (isNet && (!Number.isInteger(p) || p < 1 || p > 65535)) { show('Connection'); error.textContent = 'Port must be 1 to 65535.'; return null; }
+      let proxy: ProxyConfig | undefined;
+      const pt = proxyType.value as ProxyType;
+      if (isNet && pt !== 'none') {
+        proxy = { type: pt };
+        if (pt === 'jump') {
+          if (!jumpSel.value) { show('Proxy'); error.textContent = 'Choose the session to use as a jump host.'; return null; }
+          proxy.jumpSessionId = jumpSel.value;
+        } else if (pt === 'command') {
+          if (!proxyCmd.value.trim()) { show('Proxy'); error.textContent = 'Enter the proxy command.'; return null; }
+          proxy.command = proxyCmd.value.trim();
+        } else {
+          const pp = proxyPort.value ? Number(proxyPort.value) : PROXY_DEFAULT_PORTS[pt]!;
+          if (!proxyHost.value.trim()) { show('Proxy'); error.textContent = 'Enter the proxy server.'; return null; }
+          if (!Number.isInteger(pp) || pp < 1 || pp > 65535) { show('Proxy'); error.textContent = 'Proxy port must be 1 to 65535.'; return null; }
+          proxy.host = proxyHost.value.trim();
+          proxy.port = pp;
+          proxy.username = proxyUser.value.trim() || undefined;
+          if (pt !== 'socks4') {
+            proxy.encryptedPassword = proxyClear.checked ? undefined : px.encryptedPassword;
+            if (proxyPass.value) {
+              proxy.encryptedPassword = (await encrypt(proxyPass.value)) ?? undefined;
+              if (!proxy.encryptedPassword) { show('Proxy'); error.textContent = 'This system has no keychain available, so the proxy password cannot be saved securely.'; return null; }
+            }
+          }
+        }
+      }
+      const local = pr === 'local' && shellPath.value.trim()
+        ? { shell: shellPath.value.trim(), args: splitArgs(shellArgs.value), cwd: shellCwd.value.trim() || undefined }
+        : pr === 'local' && shellCwd.value.trim() ? { shell: '', args: [], cwd: shellCwd.value.trim() } : undefined;
       const methods = order.filter((m) => enabled.has(m));
       if (pr === 'ssh2' && !methods.length) { show('Authentication'); error.textContent = 'Enable at least one authentication method.'; return null; }
       if (pr === 'ssh2') {
@@ -345,12 +469,15 @@ export function sessionDialog(
       }
       return newSession({
         ...s,
-        name: name.value.trim() || (isSerial ? `${serial!.path} ${serial!.baudRate}` : user.value.trim() && pr !== 'telnet' ? `${user.value.trim()}@${hostname}` : hostname),
+        name: name.value.trim() || (pr === 'local' ? (local?.shell.split(/[\\/]/).pop() || 'Local shell') : isSerial ? `${serial!.path} ${serial!.baudRate}` : user.value.trim() && pr !== 'telnet' ? `${user.value.trim()}@${hostname}` : hostname),
         protocol: pr,
         host: hostname,
         port: p,
-        username: pr === 'telnet' ? '' : user.value.trim(),
+        username: isNet && pr !== 'telnet' ? user.value.trim() : '',
         serial,
+        local,
+        proxy,
+        reconnect: pr !== 'local' && reconnectOn.checked ? { enabled: true, maxAttempts: Math.max(1, Number(reconnectMax.value) || DEFAULT_RECONNECT.maxAttempts) } : undefined,
         description: description.value.trim() || undefined,
         authMethods: methods.length ? methods : s.authMethods,
         agentForwarding: pr === 'ssh2' ? agentFwd.checked : undefined,
