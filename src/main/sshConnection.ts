@@ -14,6 +14,7 @@ import { openTransport, usesProxy, type Transport } from './transport';
 import type { Duplex } from 'node:stream';
 import { resolveAlgorithms } from '../shared/sshAlgorithms';
 import { FullAgent } from './sshAgent';
+import type { BuiltinAgent } from './builtinAgent';
 import { CardAgent, CardSession, findLibrary } from './pkcs11';
 import {
   KRB5_MECH_OID, KerberosContext, cacheSource, defaultCachePath, getTgtWithPassword, kdcSender, loadConfig, memoryTgt, parsePrincipalName,
@@ -116,7 +117,7 @@ export class SshConnection implements Connection {
       },
       authHandler: this.makeAuthHandler(),
       ...(resolveAlgorithms(s.sshAlgorithms, sshCatalog()) ? { algorithms: resolveAlgorithms(s.sshAlgorithms, sshCatalog()) } : {}),
-      ...(s.agentForwarding && agentPath() && this.mode !== 'tunnel' ? { agent: agentPath(), agentForward: true } : {}),
+      ...(s.agentForwarding && this.chooseAgent() && this.mode !== 'tunnel' ? { agent: this.chooseAgent(), agentForward: true } : {}),
       ...(sock ? { sock } : {}),
       ...(this.tracing ? { debug: (line: string) => this.trace(line) } : {}),
     } as unknown as ConnectConfig;
@@ -126,6 +127,19 @@ export class SshConnection implements Connection {
 
   writeBytes(data: Uint8Array): void {
     this.stream?.write(Buffer.from(data));
+  }
+
+  private lastMethod: AuthMethod | null = null;
+  private loginKey: { key: ParsedKey; path: string } | null = null;
+
+  /** The agent to use: the built-in one or the system's (Pageant, or SSH_AUTH_SOCK), by the app setting. */
+  private chooseAgent(): string | BuiltinAgent | undefined {
+    const mode = this.host.agentMode?.() ?? 'auto';
+    const builtin = this.host.builtinAgent?.();
+    const system = agentPath();
+    if (mode === 'builtin') return builtin;
+    if (mode === 'system') return system;
+    return builtin && builtin.size > 0 ? builtin : system ?? builtin;
   }
 
   /** Session option "Trace connection": print ssh2's protocol trace until the shell opens. */
@@ -179,7 +193,7 @@ export class SshConnection implements Connection {
       fingerprint,
       previousFingerprint: verdict.kind === 'changed' ? verdict.previous.fingerprint : undefined,
     });
-    if (decision === 'accept-save') this.host.trustHostKey(s.host, s.port, keyType, fingerprint);
+    if (decision === 'accept-save') this.host.trustHostKey(s.host, s.port, keyType, fingerprint, key);
     if (decision === 'reject') this.closed = true;
     return decision !== 'reject';
   }
@@ -199,7 +213,7 @@ export class SshConnection implements Connection {
             return null;
           });
           if (method === 'cancel') return next(false);
-          if (method) return next(method);
+          if (method) { this.lastMethod = m; return next(method); }
         }
         next(false);
       };
@@ -235,11 +249,13 @@ export class SshConnection implements Connection {
           // Hand over the already-decrypted key so the slow key derivation runs only once.
           parsed = unlocked;
         }
+        this.loginKey = { key: parsed, path: keyPath };
         return { type: 'publickey', username: s.username, key: this.withCertificate(parsed, keyPath) };
       }
       case 'agent': {
-        const agent = agentPath();
+        const agent = this.chooseAgent();
         if (!agent) return null;
+        if (typeof agent !== 'string') return { type: 'agent', username: s.username, agent };
         // Our agent client also offers certificates and security keys the agent holds.
         return { type: 'agent', username: s.username, agent: agent === 'pageant' ? agent : new FullAgent(agent) };
       }
@@ -444,7 +460,9 @@ export class SshConnection implements Connection {
       const lines = results.map((r) => (r.ok ? `\x1b[90m\u2713 ${r.message}\x1b[0m` : `\x1b[33m\u2717 ${r.message}\x1b[0m`));
       if (lines.length) this.host.onData(this.id, Buffer.from(lines.join('\r\n') + '\r\n'));
     }
-    if (this.session.agentForwarding && !agentPath()) {
+    if (this.lastMethod === 'publickey' && this.loginKey) this.host.keyUsed?.(this.loginKey.key, this.loginKey.path);
+    this.loginKey = null;
+    if (this.session.agentForwarding && !this.chooseAgent()) {
       this.host.onData(this.id, Buffer.from('\x1b[33mAgent forwarding is on, but no SSH agent is running.\x1b[0m\r\n'));
     }
     void this.openShell();

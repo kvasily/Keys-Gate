@@ -5,6 +5,9 @@ import { chmodSync, copyFileSync, existsSync, mkdirSync, readdirSync, readFileSy
 import { basename, dirname, join } from 'node:path';
 import { utils } from 'ssh2';
 import type { GenerateKeyRequest, KeyInfo } from '../shared/types';
+import { children as derChildren, read as derRead } from './der';
+import { pkcs12ToOpenSsh } from './pkcs12';
+import { publicLine } from './ppk';
 
 const MAX_KEY_FILE = 64 * 1024;
 const PRIVATE_MARKERS = ['-----BEGIN OPENSSH PRIVATE KEY-----', '-----BEGIN RSA PRIVATE KEY-----', '-----BEGIN EC PRIVATE KEY-----', '-----BEGIN PRIVATE KEY-----', '-----BEGIN ENCRYPTED PRIVATE KEY-----', 'PuTTY-User-Key-File-'];
@@ -116,4 +119,35 @@ export function importKey(src: string, destDir: string): KeyInfo {
   try { chmodSync(dest, 0o600); } catch { /* Windows */ }
   if (existsSync(`${src}.pub`)) copyFileSync(`${src}.pub`, `${dest}.pub`);
   return describeKey(dest)!;
+}
+
+/** A .p12 / .pfx file, by name or by its PKCS#12 structure. */
+export function isPkcs12File(path: string): boolean {
+  if (/\.(p12|pfx)$/i.test(path)) return true;
+  try {
+    const head = readFileSync(path);
+    if (head[0] !== 0x30) return false;
+    const pfx = derRead(head);
+    const [version, authSafe] = derChildren(pfx);
+    return version?.tag === 0x02 && version.value.length === 1 && version.value[0] === 3 && authSafe?.tag === 0x30;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Converts the private key in a PKCS#12 file to an OpenSSH key in destDir, protected by the same
+ * password (unprotected only when the file had none).
+ */
+export function importPkcs12(src: string, password: string, destDir: string): KeyInfo {
+  const { text, key } = pkcs12ToOpenSsh(readFileSync(src), password, password);
+  mkdirSync(destDir, { recursive: true, mode: 0o700 });
+  const stem = basename(src).replace(/\.(p12|pfx)$/i, '') || 'imported-key';
+  let dest = join(destDir, stem);
+  for (let i = 2; existsSync(dest); i++) dest = join(destDir, `${stem}-${i}`);
+  writeFileSync(dest, text, { mode: 0o600 });
+  writeFileSync(`${dest}.pub`, publicLine(key) + '\n');
+  const info = describeKey(dest);
+  if (!info) throw new Error('The converted key could not be read back.');
+  return info;
 }

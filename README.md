@@ -4,7 +4,7 @@ A free, open-source, cross-platform SSH and terminal client with a session manag
 
 ![SecureKeyRT connected to a session](docs/screenshot.png)
 
-> **Status:** phases 1 to 19 are implemented. Expect rough edges. Expect breaking changes.
+> **Status:** phases 1 to 20 are implemented. Expect rough edges. Expect breaking changes.
 
 ## Features
 
@@ -47,6 +47,9 @@ Available now:
 - **Kerberos single sign-on** (tick Kerberos (GSSAPI) in the session's Authentication page): logs in with the ticket you already have from `kinit` or your Linux or macOS login, with no password prompt. Without a ticket, SecureKeyRT asks for your Kerberos password once, gets a ticket itself and keeps it in memory until the app closes. Reads `krb5.conf` / `krb5.ini` and the MIT file ticket cache; AES encryption types only (RFC 3962 and RFC 8009). The user and server principals can be set per session. On Windows, the ticket from your domain sign-in is used through the system's own Kerberos (SSPI), with no password prompt
 - **Port forwarding** per session: local, remote, and dynamic (SOCKS5 proxy), with results shown when you connect
 - **Agent forwarding** (opt-in per session)
+- **Built-in SSH agent** (Tools > SSH Agent): holds unlocked keys in memory so the SSH agent login method and agent forwarding work without Pageant or ssh-agent. Add keys from the key list, or have each key added after it is used to log in; keys can expire after a set time and can ask before every use (handy when forwarding to a server you trust less). Choose whether logins use this agent, the system agent, or this one only when it holds keys
+- **Trusted host keys** (Tools > Trusted Host Keys): see, filter and remove the server keys you have accepted, and import or export them as an OpenSSH `known_hosts` file (hashed host names can't be read back and are skipped)
+- **PKCS#12 import**: the Key Manager reads `.pfx` / `.p12` files (RSA, ECDSA and Ed25519 keys; AES or 3DES protected) and saves the private key in OpenSSH format, protected by the same password
 - **Smart cards and hardware tokens** (PIV, CAC, YubiKey PIV, HSMs) through a PKCS#11 library such as OpenSC: tick Smart card in the session's Authentication page and enter the PIN when asked (it is never saved). The key never leaves the card. Tools > Smart Card Keys shows the card's public keys for `authorized_keys`. Uses the optional `pkcs11js` native module; without it, load the card into your SSH agent instead
 - **SFTP file browser** (Alt+P, the SFTP button, or right-click a saved session): this computer and the server side by side, upload and download files and whole folders, drag and drop between panes or from your desktop, rename, delete, new folder, and a transfer list with progress
 - **ZMODEM, XMODEM and YMODEM transfers** (Transfer menu) over any terminal session, including Telnet, serial and local shells: run `sz file` on the server and the download starts by itself; run `rz` (or use Transfer > Upload with ZMODEM, Alt+Z) to upload. XMODEM (128-byte or 1K blocks, CRC or checksum), YMODEM batch and Kermit transfers are started from the menu; Kermit works with C-Kermit and G-Kermit and uses long packets and CRC checks when the other side offers them. Progress shows in the terminal, Ctrl+C cancels, and keys typed during a transfer are held back. Received files go to your Downloads folder or one you pick (Transfer > Transfer Options)
@@ -97,7 +100,8 @@ Available now:
 | 16 | Screen reader mode, answerback, break over SSH, smart cards (PKCS#11) *(done)* |
 | 17 | Kerberos (GSSAPI) login, Python scripting *(done)* |
 | 18 | Character encodings, connection trace, script dialogs and arguments, NTLM proxy login *(done)* |
-| 19 | Windows sign-in Kerberos, tray icon, web search for selected text, 132-column mode, remote desktop launcher *(this release)* |
+| 19 | Windows sign-in Kerberos, tray icon, web search for selected text, 132-column mode, remote desktop launcher *(done)* |
+| 20 | Built-in SSH agent, trusted host key manager, PKCS#12 key import *(this release)* |
 
 RLogin servers usually only accept clients from a reserved source port (below 1024). SecureKeyRT tries one first, which works on Windows or with elevated rights, and falls back to a normal port otherwise.
 

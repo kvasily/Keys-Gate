@@ -132,7 +132,22 @@ export interface AppSettings {
   defaultSession?: import('./types').SessionConfig;
   /** The command library (Tools > Command Manager). */
   commands: import('./sessionTools').SavedCommand[];
+  /** The app's own SSH agent. */
+  agent: AgentSettings;
 }
+
+export interface AgentSettings {
+  /** auto: the app's agent when it holds keys, else the system agent. */
+  mode: 'auto' | 'builtin' | 'system';
+  /** Add a key to the app's agent after it is used to log in. */
+  addOnLogin: boolean;
+  /** Minutes a key stays in the agent; 0 until the app closes. */
+  lifetimeMinutes: number;
+  /** Ask before each use of a key. */
+  confirm: boolean;
+}
+
+export const DEFAULT_AGENT: AgentSettings = { mode: 'auto', addOnLogin: false, lifetimeMinutes: 0, confirm: false };
 
 export interface TransferSettings {
   /** Folder for files received by ZMODEM and YMODEM. Empty: the Downloads folder. */
@@ -163,6 +178,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   restoreTabs: false,
   transfer: DEFAULT_TRANSFER,
   commands: [],
+  agent: DEFAULT_AGENT,
 };
 
 export function normaliseSettings(raw: unknown): AppSettings {
@@ -177,8 +193,19 @@ export function normaliseSettings(raw: unknown): AppSettings {
     keymap: Array.isArray(r.keymap) ? r.keymap.filter((m) => m && typeof m.key === 'string' && (m.kind === 'send' || m.kind === 'action')) : [],
     transfer: { ...DEFAULT_TRANSFER, ...(r.transfer ?? {}) },
     commands: normaliseCommands(r.commands),
+    agent: normaliseAgent(r.agent),
     // Older settings only had "send to all" on or off.
     commandTarget: typeof r.commandTarget === 'string' ? r.commandTarget : r.commandSendToAll ? 'all' : 'current',
+  };
+}
+
+function normaliseAgent(raw: unknown): AgentSettings {
+  const a = (raw ?? {}) as Partial<AgentSettings>;
+  return {
+    mode: a.mode === 'builtin' || a.mode === 'system' ? a.mode : 'auto',
+    addOnLogin: a.addOnLogin === true,
+    lifetimeMinutes: Number.isFinite(a.lifetimeMinutes) && a.lifetimeMinutes! > 0 ? Math.floor(a.lifetimeMinutes!) : 0,
+    confirm: a.confirm === true,
   };
 }
 
