@@ -77,7 +77,7 @@ export function applyBulk(s: SessionConfig, p: BulkPatch): SessionConfig {
 
 // ---------- connect bar ----------
 
-const SCHEMES: Record<string, Protocol> = { ssh: 'ssh2', ssh2: 'ssh2', telnet: 'telnet', telnets: 'telnet', rlogin: 'rlogin', raw: 'raw' };
+const SCHEMES: Record<string, Protocol> = { ssh: 'ssh2', ssh2: 'ssh2', telnet: 'telnet', telnets: 'telnet', rlogin: 'rlogin', raw: 'raw', rdp: 'rdp' };
 /** telnets:// is Telnet over TLS, normally on port 992. */
 const TLS_SCHEMES: Record<string, number> = { telnets: 992 };
 

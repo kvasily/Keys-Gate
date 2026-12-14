@@ -6,7 +6,7 @@ import { compileKeywords, splitArgs, unescapeSendText } from '../shared/producti
 import { confirmDialog, modal } from './dialogs';
 import { h, uid } from './dom';
 import { SCHEMES } from '../shared/themes';
-import { describeTarget, DEFAULT_BEHAVIOR, KEYMAP_PRESETS, MAPPABLE_ACTIONS, keyCombo, type KeyMapping, type TerminalBehavior } from '../shared/terminalPrefs';
+import { describeTarget, DEFAULT_BEHAVIOR, DEFAULT_WEB_SEARCH, KEYMAP_PRESETS, webSearchLink, MAPPABLE_ACTIONS, keyCombo, type KeyMapping, type TerminalBehavior } from '../shared/terminalPrefs';
 
 export interface SendTarget {
   /** Sends to the tabs a target names ('current', 'all', 'visible', 'group:<name>'); returns how many got it. */
@@ -387,7 +387,7 @@ export class ProductivityUi {
 
   async editTerminalOptions(): Promise<void> {
     const b = { ...this.behavior };
-    const result = await modal<{ b: TerminalBehavior; restore: boolean; updates: boolean; autoLock: number } | null>((done) => {
+    const result = await modal<{ b: TerminalBehavior; restore: boolean; updates: boolean; tray: boolean; autoLock: number } | null>((done) => {
       const check = (v: boolean) => h('input', { type: 'checkbox', checked: v });
       const sel = <T extends string>(pairs: [T, string][], v: T) => h('select', {}, ...pairs.map(([k, l]) => h('option', { value: k, selected: k === v }, l)));
       const alt = check(b.altSendsMeta);
@@ -397,21 +397,26 @@ export class ProductivityUi {
       const confirmPaste = check(b.confirmMultilinePaste);
       const hostPrint = check(b.hostPrinting);
       const reader = check(b.screenReader);
+      const colSwitch = check(b.hostColumnSwitch);
+      const search = h('input', { type: 'text', value: b.webSearchUrl, spellcheck: 'false', placeholder: DEFAULT_WEB_SEARCH });
       const words = h('input', { type: 'text', value: b.wordSeparators, spellcheck: 'false' });
       const bell = sel([['none', 'Off'], ['visual', 'Flash the terminal'], ['sound', 'Play a short tone'], ['both', 'Flash and tone']], b.bell);
       const cursor = sel([['block', 'Block'], ['underline', 'Underline'], ['bar', 'Bar']], b.cursorStyle);
       const blink = check(b.cursorBlink);
       const restore = check(this.restoreTabs);
       const updates = check(this.checkUpdates);
+      const trayIcon = check(!!this.settings?.trayIcon);
       const autoLock = sel([['0', 'Off'], ['5', 'After 5 minutes'], ['10', 'After 10 minutes'], ['15', 'After 15 minutes'], ['30', 'After 30 minutes'], ['60', 'After 1 hour']], String(this.autoLockMinutes));
       const row = (label: string, field: HTMLElement, note?: string) => [h('label', {}, label), note ? h('div', { class: 'inline' }, field, h('span', {}, note)) : field];
       const ok = () => done({
         restore: restore.checked,
         updates: updates.checked,
+        tray: trayIcon.checked,
         autoLock: Number(autoLock.value),
         b: {
           altSendsMeta: alt.checked, copyOnSelect: copySel.checked, rightClick: right.value as TerminalBehavior['rightClick'],
           middleClickPaste: middle.checked, confirmMultilinePaste: confirmPaste.checked, wordSeparators: words.value, hostPrinting: hostPrint.checked, screenReader: reader.checked,
+          hostColumnSwitch: colSwitch.checked, webSearchUrl: webSearchLink(search.value, 'x') ? search.value.trim() : DEFAULT_WEB_SEARCH,
           bell: bell.value as TerminalBehavior['bell'], cursorStyle: cursor.value as TerminalBehavior['cursorStyle'], cursorBlink: blink.checked,
         },
       });
@@ -425,6 +430,9 @@ export class ProductivityUi {
           ...row('Paste safety', confirmPaste, 'Ask before pasting more than one line'),
           ...row('Screen reader', reader, 'Let screen readers (NVDA, JAWS, VoiceOver, Orca) read terminal output'),
           ...row('Host printing', hostPrint, 'Let the remote host print (opens the print dialog for each job)'),
+          ...row('132 columns', colSwitch, 'Let the host switch between 80 and 132 columns; the text gets smaller if 132 don\'t fit'),
+          ...row('Web search', search),
+          h('span', {}), h('span', { class: 'muted small' }, 'Used by Search the Web on selected text. %s is replaced by the text.'),
           ...row('Word characters', words),
           h('span', {}), h('span', { class: 'muted small' }, 'Double-click selection stops at these characters.'),
           ...row('Bell', bell),
@@ -432,6 +440,7 @@ export class ProductivityUi {
           ...row('', blink, 'Blinking cursor'),
           ...row('Startup', restore, 'Reopen the tabs that were open when the app closed'),
           ...row('', updates, 'Check for a new version when the app starts'),
+          ...row('Tray icon', trayIcon, 'Show saved sessions in the system tray; closing the window keeps the app there'),
           ...row('Auto lock', autoLock),
           h('span', {}), h('span', { class: 'muted small' }, 'Locks every tab after that long without keyboard or mouse use (needs a master or lock password; File > Lock All Tabs sets one).'))),
         h('div', { class: 'dlg-foot' },
@@ -443,6 +452,7 @@ export class ProductivityUi {
     this.settings.behavior = result.b;
     this.settings.restoreTabs = result.restore;
     this.settings.checkUpdates = result.updates;
+    this.settings.trayIcon = result.tray;
     this.settings.autoLockMinutes = result.autoLock;
     await this.save();
     this.onBehaviorChange();

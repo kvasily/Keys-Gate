@@ -1,6 +1,6 @@
 // Types shared between the main process, preload bridge and renderer.
 
-export type Protocol = 'ssh2' | 'telnet' | 'rlogin' | 'raw' | 'serial' | 'local';
+export type Protocol = 'ssh2' | 'telnet' | 'rlogin' | 'raw' | 'serial' | 'local' | 'rdp';
 
 export const PROTOCOL_LABELS: Record<Protocol, string> = {
   ssh2: 'SSH2',
@@ -9,9 +9,15 @@ export const PROTOCOL_LABELS: Record<Protocol, string> = {
   raw: 'Raw TCP',
   serial: 'Serial',
   local: 'Local shell',
+  rdp: 'Remote Desktop',
 };
 
-export const DEFAULT_PORTS: Record<Protocol, number> = { ssh2: 22, telnet: 23, rlogin: 513, raw: 23, serial: 0, local: 0 };
+export const DEFAULT_PORTS: Record<Protocol, number> = { ssh2: 22, telnet: 23, rlogin: 513, raw: 23, serial: 0, local: 0, rdp: 3389 };
+
+/** Protocols with a host and port to fill in (the network ones, and the remote desktop launcher). */
+export function hasHostPort(p: Protocol): boolean {
+  return isNetworkProtocol(p) || p === 'rdp';
+}
 
 /** Protocols that open a TCP connection to host:port, and so can go through a proxy or jump host. */
 export function isNetworkProtocol(p: Protocol): boolean {
@@ -172,6 +178,8 @@ export interface SessionConfig {
   /** Telnet and Raw TCP: wrap the connection in TLS (e.g. telnets on port 992). */
   tls?: TlsOptions;
   description?: string;
+  /** Remote Desktop: start full screen, or use another client (%h host, %p port, %u username). */
+  rdp?: { fullScreen?: boolean; command?: string };
   /** Print a trace of the connection (SSH handshake, algorithms, authentication, Telnet options) in the terminal. */
   trace?: boolean;
 }
