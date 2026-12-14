@@ -9,6 +9,7 @@ import { schemeById, toXtermTheme } from '../shared/themes';
 import { PROTOCOL_LABELS, reconnectDelay, sessionTarget, type ConnectionStatus, type SessionConfig } from '../shared/types';
 import { DEFAULT_BEHAVIOR, findMapping, type KeyMapping, type TerminalBehavior } from '../shared/terminalPrefs';
 import { unescapeSendText } from '../shared/productivity';
+import { PrintCapture, printableText } from '../shared/printCapture';
 import type { MenuAction } from '../shared/api';
 import { confirmDialog } from './dialogs';
 import { h } from './dom';
@@ -49,6 +50,8 @@ export class TerminalTab {
   customTitle: string | null = null;
   group: string | null = null;
   private behavior: TerminalBehavior = DEFAULT_BEHAVIOR;
+  /** Printer pass-through: what the host sends to the printer is kept off the screen. */
+  private readonly printer = new PrintCapture((bytes, kind) => void this.printJob(bytes, kind));
   /** Raw bytes received, for the hex view. */
   private readonly received = new ByteRing();
   private readonly hexEl: HTMLPreElement;
@@ -179,7 +182,29 @@ export class TerminalTab {
   handleData(data: Uint8Array): void {
     this.received.push(data);
     if (this.hexVisible) this.scheduleHex();
-    this.term.write(data, () => this.keywords.schedule());
+    const screen = this.printer.filter(data);
+    if (screen.length) this.term.write(screen, () => this.keywords.schedule());
+  }
+
+  private async printJob(bytes: Uint8Array, kind: 'controller' | 'auto'): Promise<void> {
+    const { pages } = printableText(bytes);
+    if (!pages.some((p) => p.trim())) return;
+    this.term.write(`\r\n\x1b[90mThe host sent a print job (${bytes.length} bytes${kind === 'auto' ? ', auto print' : ''}).\x1b[0m\r\n`);
+    const r = await window.skrt.printText(`${this.session.name} - host print`, pages);
+    if (!r.ok) this.term.write(`\x1b[33mPrinting failed: ${r.error}\x1b[0m\r\n`);
+  }
+
+  /** The text on screen now (the visible rows, wherever the view is scrolled). */
+  screenText(): string {
+    const buf = this.term.buffer.active;
+    const lines: string[] = [];
+    for (let y = buf.viewportY; y < buf.viewportY + this.term.rows; y++) lines.push(buf.getLine(y)?.translateToString(true) ?? '');
+    while (lines.length && !lines[lines.length - 1]) lines.pop();
+    return lines.join('\n');
+  }
+
+  selectionText(): string {
+    return this.term.getSelection();
   }
 
   get hexVisible(): boolean {
@@ -252,6 +277,7 @@ export class TerminalTab {
     this.paneDot.className = `dot ${status}`;
     if (status === 'connected') this.retry = { attempt: 0, timer: 0, wasConnected: true };
     if ((status === 'disconnected' || status === 'error') && was !== status) {
+      this.printer.flush();
       const color = status === 'error' ? '31' : '90';
       this.term.write(`\r\n\x1b[${color}m${message || 'Disconnected.'}\x1b[0m\r\n`);
       if (!this.scheduleRetry(status)) this.term.write('\x1b[90mPress Enter to reconnect.\x1b[0m\r\n');
@@ -339,6 +365,7 @@ export class TerminalTab {
 
   applyBehavior(b: TerminalBehavior, keymap: KeyMapping[]): void {
     this.behavior = b;
+    this.printer.enabled = b.hostPrinting;
     this.keymap = keymap;
     this.term.options.wordSeparator = b.wordSeparators;
     this.term.options.cursorStyle = b.cursorStyle;

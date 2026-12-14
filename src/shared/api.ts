@@ -14,7 +14,7 @@ export type MenuAction =
   | 'close-tab' | 'next-tab' | 'prev-tab' | 'reconnect' | 'duplicate-tab'
   | 'copy' | 'paste' | 'select-all' | 'clear-scrollback' | 'find'
   | 'zoom-in' | 'zoom-out' | 'zoom-reset' | 'about'
-  | 'key-manager' | 'open-sftp'
+  | 'key-manager' | 'open-sftp' | 'tftp-server' | 'print-screen' | 'print-selection'
   | 'toggle-logging' | 'open-log-folder' | 'toggle-button-bar' | 'toggle-command-window' | 'keywords' | 'add-button'
   | 'appearance' | 'export-settings' | 'import-settings' | 'import-ssh-config' | 'run-script' | 'stop-script'
   | 'layout-tabs' | 'layout-tile-v' | 'layout-tile-h' | 'layout-grid' | 'layout-cycle'
@@ -24,9 +24,13 @@ export type MenuAction =
 
 export type TransferAction =
   | 'zmodem-send' | 'xmodem-send' | 'xmodem-1k-send' | 'ymodem-send'
-  | 'xmodem-receive' | 'ymodem-receive';
+  | 'xmodem-receive' | 'ymodem-receive' | 'kermit-send' | 'kermit-receive';
 
-export interface ConnectionInfo { cipher?: string; mac?: string; kex?: string; hostKey?: string; compress?: string }
+export interface ConnectionInfo {
+  cipher?: string; mac?: string; kex?: string; hostKey?: string; compress?: string;
+  /** Telnet or Raw TCP over TLS. */
+  tls?: { protocol: string; subject: string; trusted: boolean };
+}
 
 export interface ScriptConnectRequest { requestId: string; target: string; timeoutMs: number }
 
@@ -34,6 +38,18 @@ export interface LaunchPayload extends LaunchParse {
   /** 'link': a clicked ssh:// or telnet:// link; ask before connecting. */
   source: 'command-line' | 'link';
 }
+
+export interface TftpLogEntry {
+  time: number;
+  peer: string;
+  kind: 'read' | 'write' | 'error' | 'info';
+  file?: string;
+  message: string;
+  bytes?: number;
+}
+
+export interface TftpConfig { root: string; port: number; host: string; allowWrite: boolean; overwrite: boolean }
+export interface TftpStatus { running: boolean; port: number; config: TftpConfig; log: TftpLogEntry[] }
 
 export interface VaultStatus { hasMaster: boolean; locked: boolean; keychain: boolean }
 
@@ -56,6 +72,13 @@ export interface SkrtApi {
   /** waitMs: too many wrong tries; wait before the next one. */
   verifyLock(password: string): Promise<{ ok: boolean; waitMs?: number }>;
   checkUpdates(quiet: boolean): Promise<void>;
+  /** Prints plain text pages through the system print dialog. False if cancelled or it failed. */
+  printText(title: string, pages: string[]): Promise<Result<boolean>>;
+  tftpStatus(): Promise<TftpStatus>;
+  tftpStart(config: TftpConfig): Promise<Result<number>>;
+  tftpStop(): Promise<void>;
+  tftpChooseFolder(current: string): Promise<string | null>;
+  onTftpLog(cb: (entry: TftpLogEntry, running: boolean) => void): void;
   dataDir(): Promise<{ dir: string; reason: 'default' | 'command-line' | 'environment' | 'portable'; logs: string }>;
   sshAlgorithms(): Promise<import('./sshAlgorithms').AlgorithmCatalog>;
   listKeys(): Promise<{ dirs: string[]; defaultDir: string; keys: KeyInfo[] }>;

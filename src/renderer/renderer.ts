@@ -12,6 +12,7 @@ import { TerminalTab } from './terminalTab';
 import { groupColor, resolveTargets, stripSecrets, workspaceSession, type WorkspaceTab } from '../shared/terminalPrefs';
 import { workspaceDialog } from './workspaceUi';
 import { activeSessionsDialog, bulkEditDialog, commandManagerDialog, commandPicker, formatDuration, type ActiveSessionAction, type ActiveSessionRow } from './sessionToolsUi';
+import { setTftpIndicator, tftpDialog } from './tftpUi';
 import { parseConnectTarget, searchSessions, sessionFromTemplate } from '../shared/sessionTools';
 import { unescapeSendText } from '../shared/productivity';
 import { QuickHighlight } from './quickHighlight';
@@ -342,7 +343,7 @@ function sessionForTarget(text: string): SessionConfig | string {
     return matches.length ? `No session named "${text}". Did you mean ${matches[0].name}?` : `"${text}" is not a host or a saved session name.`;
   }
   const username = target.username || productivity.defaultSession?.username || '';
-  return fromDefaults({ ...target, username, name: target.protocol === 'telnet' || !username ? target.host : `${username}@${target.host}` });
+  return fromDefaults({ ...target, username, name: target.protocol === 'telnet' || target.protocol === 'raw' || !username ? target.host : `${username}@${target.host}` });
 }
 
 // A script asked for a new tab: open it and answer once it is connected.
@@ -541,8 +542,13 @@ function updateStatusBar(): void {
   $('st-size').textContent = t instanceof TerminalTab ? `${t.term.cols} × ${t.term.rows}` : '';
   const info = t instanceof TerminalTab && t.status === 'connected' ? t.info : null;
   const zipped = !!info?.compress && info.compress !== 'none';
-  $('st-cipher').textContent = info?.cipher ? `${info.cipher}${zipped ? ' + zlib' : ''}` : '';
-  $('st-cipher').title = info ? [`Cipher: ${info.cipher}`, info.mac ? `MAC: ${info.mac}` : '', `Key exchange: ${info.kex}`, `Host key: ${info.hostKey}`, zipped ? `Compression: ${info.compress}` : ''].filter(Boolean).join('\n') : '';
+  if (info?.tls) {
+    $('st-cipher').textContent = `${info.tls.protocol} ${info.cipher ?? ''}`.trim();
+    $('st-cipher').title = [`TLS: ${info.tls.protocol}`, `Cipher: ${info.cipher}`, `Certificate: ${info.tls.subject}${info.tls.trusted ? '' : ' (trusted by fingerprint)'}`].join('\n');
+  } else {
+    $('st-cipher').textContent = info?.cipher ? `${info.cipher}${zipped ? ' + zlib' : ''}` : '';
+    $('st-cipher').title = info ? [`Cipher: ${info.cipher}`, info.mac ? `MAC: ${info.mac}` : '', `Key exchange: ${info.kex}`, `Host key: ${info.hostKey}`, zipped ? `Compression: ${info.compress}` : ''].filter(Boolean).join('\n') : '';
+  }
   updateLiveStatus();
 }
 
@@ -646,6 +652,17 @@ async function run(action: MenuAction): Promise<void> {
     case 'zoom-in': return termTab()?.setZoom(1);
     case 'zoom-out': return termTab()?.setZoom(-1);
     case 'zoom-reset': return termTab()?.setZoom('reset');
+    case 'tftp-server': return tftpDialog();
+    case 'print-screen': case 'print-selection': {
+      const t = termTab();
+      if (!t) return setStatusText('Open a terminal tab first.');
+      const text = action === 'print-screen' ? t.screenText() : t.selectionText();
+      if (!text.trim()) return setStatusText(action === 'print-screen' ? 'The screen is empty.' : 'Select some text to print first.');
+      const r = await api.printText(t.session.name, [text]);
+      if (!r.ok) setStatusText(`Printing failed: ${r.error}`);
+      else setStatusText(r.value ? 'Sent to the printer.' : 'Printing cancelled.');
+      return;
+    }
     case 'key-manager': await keyManagerDialog({ onInstall: (k) => void installKeyFlow(k) }); return;
     case 'saved-logins': await savedLoginsDialog(sessions.allSessions()); return;
     case 'forget-passphrases': {
@@ -728,7 +745,7 @@ async function run(action: MenuAction): Promise<void> {
       else await alertDialog('SFTP', 'Open an SSH2 tab, or select an SSH2 session in the session manager, first.');
       return;
     }
-    case 'zmodem-send': case 'xmodem-send': case 'xmodem-1k-send': case 'xmodem-receive': case 'ymodem-send': case 'ymodem-receive': {
+    case 'zmodem-send': case 'xmodem-send': case 'xmodem-1k-send': case 'xmodem-receive': case 'ymodem-send': case 'ymodem-receive': case 'kermit-send': case 'kermit-receive': {
       const t = termTab();
       if (!t?.connectionId || t.status !== 'connected') { await alertDialog('File transfer', 'Connect a terminal tab first.'); return; }
       const r = await api.startTransfer(t.connectionId, action);
@@ -855,4 +872,12 @@ void sessionsReady.then(async () => {
     const last = JSON.parse(localStorage.getItem('last-tabs') ?? 'null') as { layout: Layout; activeIndex: number; tabs: WorkspaceTab[] } | null;
     if (last?.tabs?.length) openWorkspaceTabs(last.tabs, last.layout, last.activeIndex);
   } catch { /* nothing to restore */ }
+});
+
+// A status bar note while the TFTP server runs, so it isn't left on by accident.
+setTftpIndicator((running, port) => {
+  const el = $('st-tftp');
+  el.hidden = !running;
+  el.textContent = running ? `TFTP :${port}` : '';
+  el.title = running ? 'The TFTP server is running (Tools > TFTP Server)' : '';
 });

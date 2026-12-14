@@ -34,6 +34,8 @@ import { DEFAULT_LOG, expandLogPath, type AppSettings } from '../shared/producti
 import { buildExport, mergeLogins, mergeSettings, parseExport, parseSshConfig, reidentify } from '../shared/importExport';
 import { addFolder, listSessions } from '../shared/tree';
 import { TransferController, type TransferAction } from './transfers';
+import { TftpServer, type TftpLogEntry } from './tftpServer';
+import type { TftpConfig } from '../shared/api';
 import { LogonRunner } from '../shared/sessionTools';
 import { SecretVault, mapSecrets, type VaultFile } from './vault';
 
@@ -472,6 +474,28 @@ function registerIpc(): void {
     lockPassword.set(password);
   }));
   ipcMain.handle('lock:verify', (_e, password: string) => lockPassword.verify(password, vault.hasMaster ? (p) => vault.verify(p) : undefined));
+  ipcMain.handle('print:text', (e, title: string, pages: string[]) => wrap(() => printText(BrowserWindow.fromWebContents(e.sender), title, pages)));
+  ipcMain.handle('tftp:status', () => ({ running: !!tftp?.running, port: tftp?.boundPort ?? 0, config: tftpConfig(), log: tftpLog }));
+  ipcMain.handle('tftp:start', (_e, config: TftpConfig) => wrap(async () => {
+    tftp?.stop();
+    tftp = null;
+    writeFileSync(tftpConfigPath(), JSON.stringify(config, null, 2));
+    const server = new TftpServer({ ...config, root: config.root || downloadDir() }, (entry) => {
+      tftpLog.push(entry);
+      if (tftpLog.length > 300) tftpLog.splice(0, tftpLog.length - 300);
+      for (const w of BrowserWindow.getAllWindows()) w.webContents.send('tftp:log', entry, !!tftp?.running);
+    });
+    const port = await server.start();
+    tftp = server;
+    return port;
+  }));
+  ipcMain.handle('tftp:stop', () => { tftp?.stop(); tftp = null; });
+  ipcMain.handle('tftp:choose-folder', async (e, current: string) => {
+    const win = BrowserWindow.fromWebContents(e.sender);
+    const opts = { title: 'Folder to serve over TFTP', defaultPath: current || downloadDir(), properties: ['openDirectory', 'createDirectory'] as ('openDirectory' | 'createDirectory')[] };
+    const r = win ? await dialog.showOpenDialog(win, opts) : await dialog.showOpenDialog(opts);
+    return r.canceled ? null : r.filePaths[0] ?? null;
+  });
   ipcMain.handle('updates:check', (e, quiet: boolean) => checkForUpdates(BrowserWindow.fromWebContents(e.sender), { quiet, portable: isPortable }));
   ipcMain.handle('app:data-dir', () => ({ dir: app.getPath('userData'), reason: dataDirChoice?.reason ?? 'default', logs: logDir() }));
   ipcMain.handle('vault:status', () => ({ hasMaster: vault.hasMaster, locked: vault.locked, keychain: safeStorage.isEncryptionAvailable() }));
@@ -600,6 +624,41 @@ function registerIpc(): void {
   ipcMain.on('script:connect-answer', answer);
 }
 
+/** Prints text pages from a hidden window, through the system print dialog. */
+async function printText(parent: BrowserWindow | null, title: string, pages: string[]): Promise<boolean> {
+  const esc = (t: string) => t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  const html = `<!DOCTYPE html><html><head><meta charset="utf-8"><title>${esc(title)}</title>
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'">
+<style>body{margin:0}pre{font:10pt/1.25 Consolas,'DejaVu Sans Mono',Menlo,monospace;white-space:pre-wrap;margin:0}
+pre+pre{break-before:page}</style></head><body>${pages.map((p) => `<pre>${esc(p)}</pre>`).join('')}</body></html>`;
+  const win = new BrowserWindow({ show: false, parent: parent ?? undefined, webPreferences: { javascript: false, sandbox: true } });
+  try {
+    await win.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(html)}`);
+    return await new Promise<boolean>((resolve, reject) => {
+      win.webContents.print({ silent: false, printBackground: false }, (ok, reason) => {
+        if (ok || reason === 'cancelled' || reason === 'Print job canceled') resolve(ok);
+        else reject(new Error(reason || 'The print job failed.'));
+      });
+    });
+  } finally {
+    win.destroy();
+  }
+}
+
+let tftp: TftpServer | null = null;
+const tftpLog: TftpLogEntry[] = [];
+const tftpConfigPath = () => join(app.getPath('userData'), 'tftp.json');
+
+/** The last TFTP server settings (not secret, so plain JSON). */
+function tftpConfig(): TftpConfig {
+  const fallback: TftpConfig = { root: '', port: 69, host: '', allowWrite: false, overwrite: false };
+  try {
+    return { ...fallback, ...JSON.parse(readFileSync(tftpConfigPath(), 'utf8')) };
+  } catch {
+    return fallback;
+  }
+}
+
 /** Asks for the files involved, then starts the transfer. Returns false if the user cancelled. */
 async function startTransfer(owner: WebContents, id: string, action: TransferAction): Promise<boolean> {
   const t = transfers.get(id);
@@ -615,6 +674,16 @@ async function startTransfer(owner: WebContents, id: string, action: TransferAct
   }
   if (action === 'ymodem-receive') {
     t.startXmodem(action, []);
+    return true;
+  }
+  if (action === 'kermit-receive') {
+    t.startKermit([]);
+    return true;
+  }
+  if (action === 'kermit-send') {
+    const r = await dialog.showOpenDialog(win, { title: 'Choose files to send with Kermit', properties: ['openFile', 'multiSelections'] });
+    if (r.canceled || !r.filePaths.length) return false;
+    t.startKermit(r.filePaths);
     return true;
   }
   const multi = action === 'zmodem-send' || action === 'ymodem-send';
@@ -700,6 +769,7 @@ function buildMenu(): void {
         { label: 'Master Password...', click: act('master-password') },
         { label: 'Lock Saved Passwords', click: act('lock-vault') },
         { label: 'Open SFTP Tab', accelerator: 'Alt+P', click: act('open-sftp') },
+        { label: 'TFTP Server...', click: act('tftp-server') },
         { type: 'separator' },
         { label: 'Start or Stop Logging...', accelerator: 'Alt+L', click: act('toggle-logging') },
         { label: 'Pause or Resume Logging', click: act('pause-logging') },
@@ -719,6 +789,9 @@ function buildMenu(): void {
         { label: 'Add Button to Button Bar...', click: act('add-button') },
         { type: 'separator' },
         { label: 'Open ssh:// and telnet:// Links with This App...', click: act('register-links') },
+        { type: 'separator' },
+        { label: 'Print Screen...', accelerator: 'CmdOrCtrl+Shift+P', click: act('print-screen') },
+        { label: 'Print Selection...', click: act('print-selection') },
       ],
     },
     {
@@ -730,6 +803,8 @@ function buildMenu(): void {
         { label: 'Receive XMODEM...', click: act('xmodem-receive') },
         { label: 'Send YMODEM...', click: act('ymodem-send') },
         { label: 'Receive YMODEM', click: act('ymodem-receive') },
+        { label: 'Send Kermit...', click: act('kermit-send') },
+        { label: 'Receive Kermit', click: act('kermit-receive') },
         { label: 'Cancel Transfer', click: act('cancel-transfer') },
         { type: 'separator' },
         { label: 'Send Break', accelerator: 'CmdOrCtrl+Shift+B', click: act('send-break') },

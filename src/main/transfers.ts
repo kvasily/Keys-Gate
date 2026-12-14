@@ -5,6 +5,7 @@
 import { closeSync, existsSync, mkdirSync, openSync, readSync, statSync, unlinkSync, writeSync } from 'node:fs';
 import { basename, extname, join } from 'node:path';
 import Zmodem from 'zmodem.js';
+import { KermitReceiver, KermitSender } from './kermit';
 import {
   XmodemReceiver, XmodemSender, safeName,
   type ActiveTransfer, type SinkFile, type SourceFile, type TransferProgress, type TransferResult, type XmodemProtocol,
@@ -151,7 +152,7 @@ export class TransferController {
   }
 
   /** Starts an XMODEM or YMODEM transfer. `target` is the file(s) to send, or the file to save for XMODEM receive. */
-  startXmodem(action: Exclude<TransferAction, 'zmodem-send'>, target: string[], timings?: { timeoutMs?: number; retries?: number }): void {
+  startXmodem(action: Exclude<TransferAction, 'zmodem-send' | 'kermit-send' | 'kermit-receive'>, target: string[], timings?: { timeoutMs?: number; retries?: number }): void {
     if (this.busy) throw new Error('A transfer is already running.');
     const protocol: XmodemProtocol = action.startsWith('ymodem') ? 'ymodem' : action === 'xmodem-1k-send' ? 'xmodem-1k' : 'xmodem';
     const label = protocol === 'ymodem' ? 'YMODEM' : protocol === 'xmodem-1k' ? 'XMODEM-1K' : 'XMODEM';
@@ -180,6 +181,36 @@ export class TransferController {
       const receiver = new XmodemReceiver(protocol, open, cb, target[0] ? basename(target[0]) : 'received.bin', timings);
       this.active = receiver;
       this.line(`${label}: ready to receive. Start the sender on the remote side if you have not (e.g. ${protocol === 'ymodem' ? 'sb <files>' : 'sx <file>'}). Ctrl+C cancels.`);
+      receiver.start();
+    }
+  }
+
+  /** Starts a Kermit transfer: sends `files`, or receives into the download folder when none are given. */
+  startKermit(files: string[], timings?: { timeoutMs?: number; retries?: number }): void {
+    if (this.busy) throw new Error('A transfer is already running.');
+    const sending = files.length > 0;
+    const cleanup: (() => void)[] = [];
+    const cb = {
+      write: (b: Uint8Array) => this.io.write(b),
+      progress: (p: TransferProgress) => this.progress('Kermit', sending ? 'sending' : 'receiving', p),
+      done: (r: TransferResult) => {
+        this.active = null;
+        cleanup.forEach((f) => f());
+        this.report('Kermit', r);
+      },
+    };
+    if (sending) {
+      const sources = files.map((p) => diskSource(p));
+      cleanup.push(() => sources.forEach((s) => s.dispose()));
+      const sender = new KermitSender(sources, cb, timings);
+      this.active = sender;
+      this.line('Kermit: sending. Start the receiver on the remote side if you have not (e.g. kermit -r or gkermit -r). Ctrl+C cancels.');
+      sender.start();
+    } else {
+      const dir = this.opts.downloadDir();
+      const receiver = new KermitReceiver((name) => { mkdirSync(dir, { recursive: true }); return diskSink(uniquePath(dir, name)); }, cb, timings);
+      this.active = receiver;
+      this.line('Kermit: ready to receive. Start the sender on the remote side if you have not (e.g. kermit -s <files> or gkermit -s <files>). Ctrl+C cancels.');
       receiver.start();
     }
   }
