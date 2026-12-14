@@ -4,7 +4,7 @@ A free, open-source, cross-platform SSH and terminal client with a session manag
 
 ![SecureKeyRT connected to a session](docs/screenshot.png)
 
-> **Status:** phases 1 to 20 are implemented. Expect rough edges. Expect breaking changes.
+> **Status:** phases 1 to 21 are implemented. Expect rough edges. Expect breaking changes.
 
 ## Features
 
@@ -49,6 +49,10 @@ Available now:
 - **Agent forwarding** (opt-in per session)
 - **Built-in SSH agent** (Tools > SSH Agent): holds unlocked keys in memory so the SSH agent login method and agent forwarding work without Pageant or ssh-agent. Add keys from the key list, or have each key added after it is used to log in; keys can expire after a set time and can ask before every use (handy when forwarding to a server you trust less). Choose whether logins use this agent, the system agent, or this one only when it holds keys
 - **Trusted host keys** (Tools > Trusted Host Keys): see, filter and remove the server keys you have accepted, and import or export them as an OpenSSH `known_hosts` file (hashed host names can't be read back and are skipped)
+- **Command line** (`skrt`): list saved sessions, run a command over SSH, run a script against a session, or copy files over SFTP without opening a window, using the same saved sessions, logins, keys and trusted host keys as the app (see [Command line](#command-line))
+- **Custom menu and toolbar** (Options > Customize Menus and Toolbar): add your own menu of commands, text to send and scripts (with optional shortcuts), and hide toolbar buttons you don't use
+- **Kiosk mode**: a locked-down profile for shared or operator machines that only connects saved sessions; session editing, settings, local shells and Quick Connect are hidden
+- **Admin policy**: administrators can turn off saved passwords, update checks, scripts, local shells and forwarding, accept only trusted host keys, limit protocols or force kiosk mode for everyone on a computer, with a policy file or Group Policy (see [For administrators](#for-administrators))
 - **PKCS#12 import**: the Key Manager reads `.pfx` / `.p12` files (RSA, ECDSA and Ed25519 keys; AES or 3DES protected) and saves the private key in OpenSSH format, protected by the same password
 - **Smart cards and hardware tokens** (PIV, CAC, YubiKey PIV, HSMs) through a PKCS#11 library such as OpenSC: tick Smart card in the session's Authentication page and enter the PIN when asked (it is never saved). The key never leaves the card. Tools > Smart Card Keys shows the card's public keys for `authorized_keys`. Uses the optional `pkcs11js` native module; without it, load the card into your SSH agent instead
 - **SFTP file browser** (Alt+P, the SFTP button, or right-click a saved session): this computer and the server side by side, upload and download files and whole folders, drag and drop between panes or from your desktop, rename, delete, new folder, and a transfer list with progress
@@ -101,7 +105,8 @@ Available now:
 | 17 | Kerberos (GSSAPI) login, Python scripting *(done)* |
 | 18 | Character encodings, connection trace, script dialogs and arguments, NTLM proxy login *(done)* |
 | 19 | Windows sign-in Kerberos, tray icon, web search for selected text, 132-column mode, remote desktop launcher *(done)* |
-| 20 | Built-in SSH agent, trusted host key manager, PKCS#12 key import *(this release)* |
+| 20 | Built-in SSH agent, trusted host key manager, PKCS#12 key import *(done)* |
+| 21 | Command-line tool, custom menus and toolbar, kiosk mode, admin policy *(this release)* |
 
 RLogin servers usually only accept clients from a reserved source port (below 1024). SecureKeyRT tries one first, which works on Windows or with elevated rights, and falls back to a normal port otherwise.
 
@@ -123,6 +128,38 @@ To try it without a server, run the bundled toy SSH server in another terminal a
 ```sh
 node scripts/dev-ssh-server.mjs
 ```
+
+### Command line
+
+`bin/skrt` (`bin\skrt.cmd` on Windows; installed copies have it in the app's `resources/bin` folder) runs the app without a window:
+
+```sh
+skrt list                                   # saved sessions, as Folder/Name
+skrt exec "Lab/Core switch" show version    # exit status is the remote command's
+skrt run router1 backup.js --full           # a .js or .py script, as in the app; --quiet hides the session output
+skrt get router1:/etc/hosts .               # download over SFTP
+skrt put config.txt router1:/tmp/           # upload
+```
+
+A session is a saved session's name or folder path, or `user@host[:port]`. Passwords and passphrases are asked on the terminal when they aren't saved. A host key the app hasn't seen is asked about too, or refused when there is no terminal; `--accept-new` trusts it. A changed host key is always refused. `skrt --help` lists every option. Use `--data-dir=DIR` to point at another settings folder. Set `SKRT_APP` to the app's executable if the wrapper can't find it.
+
+### For administrators
+
+A policy applies to everyone on the computer and can't be changed in the app. Write it as JSON to `/etc/securekeyrt/policy.json` (Linux), `/Library/Application Support/SecureKeyRT/policy.json` (macOS) or `%ProgramData%\SecureKeyRT\policy.json` (Windows); see `policy/policy.example.json`. On Windows you can use Group Policy instead: copy `policy/SecureKeyRT.admx` to `C:\Windows\PolicyDefinitions` and `policy/en-US/SecureKeyRT.adml` to its `en-US` folder; the settings are written to `Software\Policies\SecureKeyRT`.
+
+| Setting | Effect |
+| --- | --- |
+| `disableSavedPasswords` | Passwords can't be saved in sessions or saved logins |
+| `disableUpdateCheck` | No update checks; the menu item is removed |
+| `strictHostKeys` | Only host keys already trusted are accepted (import a `known_hosts` to hand them out) |
+| `blockChangedHostKeys` | A changed host key is refused instead of offered |
+| `disableScripts` | Scripts can't run, in the app or from the command line |
+| `disableLocalShell` | No local shell tabs |
+| `disablePortForwarding`, `disableAgentForwarding` | Turned off for every session |
+| `allowedProtocols` | Only these protocols connect, e.g. `["ssh2", "serial"]` |
+| `kiosk` | Always start in kiosk mode |
+
+Help > About shows the settings in effect. Kiosk mode can also be turned on per user in Options > Customize Menus and Toolbar, or with `--kiosk`; start with `--no-kiosk` to leave a per-user kiosk mode.
 
 ### Keyboard shortcuts
 

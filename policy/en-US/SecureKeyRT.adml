@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<policyDefinitionResources xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" revision="1.0" schemaVersion="1.0" xmlns="http://schemas.microsoft.com/GroupPolicy/2006/07/PolicyDefinitions">
+  <displayName>SecureKeyRT</displayName>
+  <description>Settings an administrator can lock for SecureKeyRT.</description>
+  <resources>
+    <stringTable>
+      <string id="Category">SecureKeyRT</string>
+      <string id="SUPPORTED_ANY">SecureKeyRT 0.1 or later</string>
+      <string id="DisableSavedPasswords">Turn off saving passwords</string>
+      <string id="DisableSavedPasswords_Help">Sessions and saved logins can not keep passwords. Users type them each time they connect.</string>
+      <string id="DisableUpdateCheck">Turn off update checks</string>
+      <string id="DisableUpdateCheck_Help">The app never looks for new releases, and the Check for Updates menu item is removed.</string>
+      <string id="StrictHostKeys">Accept only trusted host keys</string>
+      <string id="StrictHostKeys_Help">Connections to servers whose host key is not already in the trusted list are refused. Distribute trusted keys by importing a known_hosts file.</string>
+      <string id="BlockChangedHostKeys">Refuse changed host keys</string>
+      <string id="BlockChangedHostKeys_Help">When a server presents a different host key than the one trusted, the connection is refused instead of offering to accept the new key.</string>
+      <string id="DisableScripts">Turn off scripts</string>
+      <string id="DisableScripts_Help">Scripts can not run from menus, buttons, logon settings or the command line.</string>
+      <string id="DisableLocalShell">Turn off local shells</string>
+      <string id="DisableLocalShell_Help">Local shell tabs can not be opened.</string>
+      <string id="DisablePortForwarding">Turn off port forwarding</string>
+      <string id="DisablePortForwarding_Help">Port forwarding rules in sessions are ignored.</string>
+      <string id="DisableAgentForwarding">Turn off agent forwarding</string>
+      <string id="DisableAgentForwarding_Help">SSH agent forwarding is turned off for every session.</string>
+      <string id="Kiosk">Start in kiosk mode</string>
+      <string id="Kiosk_Help">The app starts locked down to connecting saved sessions, with session editing, settings, local shells and Quick Connect hidden.</string>
+      <string id="AllowedProtocols">Allow only some protocols</string>
+      <string id="AllowedProtocols_Help">Only the listed protocols can connect. Separate names with commas: ssh2, telnet, rlogin, raw, serial, local, rdp.</string>
+    </stringTable>
+    <presentationTable>
+      <presentation id="AllowedProtocols">
+        <textBox refId="AllowedProtocolsList">
+          <label>Protocols (comma separated):</label>
+          <defaultValue>ssh2</defaultValue>
+        </textBox>
+      </presentation>
+    </presentationTable>
+  </resources>
+</policyDefinitionResources>
