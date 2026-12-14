@@ -1,4 +1,4 @@
-import { contextBridge, ipcRenderer } from 'electron';
+import { contextBridge, ipcRenderer, webUtils } from 'electron';
 import type { SkrtApi } from '../shared/api';
 
 const api: SkrtApi = {
@@ -17,6 +17,24 @@ const api: SkrtApi = {
   write: (id, data) => ipcRenderer.send('conn:write', id, data),
   resize: (id, cols, rows) => ipcRenderer.send('conn:resize', id, cols, rows),
   close: (id) => ipcRenderer.send('conn:close', id),
+
+  openSftp: (session) => ipcRenderer.invoke('sftp:open', session),
+  sftpList: (id, path) => ipcRenderer.invoke('sftp:list', id, path),
+  sftpMkdir: (id, path) => ipcRenderer.invoke('sftp:mkdir', id, path),
+  sftpRename: (id, from, to) => ipcRenderer.invoke('sftp:rename', id, from, to),
+  sftpRemove: (id, path) => ipcRenderer.invoke('sftp:remove', id, path),
+  sftpTransfer: (id, req) => ipcRenderer.invoke('sftp:transfer', id, req),
+  sftpCancel: (id, transferId) => ipcRenderer.send('sftp:cancel', id, transferId),
+  onTransfer: (cb) => void ipcRenderer.on('sftp:progress', (_e, p) => cb(p)),
+
+  localList: (path) => ipcRenderer.invoke('local:list', path),
+  localRoots: () => ipcRenderer.invoke('local:roots'),
+  localMkdir: (path) => ipcRenderer.invoke('local:mkdir', path),
+  localRename: (from, to) => ipcRenderer.invoke('local:rename', from, to),
+  localRemove: (path) => ipcRenderer.invoke('local:remove', path),
+  localJoin: (dir, name) => ipcRenderer.invoke('local:join', dir, name),
+  localParent: (path) => ipcRenderer.invoke('local:parent', path),
+  pathForFile: (file) => webUtils.getPathForFile(file),
 
   answerHostKey: (requestId, decision) => ipcRenderer.send('prompt:host-key-answer', requestId, decision),
   answerCredentials: (requestId, answers) => ipcRenderer.send('prompt:credentials-answer', requestId, answers),

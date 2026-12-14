@@ -1,12 +1,20 @@
 // A tiny local SSH server for trying the client without a real host.
 // Usage: node scripts/dev-ssh-server.mjs [port]   then connect to 127.0.0.1 as demo / demo.
-// It is a toy line-echo shell, not a real shell, and it allows port forwarding (direct-tcpip). Development only.
+// It is a toy line-echo shell, not a real shell, allows port forwarding (direct-tcpip), and serves SFTP from a temp folder. Development only.
 import { connect } from 'node:net';
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import ssh2 from 'ssh2';
+import { serveSftp } from './lib/fs-sftp.mjs';
 
 const { Server, utils } = ssh2;
 const port = Number(process.argv[2] ?? 2222);
 const hostKey = utils.generateKeyPairSync('ed25519').private;
+// SFTP serves a scratch folder so nothing real is touched.
+const sftpRoot = join(tmpdir(), 'securekeyrt-dev-sftp');
+mkdirSync(join(sftpRoot, 'docs'), { recursive: true });
+writeFileSync(join(sftpRoot, 'readme.txt'), 'Files here live in ' + sftpRoot + '\n');
 
 new Server({ hostKeys: [hostKey] }, (client) => {
   client
@@ -29,6 +37,7 @@ new Server({ hostKeys: [hostKey] }, (client) => {
         let size = '80x24';
         session.on('pty', (ok, _no, info) => { size = `${info.cols}x${info.rows}`; ok?.(); });
         session.on('window-change', (ok, _no, info) => { size = `${info.cols}x${info.rows}`; ok?.(); });
+        session.on('sftp', (ok) => serveSftp(ok(), sftpRoot));
         session.on('shell', (ok) => {
           const s = ok();
           const prompt = () => s.write('\x1b[1;36mdemo\x1b[0m@\x1b[1;33mdev\x1b[0m$ ');
@@ -60,4 +69,4 @@ new Server({ hostKeys: [hostKey] }, (client) => {
       });
     })
     .on('error', () => {});
-}).listen(port, '127.0.0.1', () => console.log(`Dev SSH server on 127.0.0.1:${port} (user demo, password demo)`));
+}).listen(port, '127.0.0.1', () => console.log(`Dev SSH server on 127.0.0.1:${port} (user demo, password demo); SFTP root ${sftpRoot}`));

@@ -1,5 +1,8 @@
 // The API the preload script exposes to the renderer as window.skrt.
 import type { GenerateKeyRequest, KeyInfo } from './types';
+import type { Listing, TransferProgress, TransferRequest } from './sftp';
+
+export type Result<T> = { ok: true; value: T } | { ok: false; error: string };
 import type { ConnectionStatus, CredentialPrompt, HostKeyDecision, HostKeyPrompt, SessionConfig, SessionTree } from './types';
 
 export type MenuAction =
@@ -7,7 +10,7 @@ export type MenuAction =
   | 'close-tab' | 'next-tab' | 'prev-tab' | 'reconnect' | 'duplicate-tab'
   | 'copy' | 'paste' | 'select-all' | 'clear-scrollback' | 'find'
   | 'zoom-in' | 'zoom-out' | 'zoom-reset' | 'about'
-  | 'key-manager'
+  | 'key-manager' | 'open-sftp'
   | 'layout-tabs' | 'layout-tile-v' | 'layout-tile-h' | 'layout-grid' | 'layout-cycle';
 
 export interface SkrtApi {
@@ -26,6 +29,25 @@ export interface SkrtApi {
   write(id: string, data: string): void;
   resize(id: string, cols: number, rows: number): void;
   close(id: string): void;
+
+  openSftp(session: SessionConfig): Promise<string>;
+  sftpList(id: string, path: string): Promise<Result<Listing>>;
+  sftpMkdir(id: string, path: string): Promise<Result<void>>;
+  sftpRename(id: string, from: string, to: string): Promise<Result<void>>;
+  sftpRemove(id: string, path: string): Promise<Result<void>>;
+  sftpTransfer(id: string, req: TransferRequest): Promise<Result<string>>;
+  sftpCancel(id: string, transferId: string): void;
+  onTransfer(cb: (p: TransferProgress) => void): void;
+
+  localList(path: string): Promise<Result<Listing>>;
+  localRoots(): Promise<string[]>;
+  localMkdir(path: string): Promise<Result<void>>;
+  localRename(from: string, to: string): Promise<Result<void>>;
+  localRemove(path: string): Promise<Result<void>>;
+  localJoin(dir: string, name: string): Promise<string>;
+  localParent(path: string): Promise<string>;
+  /** Real path of a file dropped from the operating system. */
+  pathForFile(file: File): string;
 
   answerHostKey(requestId: string, decision: HostKeyDecision): void;
   answerCredentials(requestId: string, answers: string[] | null): void;

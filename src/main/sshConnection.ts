@@ -2,7 +2,7 @@
 // through the ConnectionHost interface so the class can be tested against a local ssh2 server.
 import { createHash, randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
-import { Client, type AuthenticationType, type ClientChannel, type ConnectConfig } from 'ssh2';
+import { Client, type AuthenticationType, type ClientChannel, type ConnectConfig, type SFTPWrapper } from 'ssh2';
 import { checkHostKey, keyTypeFromBlob } from '../shared/knownHosts';
 import type { AuthMethod, HostKeyDecision, SessionConfig } from '../shared/types';
 import type { Connection, ConnectionHost } from './connection';
@@ -17,6 +17,8 @@ export function fingerprintOf(keyBlob: Buffer): string {
 export class SshConnection implements Connection {
   private client = new Client();
   private stream: ClientChannel | null = null;
+  /** Set once connected in 'sftp' mode. */
+  sftp: SFTPWrapper | null = null;
   private closed = false; // closed on purpose (user or rejected host key)
   private ended = false; // a final status was reported
   private shellOpened = false;
@@ -29,6 +31,7 @@ export class SshConnection implements Connection {
     private readonly session: SessionConfig,
     private readonly host: ConnectionHost,
     size?: { cols: number; rows: number },
+    private readonly mode: 'shell' | 'sftp' = 'shell',
   ) {
     this.cols = size?.cols ?? session.terminal.cols;
     this.rows = size?.rows ?? session.terminal.rows;
@@ -174,6 +177,7 @@ export class SshConnection implements Connection {
   }
 
   private async onReady(): Promise<void> {
+    if (this.mode === 'sftp') return this.openSftp();
     const rules = this.session.forwards ?? [];
     if (rules.some((r) => r.enabled)) {
       this.forwarder = new PortForwarder(this.client);
@@ -185,6 +189,16 @@ export class SshConnection implements Connection {
       this.host.onData(this.id, Buffer.from('\x1b[33mAgent forwarding is on, but no SSH agent is running.\x1b[0m\r\n'));
     }
     this.openShell();
+  }
+
+  private openSftp(): void {
+    this.client.sftp((err, sftp) => {
+      if (err) return this.fail(`The server does not offer SFTP: ${err.message}`);
+      this.sftp = sftp;
+      this.shellOpened = true;
+      sftp.on('close', () => this.client.end());
+      this.host.onStatus(this.id, 'connected', `SFTP connected to ${this.session.host}`);
+    });
   }
 
   private openShell(): void {
