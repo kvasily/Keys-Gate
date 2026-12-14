@@ -133,7 +133,7 @@ describe('3270 basics', () => {
     expect(Array.from(rb.slice(0, 7))).toEqual([AID.none, 0x40, 0x40, SF, PROT, ...e('Hi')]);
     const q = s.process(Uint8Array.from([0xf3, 0x00, 0x05, 0x01, 0xff, 0x02])).reply!;
     expect(q[0]).toBe(0x88);
-    expect(Array.from(q.slice(1, 5))).toEqual([0x00, 0x0a, 0x81, 0x80]); // summary first
+    expect(Array.from(q.slice(1, 5))).toEqual([0x00, 0x0b, 0x81, 0x80]); // summary first (7 codes, DDM included)
     const usable = Array.from(q).findIndex((b, i) => b === 0x81 && q[i + 1] === 0x81);
     expect(Array.from(q.slice(usable + 4, usable + 8))).toEqual([0x00, 80, 0x00, 32]); // model 3: 80x32
     // Erase/Write Alternate switches to the model's size.

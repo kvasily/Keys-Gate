@@ -4,7 +4,7 @@ A free, open-source, cross-platform SSH and terminal client with a session manag
 
 ![SecureKeyRT connected to a session](docs/screenshot.png)
 
-> **Status:** phases 1 to 23 are implemented. Expect rough edges. Expect breaking changes.
+> **Status:** phases 1 to 24 are implemented. Expect rough edges. Expect breaking changes.
 
 ## Features
 
@@ -30,8 +30,10 @@ Available now:
 - **Terminal options** (Tools > Terminal Options): Alt sends Meta for Emacs and readline, copy on select, right-click behaviour (copy/paste or a menu), middle-click paste, a check before multi-line pastes, word characters for double-click, visual or audible bell (a dot marks background tabs that rang), and cursor shape
 - **Tabbed sessions** with reconnect, clone session, drag-to-reorder tabs and status indicators
 - **Tiled layouts**: show every open session at once side by side, stacked, or in a grid (Alt+1 to Alt+4)
-- **Terminal emulation** via xterm.js: xterm/VT100/VT220/ANSI, 256 and true color, mouse reporting, scrollback search, clickable links, zoom, and double-width and double-height lines (used by VT menus and banners)
-- **TN3270** (protocol TN3270, port 23, or 992 with TLS): a 3270 display, model 2 to 5 (80x24, 80x32, 80x43, 132x27), with fields, protected and hidden input, numeric fields, insert mode, extended colors and highlighting, and the status line under the screen. Keys: Enter sends, F1 to F12 are PF1 to PF12 and Shift+F1 to F12 are PF13 to PF24, Alt+1/2/3 are PA1 to PA3, Alt+C is Clear, Alt+E erases input, End erases to the end of the field, Insert toggles insert mode, Esc or Ctrl+R resets a locked keyboard. The connect bar takes `tn3270://host` and `tn3270s://host`. File transfer (IND$FILE) is not supported
+- **Terminal emulation** via xterm.js: xterm/VT100/VT220/ANSI, 256 and true color, mouse reporting, scrollback search, clickable links, zoom, double-width and double-height lines (used by VT menus and banners), and per-session line spacing and letter spacing (session Terminal page)
+- **TN3270** (protocol TN3270, port 23, or 992 with TLS): a 3270 display, model 2 to 5 (80x24, 80x32, 80x43, 132x27), with fields, protected and hidden input, numeric fields, insert mode, extended colors and highlighting, and the status line under the screen. Keys: Enter sends, F1 to F12 are PF1 to PF12 and Shift+F1 to F12 are PF13 to PF24, Alt+1/2/3 are PA1 to PA3, Alt+C is Clear, Alt+E erases input, End erases to the end of the field, Insert toggles insert mode, Esc or Ctrl+R resets a locked keyboard. The connect bar takes `tn3270://host` and `tn3270s://host`
+- **Mainframe file transfer (IND$FILE)**: Transfer > Mainframe File Transfer sends or receives a file through TSO, CMS or CICS, as text (ASCII with CR LF) or binary, with append and host options such as `RECFM(V) LRECL(132)`. Go to the host's command line first; the command is typed for you and progress shows on the 3270 status line
+- **Sign-in prompts in the terminal** (session Terminal page): passwords, key passphrases and one-time codes are asked in the terminal instead of a dialog, so MFA enrolment QR codes show as the host drew them. Hidden answers echo nothing; Ctrl+U clears, Ctrl+C or Esc cancels. The dialog also keeps QR codes in shape
 - **Wyse 50, Wyse 60, TeleVideo 910/925 and SCO ANSI emulation**: pick `wy50`, `wy60`, `tvi910`, `tvi925` or `scoansi` as the session's terminal type. Their cursor addressing, erase, insert/delete and video attribute codes are translated for the screen, and arrows, Home, function keys (F1 to F12, shifted too) and editing keys send what those terminals send. Use a Latin-1 or code page 437 encoding for SCO line drawing
 - **Modem dialing** (serial sessions, Connection page): dial out through a Hayes-compatible modem with an init string, tone or pulse dialing, automatic redial on busy or no answer, and hang up when the session closes. Works on every platform, no telephony drivers needed
 - **132 columns**: hosts that switch between 80 and 132 columns (DECCOLM, used by VMS and menu systems) get them; the text shrinks to fit when the window is too narrow. View > 132 Columns switches by hand
@@ -111,7 +113,8 @@ Available now:
 | 20 | Built-in SSH agent, trusted host key manager, PKCS#12 key import *(done)* |
 | 21 | Command-line tool, custom menus and toolbar, kiosk mode, admin policy *(done)* |
 | 22 | Double-size lines, Wyse/TeleVideo/SCO ANSI emulations, modem dialer *(done)* |
-| 23 | TN3270 mainframe sessions *(this release)* |
+| 23 | TN3270 mainframe sessions *(done)* |
+| 24 | Sign-in prompts in the terminal, line and letter spacing, IND$FILE transfers *(this release)* |
 
 RLogin servers usually only accept clients from a reserved source port (below 1024). SecureKeyRT tries one first, which works on Windows or with elevated rights, and falls back to a normal port otherwise.
 

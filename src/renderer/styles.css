@@ -410,3 +410,6 @@ dialog:has(.customize-dialog) { max-width: 760px; width: 760px; }
 
 /* Kiosk mode */
 body.kiosk #sm-actions, body.kiosk .bb-add, body.kiosk #empty-state .hint { display: none; }
+
+/* Sign-in instructions with block art (MFA QR codes) keep their shape. */
+.dlg-body pre.prompt-instructions { margin: 0 0 10px; font-family: Consolas, "DejaVu Sans Mono", Menlo, monospace; font-size: 12px; line-height: 1; white-space: pre; overflow: auto; max-height: 60vh; }

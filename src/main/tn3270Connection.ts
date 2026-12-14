@@ -7,6 +7,8 @@ import { wrapTls } from './tlsWrap';
 import { describeRoute, openTransport, type Transport } from './transport';
 import { Screen3270, modelInfo, parseKeys, terminalTypeFor } from '../shared/tn3270';
 import { Tn3270Telnet } from '../shared/tn3270Telnet';
+import { closeSync, openSync, readSync, writeSync } from 'node:fs';
+import { IndFileTransfer, indFileCommand, type IndFileOptions, type IndFileResult } from '../shared/indFile';
 
 export class Tn3270Connection extends BaseConnection {
   private socket: Duplex | null = null;
@@ -15,6 +17,64 @@ export class Tn3270Connection extends BaseConnection {
   readonly screen = new Screen3270(modelInfo(this.session.tn3270?.model));
   private drawPending = false;
   private started3270 = false;
+  private transfer: { t: IndFileTransfer; fd: number; done: (r: IndFileResult) => void; reported: boolean } | null = null;
+
+  /**
+   * Starts an IND$FILE transfer: types the command at the cursor (the host's command line,
+   * such as TSO READY or the CMS prompt) and presses Enter. `done` is called once, at the end.
+   */
+  startIndFile(o: IndFileOptions, localPath: string, done: (r: IndFileResult) => void): void {
+    if (!this.started3270 || !this.socket) throw new Error('Wait for the host screen before starting a transfer.');
+    if (this.transfer) throw new Error('A transfer is already running in this tab.');
+    if (this.screen.locked) throw new Error('The keyboard is locked. Press Esc (Reset) or wait for the host.');
+    const fd = openSync(localPath, o.direction === 'get' ? (o.append ? 'a' : 'w') : 'r');
+    const io = {
+      write: (d: Uint8Array) => { writeSync(fd, d); },
+      read: (max: number) => { const b = Buffer.alloc(max); return b.subarray(0, readSync(fd, b, 0, max, null)); },
+    };
+    const t = new IndFileTransfer(o, io, process.platform === 'win32', (n) => { this.screen.note = `Transfer ${n.toLocaleString('en-US')} bytes`; });
+    const entry = { t, fd, done, reported: false };
+    this.transfer = entry;
+    this.screen.note = 'Transfer starting';
+    this.screen.dft = (sf) => {
+      let r: Uint8Array | null;
+      try { r = t.handle(sf); } catch (err) { t.abort(`Local file error: ${(err as Error).message}`); r = t.handle(sf); }
+      if (t.result) this.reportTransfer(entry);
+      if (t.finished) this.endTransfer(entry);
+      return r;
+    };
+    this.screen.key('eraseeof');
+    for (const ch of indFileCommand(o)) this.screen.type(ch);
+    const r = this.screen.key('enter');
+    if (r.send) this.telnet.sendRecord(r.send);
+    this.flush();
+    this.draw();
+  }
+
+  /** Stops a running IND$FILE transfer. Returns false if none is running. */
+  cancelIndFile(): boolean {
+    const e = this.transfer;
+    if (!e) return false;
+    e.t.abort('Cancelled.');
+    this.reportTransfer(e);
+    // Keep answering the host (with errors) until it closes the transfer; give up after a while.
+    setTimeout(() => { if (this.transfer === e) this.endTransfer(e); }, 10000).unref();
+    return true;
+  }
+
+  private reportTransfer(e: NonNullable<Tn3270Connection['transfer']>): void {
+    if (e.reported || !e.t.result) return;
+    e.reported = true;
+    try { closeSync(e.fd); } catch { /* already closed */ }
+    this.screen.note = e.t.result.ok ? 'Transfer complete' : 'Transfer failed';
+    e.done(e.t.result);
+  }
+
+  private endTransfer(e: NonNullable<Tn3270Connection['transfer']>): void {
+    this.reportTransfer(e);
+    if (this.transfer === e) { this.transfer = null; this.screen.dft = null; }
+    this.draw();
+  }
 
   connect(): void {
     const { host, port } = this.session;
@@ -93,6 +153,12 @@ export class Tn3270Connection extends BaseConnection {
     if (!this.socket) return this.finish();
     this.socket.end();
     setTimeout(() => this.transport?.close(), 2000).unref();
+  }
+
+  protected finish(error?: string, closedMessage?: string): void {
+    const e = this.transfer;
+    if (e) { e.t.abort('The connection closed.'); this.reportTransfer(e); this.transfer = null; this.screen.dft = null; }
+    super.finish(error, closedMessage);
   }
 
   private flush(): void {
