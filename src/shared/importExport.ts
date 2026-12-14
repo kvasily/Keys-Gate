@@ -33,13 +33,10 @@ export function buildExport(tree: SessionTree, settings: AppSettings, now = new 
   };
 }
 
-/** Export files from before the rename carry the old format name and are still read. */
-const EXPORT_FORMATS: string[] = ['keysgate-export', 'securekeyrt-export'];
-
 export function parseExport(raw: unknown): ExportFile {
   const f = raw as ExportFile;
-  if (!f || !EXPORT_FORMATS.includes(f.format) || f.version !== 1) throw new Error('This is not a Key’s Gate export file.');
-  return { ...f, format: 'keysgate-export', sessions: parseTree(f.sessions), settings: normaliseSettings(f.settings), logins: parseLogins(f.logins ?? []) };
+  if (!f || f.format !== 'keysgate-export' || f.version !== 1) throw new Error('This is not a Key’s Gate export file.');
+  return { ...f, sessions: parseTree(f.sessions), settings: normaliseSettings(f.settings), logins: parseLogins(f.logins ?? []) };
 }
 
 const withoutSecrets = stripSecrets;
