@@ -1,6 +1,6 @@
 // LARP mode: a full-window "hacker movie" screen with made-up logs streaming past. Purely for
 // show: it only draws text from shared/larp.ts and never touches a session or the network.
-import { LarpFeed } from '../shared/larp';
+import { LARP_INTRO, LarpFeed } from '../shared/larp';
 import { LARP_SCHEME_ID, schemeById } from '../shared/themes';
 import { h } from './dom';
 
@@ -34,6 +34,27 @@ export function startLarpMode(): void {
     timer = window.setTimeout(tick, slow ? 400 : 30 + Math.random() * 120);
   };
 
+  // The scripted boot text is typed out first; after it the generated feed takes over for good.
+  let introLine = 0, introChar = 0, current: HTMLElement | null = null;
+  const intro = () => {
+    if (introLine >= LARP_INTRO.length) { current = null; tick(); return; }
+    const text = LARP_INTRO[introLine];
+    if (!current) {
+      current = h('div', { class: 'larp-line larp-intro' }, '');
+      screen.append(current);
+    }
+    if (slow) introChar = text.length;
+    else introChar = Math.min(text.length, introChar + 1 + Math.floor(Math.random() * 3));
+    current.textContent = text.slice(0, introChar) || '\u00a0';
+    screen.scrollTop = screen.scrollHeight;
+    let wait = slow ? 300 : 12 + Math.random() * 25;
+    if (introChar >= text.length) {
+      introLine++; introChar = 0; current = null;
+      wait = slow ? 300 : text.startsWith('>>>') ? 900 : 180 + Math.random() * 250;
+    }
+    timer = window.setTimeout(intro, wait);
+  };
+
   const close = () => {
     window.clearTimeout(timer);
     overlay.remove();
@@ -50,7 +71,7 @@ export function startLarpMode(): void {
   document.body.append(overlay);
   overlay.focus();
   open = close;
-  tick();
+  intro();
 }
 
 export function stopLarpMode(): void {

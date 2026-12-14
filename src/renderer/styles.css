@@ -444,6 +444,9 @@ dialog:has(.scheme-editor) { max-width: 720px; }
 .larp-exit { background: none; color: inherit; border: 1px solid currentColor; padding: 2px 12px; font: inherit; cursor: pointer; }
 .larp-screen { flex: 1; overflow: hidden; padding: 8px 12px; font-size: 14px; line-height: 1.3; white-space: pre; }
 .larp-hex { opacity: .65; }
+.larp-table { opacity: .8; }
+.larp-header { font-weight: 700; margin-top: .6em; color: #000; background: #00ff41; text-shadow: none; }
+.larp-intro { font-weight: 700; }
 .larp-alert { color: #ff3b3b; font-weight: 700; text-shadow: 0 0 8px #ff3b3b; }
 .larp-ok { font-weight: 700; letter-spacing: .15em; }
 .larp-line:last-child::after { content: '\2588'; animation: larp-blink 1s steps(1) infinite; }
