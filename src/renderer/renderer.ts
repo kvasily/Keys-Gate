@@ -13,6 +13,7 @@ import { groupColor, resolveTargets, stripSecrets, workspaceSession, type Worksp
 import { workspaceDialog } from './workspaceUi';
 import { activeSessionsDialog, bulkEditDialog, commandManagerDialog, commandPicker, formatDuration, type ActiveSessionAction, type ActiveSessionRow } from './sessionToolsUi';
 import { setTftpIndicator, tftpDialog } from './tftpUi';
+import { smartCardDialog } from './smartCardUi';
 import { parseConnectTarget, searchSessions, sessionFromTemplate } from '../shared/sessionTools';
 import { unescapeSendText } from '../shared/productivity';
 import { QuickHighlight } from './quickHighlight';
@@ -653,6 +654,11 @@ async function run(action: MenuAction): Promise<void> {
     case 'zoom-out': return termTab()?.setZoom(-1);
     case 'zoom-reset': return termTab()?.setZoom('reset');
     case 'tftp-server': return tftpDialog();
+    case 'smart-card-keys': return smartCardDialog();
+    case 'toggle-screen-reader': {
+      const on = await productivity.toggleScreenReader();
+      return setStatusText(on ? 'Screen reader mode on: terminal output is readable by screen readers.' : 'Screen reader mode off.');
+    }
     case 'print-screen': case 'print-selection': {
       const t = termTab();
       if (!t) return setStatusText('Open a terminal tab first.');

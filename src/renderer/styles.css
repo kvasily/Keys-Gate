@@ -381,3 +381,8 @@ dialog:has(.be-body), dialog:has(.cm-table), dialog:has(.as-table) { max-width: 
 .tftp-line { white-space: pre-wrap; }
 .tftp-line.error { color: var(--danger); }
 .tftp-line.read, .tftp-line.write { color: var(--ok); }
+
+/* Smart card keys */
+.card-key { display: grid; gap: 4px; margin: 8px 0; }
+.card-key textarea { width: 100%; font-family: ui-monospace, Consolas, monospace; font-size: 11px; resize: vertical; }
+.card-key .btn { justify-self: start; }

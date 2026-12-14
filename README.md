@@ -4,7 +4,7 @@ A free, open-source, cross-platform SSH and terminal client with a session manag
 
 ![SecureKeyRT connected to a session](docs/screenshot.png)
 
-> **Status:** phases 1 to 14 are implemented. Expect rough edges. Expect breaking changes.
+> **Status:** phases 1 to 16 are implemented. Expect rough edges. Expect breaking changes.
 
 ## Features
 
@@ -40,13 +40,16 @@ Available now:
 - **Saved logins** (Tools > Saved Logins): a username with an optional password and key that many sessions share; change the password once and every session using it follows
 - **Port forwarding** per session: local, remote, and dynamic (SOCKS5 proxy), with results shown when you connect
 - **Agent forwarding** (opt-in per session)
+- **Smart cards and hardware tokens** (PIV, CAC, YubiKey PIV, HSMs) through a PKCS#11 library such as OpenSC: tick Smart card in the session's Authentication page and enter the PIN when asked (it is never saved). The key never leaves the card. Tools > Smart Card Keys shows the card's public keys for `authorized_keys`. Uses the optional `pkcs11js` native module; without it, load the card into your SSH agent instead
 - **SFTP file browser** (Alt+P, the SFTP button, or right-click a saved session): this computer and the server side by side, upload and download files and whole folders, drag and drop between panes or from your desktop, rename, delete, new folder, and a transfer list with progress
 - **ZMODEM, XMODEM and YMODEM transfers** (Transfer menu) over any terminal session, including Telnet, serial and local shells: run `sz file` on the server and the download starts by itself; run `rz` (or use Transfer > Upload with ZMODEM, Alt+Z) to upload. XMODEM (128-byte or 1K blocks, CRC or checksum), YMODEM batch and Kermit transfers are started from the menu; Kermit works with C-Kermit and G-Kermit and uses long packets and CRC checks when the other side offers them. Progress shows in the terminal, Ctrl+C cancels, and keys typed during a transfer are held back. Received files go to your Downloads folder or one you pick (Transfer > Transfer Options)
 - **X11 forwarding** (session Properties > Port Forwarding): show remote graphical programs on a local X server. The server only gets a random stand-in cookie; each X connection must present it before it is passed on to your display with your real cookie
 - **TFTP server** (Tools > TFTP Server): serve a folder to routers, switches and phones for firmware and config files, with optional uploads, the blksize, tsize and timeout options, a live request log, and a status bar note while it runs. Requests can't reach outside the folder
 - **Printing** (File > Print Screen, Ctrl+Shift+P, and Print Selection) through the system print dialog. Hosts can print too (ESC [ 5 i … ESC [ 4 i and auto print); that output is kept off the screen and each job opens the print dialog. Turn it off in Tools > Terminal Options
+- **Accessibility**: View > Screen Reader Mode (Ctrl+Alt+R) lets NVDA, JAWS, VoiceOver and Orca read terminal output, and status messages are announced
+- **Answerback** (session Terminal page): the text sent when a host asks for the terminal's identity (ENQ)
 - **Hex view** (View > Hex View, Ctrl+Shift+H): a live hex and text dump of the bytes a session receives, for debugging devices and escape sequences
-- **Send Break** (Transfer > Send Break, Ctrl+Shift+B) for serial ports and Telnet. Serial sessions can also choose what Enter sends (CR, LF or CR LF) and turn on local echo
+- **Send Break** (Transfer > Send Break, Ctrl+Shift+B) for serial ports, Telnet and SSH (RFC 4335, for console servers that pass it on to a serial port). Serial sessions can also choose what Enter sends (CR, LF or CR LF) and turn on local echo
 - **Button bar** (View > Button Bar, Alt+B): your own buttons that send text, such as commands or key sequences, to the active session or all sessions, or run a script file
 - **Command window** (View > Command Window, Alt+C): type once and send to the active session or every connected session, with history
 - **Session logging** (Alt+L or the Log button, or automatic per session): plain text with escape codes removed and optional timestamps, or raw bytes; file names can include the session, host and date. Per session you can append or overwrite, write a header and footer line (with `%S` session, `%H` host, `%Y-%M-%D %h:%m:%s`), put your own prefix before each line, and start a new file each day. Tools > Pause or Resume Logging stops writing for a while without closing the log
@@ -83,11 +86,13 @@ Available now:
 | 12 | Script API depth, script recorder, logging extras, status bar details, master password, command line and link launching *(done)* |
 | 13 | SSH algorithm choice and compression, OpenSSH certificates, hardware security keys, quick highlight *(done)* |
 | 14 | Tab lock, updates, portable mode, SFTP from scripts *(done)* |
-| 15 | Raw TCP, Telnet over TLS, Kermit, TFTP server, printing *(this release)* |
+| 15 | Raw TCP, Telnet over TLS, Kermit, TFTP server, printing *(done)* |
+| 16 | Screen reader mode, answerback, break over SSH, smart cards (PKCS#11) *(this release)* |
+| 17 | Kerberos (GSSAPI) login, Python scripting |
 
 RLogin servers usually only accept clients from a reserved source port (below 1024). SecureKeyRT tries one first, which works on Windows or with elevated rights, and falls back to a normal port otherwise.
 
-Break over SSH is not offered yet: the SSH library has no way to send it. Kermit transfers are stop-and-wait (no sliding windows), which is plenty over terminal links.
+Kermit transfers are stop-and-wait (no sliding windows), which is plenty over terminal links.
 
 SSH1 is intentionally not supported: the protocol is broken and no maintained library implements it.
 

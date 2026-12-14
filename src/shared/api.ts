@@ -14,7 +14,7 @@ export type MenuAction =
   | 'close-tab' | 'next-tab' | 'prev-tab' | 'reconnect' | 'duplicate-tab'
   | 'copy' | 'paste' | 'select-all' | 'clear-scrollback' | 'find'
   | 'zoom-in' | 'zoom-out' | 'zoom-reset' | 'about'
-  | 'key-manager' | 'open-sftp' | 'tftp-server' | 'print-screen' | 'print-selection'
+  | 'key-manager' | 'open-sftp' | 'tftp-server' | 'print-screen' | 'print-selection' | 'toggle-screen-reader' | 'smart-card-keys'
   | 'toggle-logging' | 'open-log-folder' | 'toggle-button-bar' | 'toggle-command-window' | 'keywords' | 'add-button'
   | 'appearance' | 'export-settings' | 'import-settings' | 'import-ssh-config' | 'run-script' | 'stop-script'
   | 'layout-tabs' | 'layout-tile-v' | 'layout-tile-h' | 'layout-grid' | 'layout-cycle'
@@ -74,6 +74,8 @@ export interface SkrtApi {
   checkUpdates(quiet: boolean): Promise<void>;
   /** Prints plain text pages through the system print dialog. False if cancelled or it failed. */
   printText(title: string, pages: string[]): Promise<Result<boolean>>;
+  /** Public keys on a smart card, for authorized_keys. */
+  smartCardKeys(library: string, token: string): Promise<Result<{ library: string; tokenLabel: string; keys: { label: string; type: string; openssh: string }[] }>>;
   tftpStatus(): Promise<TftpStatus>;
   tftpStart(config: TftpConfig): Promise<Result<number>>;
   tftpStop(): Promise<void>;

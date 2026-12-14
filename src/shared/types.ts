@@ -96,7 +96,7 @@ export const DEFAULT_SERIAL: SerialOptions = {
   newline: 'cr',
   localEcho: false,
 };
-export type AuthMethod = 'password' | 'publickey' | 'keyboard-interactive' | 'agent';
+export type AuthMethod = 'password' | 'publickey' | 'keyboard-interactive' | 'agent' | 'smartcard';
 
 export interface TerminalOptions {
   terminalType: string; // value sent as TERM, e.g. xterm-256color
@@ -107,6 +107,8 @@ export interface TerminalOptions {
   rows: number;
   /** Color scheme id; unset means the app default. */
   scheme?: string;
+  /** Sent when the host asks who is there (ENQ, Ctrl+E). Escapes like \r work. Empty: no reply. */
+  answerback?: string;
 }
 
 export type ForwardType = 'local' | 'remote' | 'dynamic';
@@ -140,6 +142,8 @@ export interface SessionConfig {
   certificatePath?: string;
   /** SSH2: algorithm order and compression; missing means the defaults. */
   sshAlgorithms?: import('./sshAlgorithms').SshAlgorithmPrefs;
+  /** Smart card login: the PKCS#11 library (empty: look for OpenSC) and, optionally, which token. */
+  pkcs11?: { library?: string; token?: string };
   /** Password encrypted with the OS keychain (Electron safeStorage), base64. Never plain text. */
   encryptedPassword?: string;
   /** Saved login to take the username, password and key from (see shared/logins.ts). */
