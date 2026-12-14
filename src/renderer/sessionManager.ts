@@ -20,6 +20,8 @@ export class SessionManager {
   private selectedId: string | null = null;
   private collapsed = new Set<string>();
   private filter = '';
+  /** Kiosk mode: sessions can be connected but not added, changed, moved or deleted. */
+  readOnly = false;
   private readonly list = document.getElementById('sm-tree') as HTMLUListElement;
   private readonly menu = document.getElementById('context-menu') as HTMLDivElement;
 
@@ -151,6 +153,7 @@ export class SessionManager {
   }
 
   private move(id: string, folderId: string): void {
+    if (this.readOnly) return;
     try {
       moveNode(this.tree, id, folderId);
       void this.persist();
@@ -226,7 +229,11 @@ export class SessionManager {
           node.id !== this.tree.root.id ? item('Rename...', () => void this.rename(node.id)) : null,
           node.id !== this.tree.root.id ? item('Delete', () => void this.remove(node.id), 'danger') : null,
         ];
-    this.menu.replaceChildren(...items.filter((x): x is HTMLElement => !!x));
+    const shown = this.readOnly
+      ? (node.type === 'session' ? [items[0]] : items.slice(0, 1))
+      : items;
+    if (!shown.some((x) => x)) return;
+    this.menu.replaceChildren(...shown.filter((x): x is HTMLElement => !!x));
     this.menu.hidden = false;
     const { innerWidth, innerHeight } = window;
     const r = this.menu.getBoundingClientRect();
@@ -252,8 +259,8 @@ export class SessionManager {
         if (hit?.node.type === 'session') this.events.connect(hit.node.session);
         else if (hit) this.toggle(hit.node.id);
         break;
-      case 'F2': if (id) void this.rename(id); break;
-      case 'Delete': if (id) void this.remove(id); break;
+      case 'F2': if (id && !this.readOnly) void this.rename(id); break;
+      case 'Delete': if (id && !this.readOnly) void this.remove(id); break;
       default: return;
     }
     e.preventDefault();

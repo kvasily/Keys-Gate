@@ -36,6 +36,15 @@ export class ProductivityUi {
   private historyIndex = -1;
   private readonly menu = document.getElementById('context-menu') as HTMLDivElement;
 
+  /** Sends button-style text (with escapes) to a target; returns how many sessions got it. */
+  sendText(text: string, target: string): number {
+    return this.target.send(unescapeSendText(text), target);
+  }
+
+  runScriptFile(path: string, args?: string): void {
+    this.target.runScript?.(path, splitArgs(args));
+  }
+
   constructor(private readonly target: SendTarget, private readonly onKeywords: (compiled: ReturnType<typeof compileKeywords>) => void, private readonly onLayout: () => void, private readonly onAppearance: (scheme: string, ui: AppSettings['uiTheme']) => void = () => {}) {
     this.cmdInput = h('textarea', { rows: 1, spellcheck: 'false', placeholder: 'Type a command and press Enter to send it. Shift+Enter adds a line.' });
     this.cmdTarget = h('select', { title: 'Where commands are sent' });

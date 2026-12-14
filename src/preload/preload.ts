@@ -104,6 +104,8 @@ const api: SkrtApi = {
   onStatus: (cb) => void ipcRenderer.on('conn:status', (_e, id, status, message) => cb(id, status, message)),
   onHostKeyPrompt: (cb) => void ipcRenderer.on('prompt:host-key', (_e, p) => cb(p)),
   onCredentialPrompt: (cb) => void ipcRenderer.on('prompt:credentials', (_e, p) => cb(p)),
+  onCustomMenu: (cb) => void ipcRenderer.on('custom-menu', (_e, item) => cb(item)),
+  policy: () => ipcRenderer.invoke('policy:get'),
   onLaunch: (cb) => void ipcRenderer.on('launch', (_e, p) => cb(p)),
   registerLinkHandler: () => ipcRenderer.invoke('links:register'),
   onMenu: (cb) => void ipcRenderer.on('menu', (_e, action) => cb(action)),
