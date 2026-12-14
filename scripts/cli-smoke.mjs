@@ -9,7 +9,7 @@ const data = mkdtempSync(join(tmpdir(), 'keysgate-cli-'));
 const session = { id: 's1', name: 'Core switch', protocol: 'ssh2', host: 'switch.example', port: 22, username: 'ops', authMethods: ['password'], terminal: { type: 'xterm-256color', cols: 80, rows: 24, scrollback: 1000 } };
 writeFileSync(join(data, 'sessions.json'), JSON.stringify({ version: 1, root: { type: 'folder', id: 'root', name: 'Sessions', children: [{ type: 'folder', id: 'f1', name: 'Lab', children: [{ type: 'session', id: 's1', session }] }] } }));
 const win = process.platform === 'win32';
-const run = (...args) => spawnSync(win ? 'bin\\kg.cmd' : 'bin/keysgate', [`--data-dir=${data}`, '--no-sandbox', ...args], { encoding: 'utf8', shell: win, timeout: 60000 });
+const run = (...args) => spawnSync(win ? 'bin\\keysgate.cmd' : 'bin/keysgate', [`--data-dir=${data}`, '--no-sandbox', ...args], { encoding: 'utf8', shell: win, timeout: 60000 });
 
 const list = run('list', '--json');
 const rows = (() => { try { return JSON.parse(list.stdout); } catch { return null; } })();
