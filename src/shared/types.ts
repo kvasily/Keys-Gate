@@ -84,6 +84,8 @@ export interface SerialOptions {
   newline?: 'cr' | 'lf' | 'crlf';
   /** Show typed characters locally, for devices that don't echo. */
   localEcho?: boolean;
+  /** Dial out through a Hayes-compatible modem on this port before the session starts. */
+  modem?: import('./modem').ModemOptions;
 }
 
 /** Translates the Enter key (CR) for a serial device. */

@@ -1,5 +1,7 @@
 // A tab: one xterm.js terminal bound to one SSH connection.
 import { unlockForSession } from './vaultUi';
+import { createEmulationFilter, emulationFor, translateKeys, type Emulation, type EmulationFilter } from '../shared/emulation';
+import { LineSizes } from './lineSize';
 import { ByteRing, hexDump } from '../shared/hexView';
 import { FitAddon } from '@xterm/addon-fit';
 import { SearchAddon } from '@xterm/addon-search';
@@ -29,6 +31,10 @@ export class TerminalTab {
   /** When the current connection came up (ms since 1970), for the Active Sessions list. */
   connectedAt: number | null = null;
   private readonly fit = new FitAddon();
+  /** Wyse, TeleVideo or SCO ANSI translation, from the terminal type; null for xterm. */
+  private readonly emulation: Emulation;
+  private readonly emulationFilter: EmulationFilter | null;
+  readonly lineSizes: LineSizes;
   readonly search = new SearchAddon();
   private readonly dot: HTMLSpanElement;
   private readonly titleEl: HTMLSpanElement;
@@ -88,6 +94,12 @@ export class TerminalTab {
     };
     this.term.parser.registerCsiHandler({ prefix: '?', final: 'h' }, deccolm(132));
     this.term.parser.registerCsiHandler({ prefix: '?', final: 'l' }, deccolm(80));
+    this.emulation = emulationFor(session.terminal.terminalType);
+    this.emulationFilter = createEmulationFilter(this.emulation, {
+      reply: (text) => { if (this.connectionId && this.status === 'connected') window.skrt.write(this.connectionId, text); },
+      cursor: () => ({ row: this.term.buffer.active.cursorY, col: this.term.buffer.active.cursorX }),
+    });
+    this.lineSizes = new LineSizes(this.term, () => this.termEl.querySelector('.xterm-rows'));
     this.term.loadAddon(this.fit);
     this.term.loadAddon(this.search);
     this.term.loadAddon(new WebLinksAddon((_e, uri) => window.open(uri)));
@@ -116,7 +128,7 @@ export class TerminalTab {
 
     this.term.onData((d) => {
       if (this.locked) return;
-      if (this.connectionId && this.status === 'connected') window.skrt.write(this.connectionId, d);
+      if (this.connectionId && this.status === 'connected') window.skrt.write(this.connectionId, translateKeys(this.emulation, d));
       else if (this.status === 'disconnected' || this.status === 'error') {
         if (d === '\r') { this.cancelRetry(); void this.connect(); }
         else if (d === '\x1b' && this.retry.timer) { this.cancelRetry(); this.term.write('\x1b[90mAuto reconnect cancelled. Press Enter to reconnect.\x1b[0m\r\n'); }
@@ -227,7 +239,8 @@ export class TerminalTab {
     this.received.push(data);
     if (this.hexVisible) this.scheduleHex();
     if (this.session.terminal.answerback && data.includes(0x05)) this.answerback();
-    const screen = this.printer.filter(data);
+    const printed = this.printer.filter(data);
+    const screen = this.emulationFilter && printed.length ? this.emulationFilter.filter(printed) : printed;
     if (screen.length) this.term.write(screen, () => this.keywords.schedule());
   }
 
