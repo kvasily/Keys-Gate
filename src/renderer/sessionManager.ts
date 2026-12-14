@@ -1,6 +1,6 @@
 // The session manager pane: a folder tree of saved sessions with filter, drag and drop,
 // keyboard navigation and a context menu.
-import { addFolder, filterTree, findNode, moveNode, removeNode, renameNode, upsertSession } from '../shared/tree';
+import { addFolder, filterTree, findNode, listSessions, moveNode, removeNode, renameNode, upsertSession } from '../shared/tree';
 import { sessionTarget, type FolderNode, type SessionConfig, type SessionTree, type TreeNode } from '../shared/types';
 import { confirmDialog, textDialog } from './dialogs';
 import { h, icon, uid } from './dom';
@@ -52,6 +52,10 @@ export class SessionManager {
 
   get root(): FolderNode {
     return this.tree.root;
+  }
+
+  allSessions(): SessionConfig[] {
+    return this.tree ? listSessions(this.tree.root) : [];
   }
 
   selectedSession(): SessionConfig | null {

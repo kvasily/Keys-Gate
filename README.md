@@ -13,6 +13,9 @@ Available now:
 - **Session manager**: folders, saved sessions, filter, drag and drop, rename, duplicate, context menu, keyboard navigation
 - **Quick Connect**: connect without saving, or save in one step
 - **Protocols**: SSH2, Telnet (with terminal type and window size negotiation), RLogin, and Serial (baud rate, data bits, parity, stop bits, flow control, port discovery)
+- **Local shell tabs** (File > New Local Shell, Ctrl+Shift+L, or the Local button): PowerShell, Command Prompt, WSL, Git Bash, bash, zsh and others, side by side with remote sessions
+- **Jump hosts and proxies** (session Properties > Proxy): go through another saved SSH session (chains of several hops work), a SOCKS4/4a, SOCKS5 or HTTP CONNECT proxy with optional login, or a proxy command; `ProxyJump` and `ProxyCommand` are picked up from `~/.ssh/config`
+- **Auto reconnect** (session Properties > Advanced): when a connection drops, reconnect with growing waits (2, 4, 8, 16, then 30 seconds); Enter retries now, Esc cancels
 - **Tabbed sessions** with reconnect, clone session, drag-to-reorder tabs and status indicators
 - **Tiled layouts**: show every open session at once side by side, stacked, or in a grid (Alt+1 to Alt+4)
 - **Terminal emulation** via xterm.js: xterm/VT100/VT220/ANSI, 256 and true color, mouse reporting, scrollback search, clickable links, zoom
@@ -40,7 +43,13 @@ Available now:
 | 3 | Key manager (generate/import keys, agent forwarding); local, remote and dynamic port forwarding *(done)* |
 | 4 | SFTP tab and drag-and-drop file transfer *(done)* |
 | 5 | Button bar, command window (send to one or all tabs), session logging, keyword highlighting *(done)* |
-| 6 | Scripting API, themes, settings import and export *(this release)* |
+| 6 | Scripting API, themes, settings import and export *(done)* |
+| 7 | Jump hosts and proxies, auto reconnect, local shell tabs *(this release)* |
+| 8 | Shared saved logins, key agent with passphrase cache, install public key on a server, PuTTY keys and certificates |
+| 9 | Key mapping, Alt as Meta, mouse and clipboard options, tab rename and groups, send to a group, saved workspaces |
+| 10 | Zmodem/Xmodem/Ymodem transfers, X11 forwarding, serial break, hex view |
+| 11 | Default session, bulk edit, logon actions, command manager, connect bar, active sessions list |
+| 12 | Script API depth, logging extras, status bar details, master password, command line and URL launching |
 
 RLogin servers usually only accept clients from a reserved source port (below 1024). SecureKeyRT tries one first, which works on Windows or with elevated rights, and falls back to a normal port otherwise.
 
@@ -66,6 +75,7 @@ node scripts/dev-ssh-server.mjs
 | Action | Shortcut |
 | --- | --- |
 | Quick Connect | Alt+Q |
+| New local shell | Ctrl+Shift+L |
 | Show/hide session manager | Alt+M |
 | Reconnect | Alt+R |
 | Next / previous tab | Ctrl+Tab / Ctrl+Shift+Tab |

@@ -7,7 +7,7 @@ export type Result<T> = { ok: true; value: T } | { ok: false; error: string };
 import type { ConnectionStatus, CredentialPrompt, HostKeyDecision, HostKeyPrompt, SessionConfig, SessionTree } from './types';
 
 export type MenuAction =
-  | 'quick-connect' | 'toggle-session-manager' | 'new-session' | 'connect-selected'
+  | 'quick-connect' | 'toggle-session-manager' | 'new-session' | 'connect-selected' | 'new-local-shell'
   | 'close-tab' | 'next-tab' | 'prev-tab' | 'reconnect' | 'duplicate-tab'
   | 'copy' | 'paste' | 'select-all' | 'clear-scrollback' | 'find'
   | 'zoom-in' | 'zoom-out' | 'zoom-reset' | 'about'
@@ -22,6 +22,7 @@ export interface SkrtApi {
   encryptSecret(plain: string): Promise<string | null>;
   chooseKeyFile(): Promise<string | null>;
   listSerialPorts(): Promise<{ path: string; description: string }[]>;
+  listShells(): Promise<import('./types').ShellInfo[]>;
   listKeys(): Promise<{ dirs: string[]; defaultDir: string; keys: KeyInfo[] }>;
   generateKey(req: GenerateKeyRequest): Promise<{ key?: KeyInfo; error?: string }>;
   importKey(): Promise<{ key?: KeyInfo; error?: string } | null>;

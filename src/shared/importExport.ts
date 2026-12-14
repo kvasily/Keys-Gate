@@ -17,7 +17,7 @@ export function buildExport(tree: SessionTree, settings: AppSettings, now = new 
   const strip = (n: TreeNode): TreeNode =>
     n.type === 'folder'
       ? { ...n, children: n.children.map(strip) }
-      : { ...n, session: { ...n.session, encryptedPassword: undefined } };
+      : { ...n, session: withoutSecrets(n.session) };
   return {
     format: 'securekeyrt-export',
     version: 1,
@@ -33,13 +33,30 @@ export function parseExport(raw: unknown): ExportFile {
   return { ...f, sessions: parseTree(f.sessions), settings: normaliseSettings(f.settings) };
 }
 
-/** Copies a folder's contents with fresh ids so imports never collide with existing nodes. */
+function withoutSecrets(s: SessionConfig): SessionConfig {
+  return { ...s, encryptedPassword: undefined, proxy: s.proxy ? { ...s.proxy, encryptedPassword: undefined } : undefined };
+}
+
+/**
+ * Copies a folder's contents with fresh ids so imports never collide with existing nodes.
+ * Jump host references between imported sessions follow the new ids.
+ */
 export function reidentify(folder: FolderNode, newId: (prefix: string) => string): TreeNode[] {
-  return folder.children.map((c) =>
-    c.type === 'folder'
-      ? { ...c, id: newId('f'), children: reidentify(c, newId) }
-      : (() => { const id = newId('s'); return { ...c, id, session: { ...c.session, id, encryptedPassword: undefined } }; })(),
-  );
+  const ids = new Map<string, string>();
+  const copy = (f: FolderNode): TreeNode[] => f.children.map((c) => {
+    if (c.type === 'folder') return { ...c, id: newId('f'), children: copy(c) };
+    const id = newId('s');
+    ids.set(c.session.id, id);
+    return { ...c, id, session: { ...withoutSecrets(c.session), id } };
+  });
+  const out = copy(folder);
+  const relink = (nodes: TreeNode[]): void => nodes.forEach((n) => {
+    if (n.type === 'folder') return relink(n.children);
+    const jump = n.session.proxy?.jumpSessionId;
+    if (jump) n.session.proxy!.jumpSessionId = ids.get(jump) ?? jump;
+  });
+  relink(out);
+  return out;
 }
 
 /** Adds imported buttons and keywords that are not already present. Other settings stay as they are. */
@@ -112,7 +129,9 @@ export function parseSshConfig(text: string, newId: (prefix: string) => string):
   const aliases: string[] = [];
   for (const b of blocks) for (const p of b.patterns) if (!/[*?!]/.test(p) && !aliases.includes(p)) aliases.push(p);
 
-  return aliases.map((alias) => {
+  const idOf = new Map<string, string>();
+  const jumps: [SessionConfig, string][] = [];
+  const sessions = aliases.map((alias) => {
     const opts = new Map<string, string>();
     const forwards: PortForward[] = [];
     for (const b of blocks) {
@@ -130,7 +149,10 @@ export function parseSshConfig(text: string, newId: (prefix: string) => string):
     }
     const port = Number(opts.get('port'));
     const id = newId('s');
-    return newSession({
+    idOf.set(alias.toLowerCase(), id);
+    const proxyCommand = opts.get('proxycommand');
+    const proxyJump = opts.get('proxyjump');
+    const session = newSession({
       id,
       name: alias,
       host: opts.get('hostname')?.replace(/%h/g, alias) ?? alias,
@@ -139,7 +161,20 @@ export function parseSshConfig(text: string, newId: (prefix: string) => string):
       privateKeyPath: opts.get('identityfile'),
       agentForwarding: opts.get('forwardagent')?.toLowerCase() === 'yes' || undefined,
       forwards: forwards.length ? forwards : undefined,
+      proxy: proxyCommand && proxyCommand.toLowerCase() !== 'none' ? { type: 'command', command: proxyCommand } : undefined,
       description: 'Imported from OpenSSH config',
     });
+    if (proxyJump && proxyJump.toLowerCase() !== 'none' && !session.proxy) jumps.push([session, proxyJump]);
+    return session;
   });
+
+  // ProxyJump a,b means a then b then the target, so the target's jump host is the last hop.
+  // Only hops that are themselves Host aliases in the file can be linked.
+  for (const [session, value] of jumps) {
+    const last = value.split(',').at(-1)!.trim().replace(/^[^@]*@/, '').replace(/:\d+$/, '').toLowerCase();
+    const jumpId = idOf.get(last);
+    if (jumpId && jumpId !== session.id) session.proxy = { type: 'jump', jumpSessionId: jumpId };
+    else session.description += `. ProxyJump ${value} was not imported: add it as a session and pick it under Proxy.`;
+  }
+  return sessions;
 }

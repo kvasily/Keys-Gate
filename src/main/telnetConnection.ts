@@ -1,35 +1,42 @@
-import { Socket, connect } from 'node:net';
+import type { Duplex } from 'node:stream';
 import { TelnetCodec } from '../shared/telnet';
 import { BaseConnection } from './connection';
-
-const CONNECT_TIMEOUT_MS = 30000;
+import { describeRoute, openTransport, type Transport } from './transport';
 
 export class TelnetConnection extends BaseConnection {
-  private socket: Socket | null = null;
+  private socket: Duplex | null = null;
+  private transport: Transport | null = null;
   private codec = new TelnetCodec({ terminalType: this.session.terminal.terminalType, cols: this.cols, rows: this.rows });
 
   connect(): void {
     const { host, port } = this.session;
     this.connecting(`Connecting to ${host}:${port}...`);
-    const socket = connect({ host, port });
+    openTransport(this.session, this.host, { progress: (m) => this.progress(m) }).then(
+      (t) => this.attach(t),
+      (err: Error) => this.finish(err.message),
+    );
+  }
+
+  private attach(t: Transport): void {
+    if (this.closedByUser) { t.close(); return this.finish(); }
+    this.transport = t;
+    const socket = t.sock;
     this.socket = socket;
-    socket.setTimeout(CONNECT_TIMEOUT_MS, () => {
-      if (!this.opened) socket.destroy(new Error('Connection timed out.'));
-    });
-    socket.on('connect', () => {
-      socket.setTimeout(0);
-      socket.setKeepAlive(this.session.keepAliveSeconds > 0, this.session.keepAliveSeconds * 1000);
-      this.codec = new TelnetCodec({ terminalType: this.session.terminal.terminalType, cols: this.cols, rows: this.rows });
-      this.codec.start();
-      this.flush();
-      this.connected(`Connected to ${host} (Telnet)`);
-    });
+    const { host } = this.session;
+    if ('setKeepAlive' in socket && this.session.keepAliveSeconds > 0) {
+      (socket as import('node:net').Socket).setKeepAlive(true, this.session.keepAliveSeconds * 1000);
+    }
+    this.codec = new TelnetCodec({ terminalType: this.session.terminal.terminalType, cols: this.cols, rows: this.rows });
+    this.codec.start();
     socket.on('data', (chunk: Buffer) => {
       this.data(this.codec.receive(chunk));
       this.flush();
     });
     socket.on('error', (err) => this.finish(err.message));
-    socket.on('close', () => this.finish());
+    socket.on('close', () => { t.close(); this.finish(); });
+    this.flush();
+    const via = describeRoute(this.session.proxy);
+    this.connected(`Connected to ${host} (Telnet)${via ? ' ' + via : ''}`);
   }
 
   write(data: string): void {
@@ -44,8 +51,9 @@ export class TelnetConnection extends BaseConnection {
 
   close(): void {
     this.closedByUser = true;
-    this.socket?.end();
-    setTimeout(() => this.socket?.destroy(), 2000).unref();
+    if (!this.socket) return;
+    this.socket.end();
+    setTimeout(() => this.transport?.close(), 2000).unref();
   }
 
   private flush(): void {

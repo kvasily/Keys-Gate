@@ -1,7 +1,7 @@
 // Renderer entry: wires the toolbar, session manager, tabs, status bar and prompts together.
 import type { MenuAction } from '../shared/api';
 import { PROTOCOL_LABELS, newSession, type SessionConfig } from '../shared/types';
-import { alertDialog, credentialDialog, hostKeyDialog, sessionDialog } from './dialogs';
+import { alertDialog, credentialDialog, hostKeyDialog, sessionDialog, type SessionDialogDeps } from './dialogs';
 import { h, icon, uid } from './dom';
 import { keyManagerDialog } from './keyManager';
 import { SessionManager } from './sessionManager';
@@ -189,22 +189,30 @@ const sessions = new SessionManager({
   create: (folderId) => void createSession(folderId),
 });
 
+function dialogDeps(): SessionDialogDeps {
+  return { encrypt: api.encryptSecret, chooseKey: api.chooseKeyFile, listSerial: api.listSerialPorts, listShells: api.listShells, savedSessions: sessions.allSessions() };
+}
+
+function openLocalShell(): void {
+  openTab(newSession({ id: uid('s'), name: 'Local shell', protocol: 'local', port: 0, authMethods: [] }));
+}
+
 async function quickConnect(): Promise<void> {
-  const r = await sessionDialog(newSession({ id: uid('s'), name: '' }), 'quick', api.encryptSecret, api.chooseKeyFile, api.listSerialPorts);
+  const r = await sessionDialog(newSession({ id: uid('s'), name: '' }), 'quick', dialogDeps());
   if (!r) return;
   if (r.save) await sessions.saveSession(r.session);
   openTab(r.session);
 }
 
 async function createSession(folderId: string): Promise<void> {
-  const r = await sessionDialog(newSession({ id: uid('s'), name: '' }), 'new', api.encryptSecret, api.chooseKeyFile, api.listSerialPorts);
+  const r = await sessionDialog(newSession({ id: uid('s'), name: '' }), 'new', dialogDeps());
   if (!r) return;
   await sessions.saveSession(r.session, folderId);
   if (r.connect) openTab(r.session);
 }
 
 async function editSession(s: SessionConfig): Promise<void> {
-  const r = await sessionDialog(s, 'edit', api.encryptSecret, api.chooseKeyFile, api.listSerialPorts);
+  const r = await sessionDialog(s, 'edit', dialogDeps());
   if (r) await sessions.saveSession(r.session);
 }
 
@@ -222,6 +230,7 @@ function buildToolbar(): void {
   btn('sessions', 'sidebar', '', 'Show or hide the session manager (Alt+M)', () => run('toggle-session-manager'));
   btn('quick', 'quick', 'Quick Connect', 'Connect to a host without saving it (Alt+Q)', () => run('quick-connect'));
   btn('connect', 'connect', 'Connect', 'Connect the selected session', () => run('connect-selected'));
+  btn('local', 'shell', 'Local', 'Open a local shell tab (Ctrl+Shift+L)', () => run('new-local-shell'));
   sep();
   btn('reconnect', 'reconnect', 'Reconnect', 'Reconnect the current tab (Alt+R)', () => run('reconnect'));
   btn('disconnect', 'disconnect', 'Disconnect', 'Disconnect the current tab', () => active?.disconnect());
@@ -309,6 +318,7 @@ async function run(action: MenuAction): Promise<void> {
   switch (action) {
     case 'quick-connect': return quickConnect();
     case 'new-session': return createSession(sessions.targetFolderId());
+    case 'new-local-shell': return openLocalShell();
     case 'toggle-session-manager': {
       const hidden = $('session-manager').classList.toggle('hidden');
       localStorage.setItem('sm-hidden', hidden ? '1' : '0');

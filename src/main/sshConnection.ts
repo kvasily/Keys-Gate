@@ -7,6 +7,8 @@ import { checkHostKey, keyTypeFromBlob } from '../shared/knownHosts';
 import type { AuthMethod, HostKeyDecision, SessionConfig } from '../shared/types';
 import type { Connection, ConnectionHost } from './connection';
 import { PortForwarder } from './portForwarder';
+import { openTransport, usesProxy, type Transport } from './transport';
+import type { Duplex } from 'node:stream';
 
 export type { ConnectionHost, HostKeyDecision };
 
@@ -25,13 +27,23 @@ export class SshConnection implements Connection {
   private forwarder: PortForwarder | null = null;
   private cols: number;
   private rows: number;
+  private transport: Transport | null = null;
+  private tunnelWait: { resolve: () => void; reject: (e: Error) => void } | null = null;
+  /** True once the remote shell reported an exit status, i.e. the session ended on purpose. */
+  private shellExited = false;
+  private ready = false;
 
+  /**
+   * mode 'shell' opens a terminal, 'sftp' an SFTP channel, and 'tunnel' only authenticates so the
+   * connection can carry another session (jump host).
+   */
   constructor(
     readonly id: string,
     private readonly session: SessionConfig,
     private readonly host: ConnectionHost,
     size?: { cols: number; rows: number },
-    private readonly mode: 'shell' | 'sftp' = 'shell',
+    private readonly mode: 'shell' | 'sftp' | 'tunnel' = 'shell',
+    private readonly chain: string[] = [session.id],
   ) {
     this.cols = size?.cols ?? session.terminal.cols;
     this.rows = size?.rows ?? session.terminal.rows;
@@ -40,11 +52,40 @@ export class SshConnection implements Connection {
   connect(): void {
     const s = this.session;
     this.host.onStatus(this.id, 'connecting', `Connecting to ${s.host}:${s.port}...`);
+    if (!usesProxy(s)) return this.start();
+    const progress = (m: string) => { if (m) this.host.onData(this.id, Buffer.from(`\x1b[90m${m.replace(/\r?\n/g, '\r\n')}\x1b[0m\r\n`)); };
+    openTransport(s, this.host, { progress, chain: this.chain }).then(
+      (t) => {
+        if (this.closed) return t.close();
+        this.transport = t;
+        this.start(t.sock);
+      },
+      (err: Error) => this.fail(err.message),
+    );
+  }
+
+  /** Connects in tunnel mode and resolves once authenticated. */
+  connectTunnel(): Promise<void> {
+    return new Promise((resolve, reject) => {
+      this.tunnelWait = { resolve, reject };
+      this.connect();
+    });
+  }
+
+  /** Opens a TCP stream from the server to host:port (needs a ready connection). */
+  forwardOut(host: string, port: number): Promise<Duplex> {
+    return new Promise((resolve, reject) => {
+      this.client.forwardOut('127.0.0.1', 0, host, port, (err, stream) => (err ? reject(err) : resolve(stream)));
+    });
+  }
+
+  private start(sock?: Duplex): void {
+    const s = this.session;
 
     this.client
       .on('ready', () => void this.onReady())
       .on('error', (err) => this.fail(err.message))
-      .on('close', () => { this.forwarder?.stop(); this.finish('Connection closed.'); })
+      .on('close', () => { this.forwarder?.stop(); this.transport?.close(); this.finish('Connection closed.'); })
       .on('banner', (msg) => this.host.onData(this.id, Buffer.from(msg.replace(/\r?\n/g, '\r\n'))));
 
     const config: ConnectConfig = {
@@ -58,7 +99,8 @@ export class SshConnection implements Connection {
         this.verifyHostKey(key).then(verify, () => verify(false));
       },
       authHandler: this.makeAuthHandler(),
-      ...(s.agentForwarding && agentPath() ? { agent: agentPath(), agentForward: true } : {}),
+      ...(s.agentForwarding && agentPath() && this.mode !== 'tunnel' ? { agent: agentPath(), agentForward: true } : {}),
+      ...(sock ? { sock } : {}),
     } as unknown as ConnectConfig;
 
     this.client.connect(config);
@@ -77,6 +119,7 @@ export class SshConnection implements Connection {
   close(): void {
     this.closed = true;
     this.client.end();
+    if (!this.ready) { this.transport?.close(); this.fail('Disconnected.'); }
   }
 
   private async verifyHostKey(key: Buffer): Promise<boolean> {
@@ -177,6 +220,13 @@ export class SshConnection implements Connection {
   }
 
   private async onReady(): Promise<void> {
+    this.ready = true;
+    if (this.mode === 'tunnel') {
+      this.shellOpened = true;
+      this.tunnelWait?.resolve();
+      this.tunnelWait = null;
+      return;
+    }
     if (this.mode === 'sftp') return this.openSftp();
     const rules = this.session.forwards ?? [];
     if (rules.some((r) => r.enabled)) {
@@ -210,21 +260,30 @@ export class SshConnection implements Connection {
       this.host.onStatus(this.id, 'connected', `Connected to ${this.session.host}`);
       stream.on('data', (d: Buffer) => this.host.onData(this.id, d));
       stream.stderr.on('data', (d: Buffer) => this.host.onData(this.id, d));
-      stream.on('close', () => this.client.end());
+      stream.on('exit', () => { this.shellExited = true; });
+      stream.on('close', () => { this.shellExited = true; this.client.end(); });
     });
   }
 
   private fail(message: string): void {
     if (this.ended) return;
     this.ended = true;
+    this.tunnelWait?.reject(new Error(this.closed ? 'Disconnected.' : message));
+    this.tunnelWait = null;
     this.host.onStatus(this.id, this.closed ? 'disconnected' : 'error', this.closed ? 'Disconnected.' : message);
   }
 
   private finish(message: string): void {
     if (this.ended) return;
     this.ended = true;
+    this.tunnelWait?.reject(new Error('The connection closed before logging in.'));
+    this.tunnelWait = null;
     if (!this.shellOpened && !this.closed) {
       this.host.onStatus(this.id, 'error', 'Connection closed before a shell opened.');
+    } else if (this.mode === 'shell' && !this.closed && !this.shellExited) {
+      // The link dropped without the remote shell exiting: report it as an error so
+      // auto-reconnect can kick in.
+      this.host.onStatus(this.id, 'error', 'Connection lost.');
     } else {
       this.host.onStatus(this.id, 'disconnected', message);
     }
