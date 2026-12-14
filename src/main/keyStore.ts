@@ -65,12 +65,25 @@ export function listKeys(dirs: string[]): KeyInfo[] {
   return out;
 }
 
+/**
+ * ssh2's key generator drops a leading zero byte from Ed25519 public keys, so about 1 in 256 keys
+ * it makes cannot be read back. Check each key before saving it and make another if needed.
+ */
+function generatePair(algorithm: string, opts: { passphrase?: string }): { private: string; public: string } {
+  const gen = utils.generateKeyPairSync as (t: string, o: object) => { private: string; public: string };
+  for (let i = 0; i < 20; i++) {
+    const pair = gen(algorithm, opts);
+    if (!(utils.parseKey(pair.private, opts.passphrase) instanceof Error)) return pair;
+  }
+  throw new Error('Could not generate a valid key. Please try again.');
+}
+
 export function generateKey(req: GenerateKeyRequest): KeyInfo {
   if (existsSync(req.path) || existsSync(`${req.path}.pub`)) throw new Error(`${basename(req.path)} already exists.`);
   const opts: { bits?: number; comment?: string; passphrase?: string; cipher?: string } = { comment: req.comment };
   if (req.algorithm !== 'ed25519') opts.bits = req.bits ?? (req.algorithm === 'rsa' ? 4096 : 256);
   if (req.passphrase) { opts.passphrase = req.passphrase; opts.cipher = 'aes256-ctr'; }
-  const pair = (utils.generateKeyPairSync as (t: string, o: object) => { private: string; public: string })(req.algorithm, opts);
+  const pair = generatePair(req.algorithm, opts);
   mkdirSync(dirname(req.path), { recursive: true, mode: 0o700 });
   writeFileSync(req.path, pair.private, { mode: 0o600, flag: 'wx' });
   writeFileSync(`${req.path}.pub`, pair.public.trim() + '\n', { mode: 0o644, flag: 'wx' });

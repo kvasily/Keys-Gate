@@ -1,4 +1,5 @@
 // Proxies, jump hosts and dropped connections, against in-process servers.
+import { keyPair } from './helpers/keys';
 import { afterEach, describe, expect, it } from 'vitest';
 import { createServer, connect, type AddressInfo, type Server as NetServer, type Socket } from 'node:net';
 import { Server, utils, type Connection as ServerConn } from 'ssh2';
@@ -9,7 +10,7 @@ import { expandProxyCommand } from '../src/main/proxyClient';
 import { newSession, reconnectDelay, type ConnectionStatus, type SessionConfig } from '../src/shared/types';
 import type { KnownHosts } from '../src/shared/knownHosts';
 
-const hostKey = utils.generateKeyPairSync('ed25519').private;
+const hostKey = keyPair('ed25519').private;
 const closers: (() => void)[] = [];
 afterEach(() => { while (closers.length) closers.pop()!(); });
 
