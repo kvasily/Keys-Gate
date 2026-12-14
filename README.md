@@ -4,7 +4,7 @@ A free, open-source, cross-platform SSH and terminal client with a session manag
 
 ![SecureKeyRT connected to a session](docs/screenshot.png)
 
-> **Status:** phases 1 to 18 are implemented. Expect rough edges. Expect breaking changes.
+> **Status:** phases 1 to 19 are implemented. Expect rough edges. Expect breaking changes.
 
 ## Features
 
@@ -31,6 +31,10 @@ Available now:
 - **Tabbed sessions** with reconnect, clone session, drag-to-reorder tabs and status indicators
 - **Tiled layouts**: show every open session at once side by side, stacked, or in a grid (Alt+1 to Alt+4)
 - **Terminal emulation** via xterm.js: xterm/VT100/VT220/ANSI, 256 and true color, mouse reporting, scrollback search, clickable links, zoom
+- **132 columns**: hosts that switch between 80 and 132 columns (DECCOLM, used by VMS and menu systems) get them; the text shrinks to fit when the window is too narrow. View > 132 Columns switches by hand
+- **Search the Web** (Edit menu, Ctrl+Shift+G, or the terminal's right-click menu): looks up the selected text, such as an error message, with DuckDuckGo or any search address you set in Terminal Options
+- **Tray icon** (Tools > Terminal Options): saved sessions, by folder, in the system tray, plus Quick Connect and a local shell; with it on, closing the window keeps the app in the tray
+- **Remote Desktop launcher** (protocol Remote Desktop): saved RDP sessions open in the system's client (Remote Desktop Connection on Windows, FreeRDP or Remmina on Linux, the Microsoft app on macOS) or a client command of your own. The password is asked for by that client, never passed to it
 - **Character encodings** (session Terminal page): UTF-8 by default, or ISO-8859 and Windows code pages, KOI8-R/U, DOS code pages, Shift JIS, EUC-JP, EUC-KR, GBK, GB18030 and Big5 for hosts that don't speak UTF-8. File transfers are not converted
 - **Connection trace** (session Advanced page): prints the SSH handshake, chosen algorithms and each login step, or the Telnet option negotiation, in the terminal to troubleshoot a failed connection. Passwords are never shown
 - **Authentication**: public key (with passphrase prompt), keyboard-interactive, password, SSH agent (Pageant on Windows), in a per-session order
@@ -40,7 +44,7 @@ Available now:
 - **Key manager** (Tools > Key Manager, Alt+K): generate Ed25519, RSA or ECDSA keys with an optional passphrase, import existing keys (PuTTY `.ppk` files, versions 2 and 3, are converted to OpenSSH format with the same passphrase), see fingerprints, copy the public key, or **install it on a server** in one step (adds it to `~/.ssh/authorized_keys` over SFTP and offers to switch the session to the key)
 - **Key passphrase cache**: unlock an encrypted key once and it stays unlocked until the app closes, or for 15 minutes to 8 hours, or never; kept in memory only (Tools > Forget Cached Key Passphrases clears it)
 - **Saved logins** (Tools > Saved Logins): a username with an optional password and key that many sessions share; change the password once and every session using it follows
-- **Kerberos single sign-on** (tick Kerberos (GSSAPI) in the session's Authentication page): logs in with the ticket you already have from `kinit` or your Linux or macOS login, with no password prompt. Without a ticket, SecureKeyRT asks for your Kerberos password once, gets a ticket itself and keeps it in memory until the app closes. Reads `krb5.conf` / `krb5.ini` and the MIT file ticket cache; AES encryption types only (RFC 3962 and RFC 8009). The user and server principals can be set per session. Windows domain logon tickets are not read yet, so on Windows the password is asked for once
+- **Kerberos single sign-on** (tick Kerberos (GSSAPI) in the session's Authentication page): logs in with the ticket you already have from `kinit` or your Linux or macOS login, with no password prompt. Without a ticket, SecureKeyRT asks for your Kerberos password once, gets a ticket itself and keeps it in memory until the app closes. Reads `krb5.conf` / `krb5.ini` and the MIT file ticket cache; AES encryption types only (RFC 3962 and RFC 8009). The user and server principals can be set per session. On Windows, the ticket from your domain sign-in is used through the system's own Kerberos (SSPI), with no password prompt
 - **Port forwarding** per session: local, remote, and dynamic (SOCKS5 proxy), with results shown when you connect
 - **Agent forwarding** (opt-in per session)
 - **Smart cards and hardware tokens** (PIV, CAC, YubiKey PIV, HSMs) through a PKCS#11 library such as OpenSC: tick Smart card in the session's Authentication page and enter the PIN when asked (it is never saved). The key never leaves the card. Tools > Smart Card Keys shows the card's public keys for `authorized_keys`. Uses the optional `pkcs11js` native module; without it, load the card into your SSH agent instead
@@ -92,8 +96,8 @@ Available now:
 | 15 | Raw TCP, Telnet over TLS, Kermit, TFTP server, printing *(done)* |
 | 16 | Screen reader mode, answerback, break over SSH, smart cards (PKCS#11) *(done)* |
 | 17 | Kerberos (GSSAPI) login, Python scripting *(done)* |
-| 18 | Character encodings, connection trace, script dialogs and arguments, NTLM proxy login *(this release)* |
-| 19 | Windows domain Kerberos tickets, tray launcher, web search for selected text, 132-column mode, remote desktop launcher |
+| 18 | Character encodings, connection trace, script dialogs and arguments, NTLM proxy login *(done)* |
+| 19 | Windows sign-in Kerberos, tray icon, web search for selected text, 132-column mode, remote desktop launcher *(this release)* |
 
 RLogin servers usually only accept clients from a reserved source port (below 1024). SecureKeyRT tries one first, which works on Windows or with elevated rights, and falls back to a normal port otherwise.
 

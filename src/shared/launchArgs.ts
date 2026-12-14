@@ -4,6 +4,8 @@ import { parseConnectTarget, type ConnectTarget } from './sessionTools';
 
 export type LaunchRequest =
   | { kind: 'session'; name: string }
+  /** From the tray menu: a saved session by id (names can repeat across folders). */
+  | { kind: 'session-id'; id: string }
   | { kind: 'target'; target: ConnectTarget }
   | { kind: 'local' };
 
