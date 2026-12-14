@@ -72,6 +72,7 @@ export interface SessionConfig {
   terminal: TerminalOptions;
   serial?: SerialOptions;
   agentForwarding?: boolean;
+  logging?: import('./productivity').LogOptions;
   forwards?: PortForward[];
   description?: string;
 }

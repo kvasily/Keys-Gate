@@ -5,6 +5,7 @@ import { WebLinksAddon } from '@xterm/addon-web-links';
 import { Terminal } from '@xterm/xterm';
 import { PROTOCOL_LABELS, sessionTarget, type ConnectionStatus, type SessionConfig } from '../shared/types';
 import { h } from './dom';
+import { KeywordHighlighter } from './keywordHighlighter';
 
 const THEME = {
   background: '#1b1f24',
@@ -33,6 +34,9 @@ export class TerminalTab {
   private readonly titleEl: HTMLSpanElement;
   private resizeObserver: ResizeObserver;
   private zoom = 0;
+  readonly keywords: KeywordHighlighter;
+  logPath: string | null = null;
+  private readonly recBadge: HTMLSpanElement;
 
   constructor(
     readonly session: SessionConfig,
@@ -60,8 +64,9 @@ export class TerminalTab {
     this.host.addEventListener('mousedown', () => { if (!this.host.classList.contains('active')) events.onActivate(this); });
     this.dot = h('span', { class: 'dot' });
     this.titleEl = h('span', { class: 'title' }, session.name);
+    this.recBadge = h('span', { class: 'rec', hidden: true, title: 'Logging to a file' }, 'LOG');
     this.tabEl = h('div', { class: 'tab', role: 'tab', draggable: 'true', title: `${PROTOCOL_LABELS[session.protocol]}: ${sessionTarget(session)}` },
-      this.dot, this.titleEl,
+      this.dot, this.titleEl, this.recBadge,
       h('button', { class: 'close', title: 'Close tab', onclick: (e: Event) => { e.stopPropagation(); events.onClose(this); } }, '×'));
     this.tabEl.addEventListener('mousedown', (e) => {
       if (e.button === 1) { e.preventDefault(); events.onClose(this); }
@@ -83,6 +88,7 @@ export class TerminalTab {
       else void this.paste();
     });
     this.resizeObserver = new ResizeObserver(() => this.refit());
+    this.keywords = new KeywordHighlighter(this.term);
   }
 
   mount(parent: HTMLElement): void {
@@ -110,7 +116,21 @@ export class TerminalTab {
   }
 
   handleData(data: Uint8Array): void {
-    this.term.write(data);
+    this.term.write(data, () => this.keywords.schedule());
+  }
+
+  /** Sends text as if typed, when connected. Returns whether it was sent. */
+  send(text: string): boolean {
+    if (!this.connectionId || this.status !== 'connected') return false;
+    window.skrt.write(this.connectionId, text);
+    return true;
+  }
+
+  setLogPath(path: string | null): void {
+    this.logPath = path;
+    this.recBadge.hidden = !path;
+    this.recBadge.title = path ? `Logging to ${path}` : '';
+    this.events.onChange(this);
   }
 
   setStatus(status: ConnectionStatus, message = ''): void {
@@ -154,6 +174,7 @@ export class TerminalTab {
   dispose(): void {
     this.disconnect();
     this.resizeObserver.disconnect();
+    this.keywords.dispose();
     this.term.dispose();
     this.host.remove();
     this.tabEl.remove();
