@@ -21,7 +21,7 @@ export type MenuAction =
   | 'layout-tabs' | 'layout-tile-v' | 'layout-tile-h' | 'layout-grid' | 'layout-cycle'
   | TransferAction | 'ind-file' | 'cancel-transfer' | 'send-break' | 'transfer-options' | 'toggle-hex-view'
   | 'default-session' | 'bulk-edit' | 'command-manager' | 'command-picker' | 'active-sessions' | 'focus-connect-bar'
-  | 'quick-highlight' | 'clear-highlights' | 'lock-tab' | 'lock-all' | 'master-password' | 'lock-vault' | 'pause-logging' | 'record-script' | 'register-links';
+  | 'quick-highlight' | 'clear-highlights' | 'lock-tab' | 'lock-all' | 'master-password' | 'lock-vault' | 'pause-logging' | 'record-script' | 'register-links' | 'search-help';
 
 export type TransferAction =
   | 'zmodem-send' | 'xmodem-send' | 'xmodem-1k-send' | 'ymodem-send'
@@ -109,6 +109,10 @@ export interface KgApi {
   saveLogins(logins: import('./logins').SavedLogin[]): Promise<void>;
   revealFile(path: string): void;
   appInfo(): Promise<{ name: string; version: string; platform: string }>;
+  /** Every menu command, for Help > Search Help. */
+  helpCommands(): Promise<import('./helpSearch').HelpCommand[]>;
+  /** Runs a menu command found by Help > Search Help. */
+  runHelpCommand(id: string): Promise<void>;
 
   open(session: SessionConfig, cols: number, rows: number): Promise<string>;
   write(id: string, data: string): void;

@@ -1,0 +1,132 @@
+// Help search: short help topics plus every menu command, ranked against what the user typed.
+// Pure, so it can be unit-tested; the renderer shows the results and main supplies the commands.
+import type { MenuAction } from './api';
+
+export interface HelpTopic {
+  id: string;
+  title: string;
+  /** Extra words people might search for. Searched, never shown. */
+  keywords: string;
+  body: string;
+  /** Opens the feature the topic is about. */
+  action?: MenuAction;
+}
+
+/** A menu item, as main collects it from the application menu (already in the UI language). */
+export interface HelpCommand {
+  id: string;
+  label: string;
+  /** Menus above the item, for example ['Tools']. */
+  path: string[];
+  accelerator?: string;
+}
+
+export type HelpResult =
+  | { kind: 'topic'; topic: HelpTopic; score: number }
+  | { kind: 'command'; command: HelpCommand; score: number };
+
+export const HELP_TOPICS: HelpTopic[] = [
+  { id: 'connect', title: 'Connect to a server', keywords: 'ssh login host quick connect open new connection',
+    body: 'Use Quick Connect to type a host name, port and user name, or type user@host in the connect bar and press Enter. Tick "Save session" to keep it in the Session Manager.', action: 'quick-connect' },
+  { id: 'sessions', title: 'Save and organize sessions', keywords: 'session manager folder tree favorites saved hosts edit',
+    body: 'The Session Manager lists saved sessions in folders. Double-click a session to connect, drag it to another folder, or right-click it to change its properties, rename, duplicate or delete it.', action: 'toggle-session-manager' },
+  { id: 'auth', title: 'Passwords and public keys', keywords: 'authentication publickey private key password keyboard interactive passphrase login',
+    body: 'Each session lists the sign-in methods to try in order. Pick a key file on the Authentication page, or create and manage keys in the Key Manager. Saved passwords are encrypted by your operating system.', action: 'key-manager' },
+  { id: 'agent', title: 'SSH agent and agent forwarding', keywords: 'agent forwarding pageant ssh-agent keys cache',
+    body: 'The built-in agent holds unlocked keys for the whole app. Turn on agent forwarding for a session to use those keys on the server you connect to.', action: 'ssh-agent' },
+  { id: 'hostkeys', title: 'Trusted host keys', keywords: 'host key fingerprint known hosts changed warning man in the middle',
+    body: 'The first time you connect, the app shows the server\'s fingerprint and asks whether to trust it. A changed key is refused until you remove the old one in Trusted Host Keys.', action: 'host-keys' },
+  { id: 'forwarding', title: 'Port forwarding and tunnels', keywords: 'tunnel local remote dynamic socks port forward',
+    body: 'Add local, remote or dynamic (SOCKS) forwards on a session\'s Port Forwarding page. They start when the session connects and stop when it closes.' },
+  { id: 'jump', title: 'Jump hosts and proxies', keywords: 'bastion jump host proxy socks http firewall gateway',
+    body: 'On a session\'s Proxy page, connect through another saved session (a jump host) or through a SOCKS or HTTP proxy. This works for every network protocol.' },
+  { id: 'sftp', title: 'Transfer files with SFTP', keywords: 'sftp file browser upload download copy files ftp ftps',
+    body: 'Open an SFTP tab for the current session to browse the server\'s files. Drag files between the two panes or from your desktop to upload them. FTP and FTPS sessions open the same browser.', action: 'open-sftp' },
+  { id: 'zmodem', title: 'ZMODEM, XMODEM, YMODEM and Kermit', keywords: 'zmodem xmodem ymodem kermit sz rz serial transfer',
+    body: 'Run rz or sz on the server and the transfer starts by itself, or use the Transfer menu. Received files go to the download folder set in Transfer Options.', action: 'transfer-options' },
+  { id: 'logging', title: 'Log a session to a file', keywords: 'log logging capture record output save text',
+    body: 'Start or stop logging from the Tools menu. Set the file name and what to log on a session\'s Logging page; relative names go in the logs folder in your Documents.', action: 'toggle-logging' },
+  { id: 'scripts', title: 'Run scripts', keywords: 'script automation javascript python macro automate record',
+    body: 'Scripts written in JavaScript or Python can send text, wait for prompts and read the screen. Run one from the Tools menu, or record your typing as a new script.', action: 'run-script' },
+  { id: 'buttons', title: 'Button bar and saved commands', keywords: 'button bar command manager macro send text shortcut snippets',
+    body: 'Buttons send text or run a script with one click. Keep longer commands in the Command Manager and send them from the picker.', action: 'command-manager' },
+  { id: 'command-window', title: 'Send to several sessions at once', keywords: 'command window broadcast send all chat multiple sessions',
+    body: 'The Command Window lets you type a whole line before sending it. Choose "All sessions" as the target to send it to every open session at once.', action: 'toggle-command-window' },
+  { id: 'highlight', title: 'Highlight keywords', keywords: 'keyword highlight color error warning regex',
+    body: 'Keyword Highlighting colors words such as "error" in every session. Highlight a Word marks one word in the current tab only.', action: 'keywords' },
+  { id: 'find', title: 'Find text in the scrollback', keywords: 'search find scrollback buffer text',
+    body: 'Find searches the current tab\'s screen and scrollback. Clear Scrollback empties it.', action: 'find' },
+  { id: 'keys', title: 'Keyboard mapping', keywords: 'keymap key mapping alt meta backspace delete function keys shortcuts',
+    body: 'Key Mapping changes what a key sends, for example Backspace or Alt as Meta. Menu shortcuts are listed next to each command in this search.', action: 'key-mapping' },
+  { id: 'appearance', title: 'Colors, fonts and language', keywords: 'theme color scheme font size dark light language japanese appearance',
+    body: 'Appearance sets the color scheme, font, spacing and interface language. Terminal Options sets the terminal type, size and scrollback for new tabs.', action: 'appearance' },
+  { id: 'layout', title: 'Tabs and tiled layouts', keywords: 'tabs tile split side by side grid layout window workspace',
+    body: 'Show sessions as tabs or tile them side by side, stacked or in a grid from the View menu. Save the open tabs as a workspace to open them all again later.', action: 'layout-cycle' },
+  { id: 'protocols', title: 'Telnet, serial and other connections', keywords: 'telnet rlogin serial com port raw tcp tls tn3270 mainframe local shell rdp',
+    body: 'Choose the protocol on a session\'s Connection page: SSH2, Telnet, RLogin, Raw TCP, Serial, Local shell, Remote Desktop, TN3270 or FTP.' },
+  { id: 'master-password', title: 'Master password and locking', keywords: 'master password lock tabs security protect saved passwords',
+    body: 'A master password protects saved passwords with a password of your own. Lock a tab or all tabs to stop typing into them until you unlock them.', action: 'master-password' },
+  { id: 'import', title: 'Import and export settings', keywords: 'import export backup migrate openssh config move computer',
+    body: 'Export saves your sessions and settings to a file without passwords. Import reads such a file, or your OpenSSH config, on another computer.', action: 'export-settings' },
+  { id: 'cli', title: 'Command line', keywords: 'cli command line terminal headless batch exec keysgate',
+    body: 'The keysgate command lists sessions, runs a command or script over SSH and copies files with SFTP, using your saved sessions, without opening a window.' },
+  { id: 'portable', title: 'Portable mode', keywords: 'portable usb stick settings folder data',
+    body: 'Put a file named "portable" next to the program to keep settings in a "data" folder beside it. Open Settings Folder shows where settings are kept.' },
+  { id: 'updates', title: 'Updates', keywords: 'update upgrade new version download release',
+    body: 'Check for Updates looks for a newer release and asks before downloading it.' },
+];
+
+/** Lower case, accents and full-width letters folded, so "Zmodem" finds "ZMODEM". */
+function fold(s: string): string {
+  return s.normalize('NFKC').toLowerCase();
+}
+
+function words(query: string): string[] {
+  return fold(query).split(/\s+/).filter(Boolean);
+}
+
+/** Fields searched, with weights. Each query word must match at least one field. */
+function scoreFields(fields: [string, number][], terms: string[]): number {
+  let total = 0;
+  for (const term of terms) {
+    let best = 0;
+    for (const [text, weight] of fields) {
+      const t = fold(text);
+      const at = t.indexOf(term);
+      if (at < 0) continue;
+      const wordStart = at === 0 || /[^\p{L}\p{N}]/u.test(t[at - 1]);
+      best = Math.max(best, weight * (wordStart ? 2 : 1));
+    }
+    if (!best) return 0;
+    total += best;
+  }
+  return total;
+}
+
+/**
+ * Ranks topics and commands for a query. `translate` gives the text in the interface language;
+ * both it and the English text are searched, so English words work in any language.
+ */
+export function searchHelp(query: string, commands: HelpCommand[], translate: (s: string) => string = (s) => s, topics: HelpTopic[] = HELP_TOPICS): HelpResult[] {
+  const terms = words(query);
+  if (!terms.length) return [];
+  const results: HelpResult[] = [];
+  for (const topic of topics) {
+    const score = scoreFields([
+      [topic.title, 5], [translate(topic.title), 5],
+      [topic.keywords, 3],
+      [topic.body, 1], [translate(topic.body), 1],
+    ], terms);
+    if (score) results.push({ kind: 'topic', topic, score });
+  }
+  for (const command of commands) {
+    const score = scoreFields([[command.label, 4], [command.path.join(' '), 1]], terms);
+    if (score) results.push({ kind: 'command', command, score });
+  }
+  return results.sort((a, b) => b.score - a.score);
+}
+
+/** Removes the mnemonic marker (&File) and the trailing dots of a menu label. */
+export function cleanMenuLabel(label: string): string {
+  return label.replace(/&(.)/g, '$1').replace(/\.\.\.$/, '').trim();
+}

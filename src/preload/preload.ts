@@ -46,6 +46,8 @@ const api: KgApi = {
   saveLogins: (logins) => ipcRenderer.invoke('logins:save', logins),
   revealFile: (path) => ipcRenderer.send('file:reveal', path),
   appInfo: () => ipcRenderer.invoke('app:info'),
+  helpCommands: () => ipcRenderer.invoke('help:commands'),
+  runHelpCommand: (id: string) => ipcRenderer.invoke('help:run', id),
 
   open: (session, cols, rows) => ipcRenderer.invoke('conn:open', session, cols, rows),
   write: (id, data) => ipcRenderer.send('conn:write', id, data),
