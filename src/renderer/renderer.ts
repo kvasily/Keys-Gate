@@ -15,6 +15,9 @@ import { activeSessionsDialog, bulkEditDialog, commandManagerDialog, commandPick
 import { setTftpIndicator, tftpDialog } from './tftpUi';
 import { smartCardDialog } from './smartCardUi';
 import { hostKeysDialog, sshAgentDialog } from './agentUi';
+import { customizeDialog } from './customizeUi';
+import { KIOSK_ACTIONS, itemAllowed, toolbarVisible, type CustomMenuItem, type Customization } from '../shared/customMenu';
+import { POLICY_KEYS, type Policy } from '../shared/policy';
 import { parseConnectTarget, searchSessions, sessionFromTemplate } from '../shared/sessionTools';
 import { unescapeSendText } from '../shared/productivity';
 import { QuickHighlight } from './quickHighlight';
@@ -488,6 +491,35 @@ async function editSession(s: SessionConfig): Promise<void> {
 // ---------- toolbar / status bar ----------
 
 const toolbarButtons: Record<string, HTMLButtonElement> = {};
+/** Kiosk mode and the admin policy, read once at start-up. */
+let kiosk = false;
+let policy: Policy = {};
+
+/** Shows or hides toolbar buttons from the user's customization and kiosk mode. */
+function applyToolbarVisibility(custom: Customization): void {
+  for (const [id, el] of Object.entries(toolbarButtons)) el.hidden = !toolbarVisible(id, custom, kiosk);
+  const bar = document.getElementById('connect-bar');
+  if (bar) bar.hidden = !toolbarVisible('connect-bar', custom, kiosk);
+  quickHighlight.el.hidden = !toolbarVisible('highlight', custom, kiosk);
+  // Drop separators with nothing visible between them.
+  const parts = [...$('toolbar').children] as HTMLElement[];
+  let seen = false;
+  for (const el of parts) {
+    if (el.classList.contains('tb-sep')) { el.hidden = !seen; seen = false; } else if (!el.hidden && el.tagName !== 'DATALIST') seen = true;
+  }
+}
+
+function runCustomItem(item: CustomMenuItem): void {
+  if (!itemAllowed(item, kiosk, !!policy.disableScripts)) return setStatusText('That item is not available here.');
+  if (item.kind === 'send') {
+    const n = productivity.sendText(item.value, item.target ?? 'current');
+    if (!n) setStatusText('No connected session to send to.');
+  } else if (item.kind === 'script') {
+    productivity.runScriptFile(item.value, item.args);
+  } else if (item.kind === 'action') {
+    void run(item.value as MenuAction);
+  }
+}
 const locker = new TabLocker(() => tabs, () => updateStatusBar());
 watchIdle(() => productivity.autoLockMinutes, () => void locker.lock(undefined, { askForPassword: false }));
 
@@ -621,7 +653,17 @@ function wireSplitter(): void {
 // ---------- actions ----------
 
 async function run(action: MenuAction): Promise<void> {
+  if (kiosk && !KIOSK_ACTIONS.has(action)) return setStatusText('That is not available in kiosk mode.');
+  return runAction(action);
+}
+
+async function runAction(action: MenuAction): Promise<void> {
   switch (action) {
+    case 'customize': {
+      await customizeDialog(!!policy.kiosk);
+      applyToolbarVisibility((await api.loadSettings()).custom);
+      return;
+    }
     case 'quick-connect': return quickConnect();
     case 'new-session': return createSession(sessions.targetFolderId());
     case 'new-local-shell': return openLocalShell();
@@ -833,12 +875,16 @@ async function run(action: MenuAction): Promise<void> {
       const info = await api.appInfo();
       const data = await api.dataDir();
       const where = data.reason === 'portable' ? ' (portable mode)' : data.reason === 'default' ? '' : ' (chosen at start-up)';
-      return alertDialog(`About ${info.name}`, `${info.name} ${info.version}. A free, open-source SSH and terminal client. Released under the MIT license.\n\nSettings folder${where}: ${data.dir}`);
+      const p = await api.policy();
+      const rules = POLICY_KEYS.filter(({ key }) => p.policy[key]).map(({ key, label }) => key === 'allowedProtocols' ? `${label}: ${p.policy.allowedProtocols!.join(', ')}` : label);
+      const managed = rules.length ? `\n\nSet by your administrator (${p.sources.join(', ')}):\n- ${rules.join('\n- ')}` : '';
+      return alertDialog(`About ${info.name}`, `${info.name} ${info.version}. A free, open-source SSH and terminal client. Released under the MIT license.\n\nSettings folder${where}: ${data.dir}${p.kiosk ? '\n\nKiosk mode is on.' : ''}${managed}`);
     }
   }
 }
 
 api.onMenu((a) => void run(a));
+api.onCustomMenu((item) => runCustomItem(item));
 api.onTransferDone((_id, s) => {
   const where = s.files[0] && /[\\/]/.test(s.files[0]) ? ` Saved in ${s.files[0].replace(/[\\/][^\\/]*$/, '')}.` : '';
   setStatusText(s.ok ? `${s.protocol} transfer finished: ${s.files.length} file${s.files.length === 1 ? '' : 's'}.${where}` : `${s.protocol} transfer stopped. ${s.error ?? ''}`);
@@ -888,8 +934,16 @@ window.addEventListener('beforeunload', () => {
 
 buildToolbar();
 wireSplitter();
-sessionsReady = Promise.all([sessions.load(), productivity.load()]);
+const policyReady = api.policy().then((p) => {
+  policy = p.policy;
+  kiosk = p.kiosk;
+  sessions.readOnly = kiosk;
+  document.body.classList.toggle('kiosk', kiosk);
+  if (kiosk) $('empty-state').querySelector('p')!.textContent = 'Double-click a saved session to connect.';
+});
+sessionsReady = Promise.all([sessions.load(), productivity.load(), policyReady]);
 void sessionsReady.then(async () => {
+  applyToolbarVisibility((await api.loadSettings()).custom);
   if (productivity.checkUpdates) void api.checkUpdates(true);
   // Ask for the master password once at start-up, before restored tabs need it.
   if (!(await unlockPrompt())) resetUnlockSkip(true);

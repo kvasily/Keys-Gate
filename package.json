@@ -39,6 +39,12 @@
         "owner": "kvasily",
         "repo": "SecureKeyRT"
       }
+    ],
+    "extraResources": [
+      {
+        "from": "bin",
+        "to": "bin"
+      }
     ]
   },
   "dependencies": {

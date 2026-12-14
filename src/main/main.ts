@@ -16,6 +16,12 @@ import { generateKey, importKey, importPkcs12, isPkcs12File, listKeys } from './
 import { Pkcs12PasswordError } from './pkcs12';
 import { BuiltinAgent } from './builtinAgent';
 import { registerAgentIpc } from './agentIpc';
+import { loadPolicy } from './policy';
+import { applySessionPolicy, sessionBlocked, stripTreePasswords } from '../shared/policy';
+import { KIOSK_ACTIONS, itemAllowed, type CustomMenuItem } from '../shared/customMenu';
+import { parseCliArgs } from '../shared/cliArgs';
+import { Cli } from './cli';
+import { terminalIo } from './cliTerminal';
 import { RemoteFs, TransferQueue, listLocal, localMkdir, localRemove, localRename, localRoots } from './fileOps';
 import { SshConnection } from './sshConnection';
 import { isSafeName, type TransferRequest } from '../shared/sftp';
@@ -47,6 +53,19 @@ import { SecretVault, mapSecrets, type VaultFile } from './vault';
 
 const APP_NAME = 'SecureKeyRT';
 app.setName(APP_NAME);
+
+/** Headless command line: `securekeyrt --cli <command>`. No window opens. */
+const cliIndex = process.argv.indexOf('--cli');
+const cliMode = cliIndex >= 0;
+/** Machine-wide admin policy, read once at startup. */
+const loadedPolicy = loadPolicy();
+const policy = loadedPolicy.policy;
+for (const p of loadedPolicy.problems) console.error(`Policy file not used: ${p}`);
+/** Kiosk mode: from the policy, the --kiosk switch, or the user's own setting (--no-kiosk skips that). */
+function kioskMode(): boolean {
+  if (policy.kiosk || process.argv.includes('--kiosk')) return true;
+  return !process.argv.includes('--no-kiosk') && !!settings?.load().custom.kiosk;
+}
 
 let sessions: SessionStore;
 let knownHosts: KnownHostsStore;
@@ -180,7 +199,16 @@ function hostFor(owner: WebContents): ConnectionHost {
   return {
     knownHosts: () => knownHosts.all(),
     trustHostKey: (h, p, t, f, k) => knownHosts.trust(h, p, t, f, k),
-    askHostKey: (prompt) => ask<HostKeyDecision>(owner, 'prompt:host-key', prompt),
+    askHostKey: async (prompt) => {
+      const changed = !!prompt.previousFingerprint;
+      if (policy.strictHostKeys || (changed && policy.blockChangedHostKeys)) {
+        const where = prompt.port === 22 ? prompt.host : `${prompt.host}:${prompt.port}`;
+        const why = changed ? `The host key for ${where} has changed, and your administrator does not allow accepting changed keys.` : `The host key for ${where} is not trusted, and your administrator only allows trusted keys.`;
+        for (const [id, c] of connections) if (c.owner === owner && c.session.host === prompt.host) deliver(id, Buffer.from(`\x1b[31m${why}\x1b[0m\r\n`));
+        return 'reject';
+      }
+      return ask<HostKeyDecision>(owner, 'prompt:host-key', prompt);
+    },
     askCredentials: (prompt) => ask<string[] | null>(owner, 'prompt:credentials', prompt),
     decryptPassword: (enc) => decryptSecret(enc),
     resolveSession: (id) => {
@@ -300,6 +328,7 @@ function startScript(id: string, path: string, args: string[] = []): Result<stri
   const entry = connections.get(id);
   if (!entry) return { ok: false, error: 'Not connected.' };
   if (scripts.has(id)) return { ok: false, error: 'A script is already running in this session.' };
+  if (policy.disableScripts) return { ok: false, error: 'Scripts are turned off by your administrator.' };
   let code: string;
   try {
     code = readFileSync(path, 'utf8');
@@ -418,20 +447,19 @@ function registerIpc(): void {
     sessions.save(tree);
     return { sessions: found.length, path };
   }));
-  ipcMain.handle('settings:load', () => settings.load());
+  ipcMain.handle('settings:load', () => (policy.disableUpdateCheck ? { ...settings.load(), checkUpdates: false } : settings.load()));
   ipcMain.handle('settings:save', (_e, value: AppSettings) => {
-    const before = settings.load().behavior.altSendsMeta;
     settings.save(value);
     refreshTray();
     passphrases.setLifetime(settings.load().passphraseCacheMinutes);
-    if (settings.load().behavior.altSendsMeta !== before) buildMenu();
+    buildMenu(); // Alt-as-Meta or the custom menu may have changed
   });
   ipcMain.handle('workspaces:load', () => workspaces.load());
   ipcMain.handle('workspaces:save', (_e, list: Workspace[]) => workspaces.save(list.map((w) => ({
     ...w, tabs: w.tabs.map((t) => (t.session ? { ...t, session: stripSecrets(t.session) } : t)),
   }))));
   ipcMain.handle('logins:load', () => logins.load());
-  ipcMain.handle('logins:save', (_e, value: SavedLogin[]) => logins.save(value));
+  ipcMain.handle('logins:save', (_e, value: SavedLogin[]) => logins.save(policy.disableSavedPasswords ? value.map((l) => ({ ...l, encryptedPassword: undefined })) : value));
   ipcMain.handle('keys:forget-passphrases', () => { const n = passphrases.size; passphrases.clear(); return n; });
   ipcMain.handle('keys:install', async (e, session: SessionConfig, publicKey: string) => {
     if (session.protocol !== 'ssh2') return { ok: false, error: 'Keys can only be installed over SSH2.' };
@@ -507,7 +535,8 @@ function registerIpc(): void {
   });
 
   ipcMain.handle('sessions:load', () => sessions.load());
-  ipcMain.handle('sessions:save', (_e, tree: SessionTree) => { sessions.save(tree); refreshTray(); });
+  ipcMain.handle('sessions:save', (_e, tree: SessionTree) => { sessions.save(policy.disableSavedPasswords ? stripTreePasswords(tree) : tree); refreshTray(); });
+  ipcMain.handle('policy:get', () => ({ policy, sources: loadedPolicy.sources, kiosk: kioskMode() }));
   ipcMain.handle('secret:encrypt', (_e, plain: string) => vault.encrypt(plain));
   ipcMain.handle('links:register', () => registerLinkHandler());
   ipcMain.handle('lock:status', () => ({ hasPassword: vault.hasMaster || lockPassword.isSet, usesMaster: vault.hasMaster }));
@@ -549,7 +578,7 @@ function registerIpc(): void {
     const r = win ? await dialog.showOpenDialog(win, opts) : await dialog.showOpenDialog(opts);
     return r.canceled ? null : r.filePaths[0] ?? null;
   });
-  ipcMain.handle('updates:check', (e, quiet: boolean) => checkForUpdates(BrowserWindow.fromWebContents(e.sender), { quiet, portable: isPortable }));
+  ipcMain.handle('updates:check', (e, quiet: boolean) => policy.disableUpdateCheck ? undefined : checkForUpdates(BrowserWindow.fromWebContents(e.sender), { quiet, portable: isPortable }));
   ipcMain.handle('app:data-dir', () => ({ dir: app.getPath('userData'), reason: dataDirChoice?.reason ?? 'default', logs: logDir() }));
   ipcMain.handle('vault:status', () => ({ hasMaster: vault.hasMaster, locked: vault.locked, keychain: safeStorage.isEncryptionAvailable() }));
   ipcMain.handle('vault:unlock', (_e, password: string) => vault.unlock(password));
@@ -642,6 +671,12 @@ function registerIpc(): void {
   ipcMain.handle('conn:open', (e, session: SessionConfig, cols: number, rows: number) => {
     const id = randomUUID();
     const host = hostFor(e.sender);
+    const blocked = sessionBlocked(session, policy);
+    if (blocked) {
+      setImmediate(() => host.onStatus(id, 'error', blocked));
+      return id;
+    }
+    session = applySessionPolicy(session, policy);
     const conn = createConnection(id, withLogin(session), host, { cols, rows });
     const decode = textDecoder(session.terminal.encoding);
     if (decode) transcoders.set(id, decode);
@@ -773,7 +808,14 @@ async function startTransfer(owner: WebContents, id: string, action: TransferAct
 }
 
 function buildMenu(): void {
-  const act = (action: MenuAction) => () => BrowserWindow.getFocusedWindow()?.webContents.send('menu', action);
+  const actions = new WeakMap<object, MenuAction>();
+  const act = (action: MenuAction) => {
+    const fn = () => BrowserWindow.getFocusedWindow()?.webContents.send('menu', action);
+    actions.set(fn, action);
+    return fn;
+  };
+  const kiosk = kioskMode();
+  const custom = settings.load().custom;
   const isMac = process.platform === 'darwin';
   const template: MenuItemConstructorOptions[] = [
     ...(isMac ? [{ role: 'appMenu' as const }] : []),
@@ -869,6 +911,7 @@ function buildMenu(): void {
         { label: 'Key Mapping...', click: act('key-mapping') },
         { label: 'Keyword Highlighting...', click: act('keywords') },
         { label: 'Appearance...', click: act('appearance') },
+        { label: 'Customize Menus and Toolbar...', click: act('customize') },
         { label: 'Add Button to Button Bar...', click: act('add-button') },
         { type: 'separator' },
         { label: 'Open ssh:// and telnet:// Links with This App...', click: act('register-links') },
@@ -910,12 +953,43 @@ function buildMenu(): void {
       label: '&Help',
       submenu: [
         { label: 'Project Website', click: () => shell.openExternal('https://github.com/kvasily/SecureKeyRT') },
-        { label: 'Check for Updates...', click: () => void checkForUpdates(BrowserWindow.getFocusedWindow(), { quiet: false, portable: isPortable }) },
+        ...(policy.disableUpdateCheck ? [] : [{ label: 'Check for Updates...', click: () => void checkForUpdates(BrowserWindow.getFocusedWindow(), { quiet: false, portable: isPortable }) }]),
         { label: 'Open Settings Folder', click: () => void shell.openPath(app.getPath('userData')) },
         { label: `About ${APP_NAME}`, click: act('about') },
       ],
     },
   ];
+  const customItems = custom.items.filter((i) => itemAllowed(i, kiosk, !!policy.disableScripts));
+  if (customItems.some((i) => i.kind !== 'separator')) {
+    const item = (i: CustomMenuItem): MenuItemConstructorOptions => (i.kind === 'separator' ? { type: 'separator' } : {
+      label: i.label,
+      accelerator: i.accelerator,
+      click: i.kind === 'action' ? act(i.value as MenuAction) : () => BrowserWindow.getFocusedWindow()?.webContents.send('custom-menu', i),
+    });
+    template.splice(template.length - 2, 0, { label: custom.menuTitle, submenu: customItems.map(item) });
+  }
+  if (kiosk) {
+    // Only the actions on the kiosk list, the custom menu, and quitting.
+    const customMenu = template.find((m) => m.label === custom.menuTitle && customItems.length);
+    const keep = (items: MenuItemConstructorOptions[]): MenuItemConstructorOptions[] => {
+      const out: MenuItemConstructorOptions[] = [];
+      for (const i of items) {
+        if (i.type === 'separator') { if (out.length && out[out.length - 1].type !== 'separator') out.push(i); continue; }
+        if (Array.isArray(i.submenu)) {
+          const sub = keep(i.submenu as MenuItemConstructorOptions[]);
+          if (sub.some((x) => x.type !== 'separator')) out.push({ ...i, submenu: sub });
+          continue;
+        }
+        const a = i.click ? actions.get(i.click) : undefined;
+        if ((a && KIOSK_ACTIONS.has(a)) || i.role === 'quit' || i.role === 'close' || i.role === 'appMenu' || (i.role && ['copy', 'paste', 'selectAll'].includes(i.role))) out.push(i);
+      }
+      while (out.length && out[out.length - 1].type === 'separator') out.pop();
+      return out;
+    };
+    const kept = template.map((m) => (m === customMenu || m.role === 'appMenu' ? m : { ...m, submenu: keep((m.submenu ?? []) as MenuItemConstructorOptions[]) }))
+      .filter((m) => m === customMenu || m.role === 'appMenu' || (m.submenu as MenuItemConstructorOptions[]).length);
+    template.splice(0, template.length, ...kept);
+  }
   // With "Alt sends Meta" on, Alt+key goes to the terminal instead of the menu.
   if (settings.load().behavior.altSendsMeta) {
     const strip = (items: MenuItemConstructorOptions[]) => items.forEach((i) => {
@@ -1045,8 +1119,10 @@ function registerLinkHandler(): Result<string[]> {
   return done.length ? { ok: true, value: done } : { ok: false, error: 'The system did not accept the change.' };
 }
 
-const primaryInstance = app.requestSingleInstanceLock();
-if (!primaryInstance) {
+const primaryInstance = !cliMode && app.requestSingleInstanceLock();
+if (cliMode) {
+  app.dock?.hide();
+} else if (!primaryInstance) {
   app.quit(); // the running instance gets our arguments through 'second-instance'
 } else {
   app.on('second-instance', (_e, argv) => launchFromArgv(argv, 'command-line'));
@@ -1057,8 +1133,7 @@ app.on('open-url', (e, url) => {
   deliverLaunch({ ...parseLaunchArgs([url]), source: 'link' });
 });
 
-app.whenReady().then(() => {
-  if (!primaryInstance) return;
+function openStores(): void {
   const data = app.getPath('userData');
   sessions = new SessionStore(join(data, 'sessions.json'));
   knownHosts = new KnownHostsStore(join(data, 'known_hosts.json'));
@@ -1069,6 +1144,39 @@ app.whenReady().then(() => {
   vault = loadVault();
   lockPassword = new LockPassword(join(data, 'lock.json'));
   passphrases.setLifetime(settings.load().passphraseCacheMinutes);
+}
+
+async function runCommandLine(): Promise<number> {
+  openStores();
+  const parsed = parseCliArgs(process.argv.slice(cliIndex + 1));
+  const io = terminalIo();
+  if (!parsed.ok) { io.err(`skrt: ${parsed.error}\n`); return 2; }
+  const cli = new Cli({
+    sessions: () => sessions.load(),
+    logins: () => logins.load(),
+    defaultSession: () => settings.load().defaultSession,
+    decrypt: (enc) => decryptSecret(enc),
+    knownHosts: () => knownHosts.all(),
+    trustHostKey: (h, p, t, f, k) => knownHosts.trust(h, p, t, f, k),
+    policy,
+    cwd: process.cwd(),
+    builtinAgent: () => agent,
+    agentMode: () => settings.load().agent.mode,
+    cachedPassphrase: (path) => passphrases.get(path),
+    rememberPassphrase: (path, pass) => passphrases.set(path, pass),
+  }, io);
+  const code = await cli.run(parsed.command, parsed.options);
+  io.close();
+  return code;
+}
+
+app.whenReady().then(() => {
+  if (cliMode) {
+    runCommandLine().then((code) => app.exit(code), (err) => { process.stderr.write(`skrt: ${(err as Error).message}\n`); app.exit(1); });
+    return;
+  }
+  if (!primaryInstance) return;
+  openStores();
   registerIpc();
   buildMenu();
   createWindow();
@@ -1078,6 +1186,7 @@ app.whenReady().then(() => {
 });
 
 app.on('window-all-closed', () => {
+  if (cliMode) return;
   // With the tray icon on, the app stays there until Quit is chosen from its menu.
   if (process.platform !== 'darwin' && !settings?.load().trayIcon) app.quit();
 });

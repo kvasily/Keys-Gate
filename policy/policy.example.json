@@ -1,0 +1,12 @@
+{
+  "disableSavedPasswords": true,
+  "disableUpdateCheck": true,
+  "strictHostKeys": false,
+  "blockChangedHostKeys": true,
+  "disableScripts": false,
+  "disableLocalShell": false,
+  "disablePortForwarding": false,
+  "disableAgentForwarding": true,
+  "allowedProtocols": ["ssh2", "serial"],
+  "kiosk": false
+}
