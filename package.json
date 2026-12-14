@@ -80,7 +80,7 @@
       {
         "provider": "github",
         "owner": "kvasily",
-        "repo": "KeysGate"
+        "repo": "keys-gate"
       }
     ],
     "extraResources": [

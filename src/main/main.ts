@@ -1012,7 +1012,7 @@ function buildMenu(): void {
     {
       label: '&Help',
       submenu: [
-        { label: 'Project Website', click: () => shell.openExternal('https://github.com/kvasily/KeysGate') },
+        { label: 'Project Website', click: () => shell.openExternal('https://github.com/kvasily/keys-gate') },
         ...(policy.disableUpdateCheck ? [] : [{ label: 'Check for Updates...', click: () => void checkForUpdates(BrowserWindow.getFocusedWindow(), { quiet: false, portable: isPortable }) }]),
         { label: 'Open Settings Folder', click: () => void shell.openPath(app.getPath('userData')) },
         { label: `About ${APP_NAME}`, click: act('about') },
