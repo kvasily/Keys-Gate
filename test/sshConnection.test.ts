@@ -92,6 +92,30 @@ describe('SshConnection', () => {
     expect(h.statuses).not.toContain('connected');
   });
 
+  it('asks again after a wrong password', async () => {
+    const { port } = await startServer();
+    const h = makeHost({ password: null });
+    const answers = ['nope', 's3cret'];
+    const asked: string[] = [];
+    h.host.askCredentials = async (p) => { asked.push(p.instructions); return [answers.shift()!]; };
+    const conn = new SshConnection('c4', newSession({ id: 's', host: '127.0.0.1', port, username: 'alice', authMethods: ['password'] }), h.host);
+    conn.connect();
+    await h.until(() => h.out().includes('welcome'));
+    expect(asked).toHaveLength(2);
+    expect(asked[1]).toMatch(/^Wrong password/);
+    conn.close();
+  });
+
+  it('gives up after three wrong passwords', async () => {
+    const { port } = await startServer();
+    const h = makeHost({ password: null });
+    let asked = 0;
+    h.host.askCredentials = async () => { asked++; return ['nope']; };
+    new SshConnection('c5', newSession({ id: 's', host: '127.0.0.1', port, username: 'alice', authMethods: ['password'] }), h.host).connect();
+    await h.until(() => h.statuses.includes('error'));
+    expect(asked).toBe(3);
+  });
+
   it('does not connect when the host key is rejected', async () => {
     const { port } = await startServer();
     const h = makeHost({ password: 's3cret', decision: 'reject' });

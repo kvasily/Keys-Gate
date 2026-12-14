@@ -71,14 +71,36 @@ export function mergeSettings(current: AppSettings, incoming: AppSettings): AppS
   for (const k of incoming.keywords) if (!keywords.some((x) => x.pattern === k.pattern && x.regex === k.regex)) keywords.push(k);
   const commands = [...(current.commands ?? [])];
   for (const c of incoming.commands ?? []) if (!commands.some((x) => x.name === c.name && x.text === c.text)) commands.push(c);
-  const customSchemes = [...(current.customSchemes ?? [])];
-  for (const c of incoming.customSchemes ?? []) {
-    if (customSchemes.some((x) => x.name === c.name && JSON.stringify(x.ansi) === JSON.stringify(c.ansi))) continue;
-    let id = c.id;
-    for (let n = 2; customSchemes.some((x) => x.id === id); n++) id = `${c.id}-${n}`;
-    customSchemes.push({ ...c, id });
-  }
+  const { list: customSchemes } = mergeSchemes(current, incoming);
   return { ...current, buttons, keywords, commands, customSchemes, defaultSession: current.defaultSession ?? incoming.defaultSession };
+}
+
+/**
+ * Adds imported color schemes that are not already present. Ids are numbered per computer
+ * (custom-1, custom-2...), so an imported scheme often needs a new id, or turns out to be one
+ * already here under another id; `ids` maps each imported id to the id it has after the import.
+ */
+export function mergeSchemes(current: AppSettings, incoming: AppSettings): { list: AppSettings['customSchemes']; ids: Map<string, string> } {
+  const list = [...(current.customSchemes ?? [])];
+  const ids = new Map<string, string>();
+  for (const c of incoming.customSchemes ?? []) {
+    const same = list.find((x) => x.name === c.name && JSON.stringify(x.ansi) === JSON.stringify(c.ansi));
+    if (same) { ids.set(c.id, same.id); continue; }
+    let id = c.id;
+    for (let n = 2; list.some((x) => x.id === id); n++) id = `${c.id}-${n}`;
+    list.push({ ...c, id });
+    ids.set(c.id, id);
+  }
+  return { list, ids };
+}
+
+/** Points imported sessions at their color schemes' ids after an import (see mergeSchemes). */
+export function remapSchemes(nodes: TreeNode[], ids: Map<string, string>): void {
+  for (const n of nodes) {
+    if (n.type === 'folder') { remapSchemes(n.children, ids); continue; }
+    const scheme = n.session.terminal?.scheme;
+    if (scheme && ids.has(scheme)) n.session.terminal = { ...n.session.terminal, scheme: ids.get(scheme) };
+  }
 }
 
 // ---------- OpenSSH client config ----------

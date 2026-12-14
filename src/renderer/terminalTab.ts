@@ -7,7 +7,7 @@ import { FitAddon } from '@xterm/addon-fit';
 import { SearchAddon } from '@xterm/addon-search';
 import { WebLinksAddon } from '@xterm/addon-web-links';
 import { Terminal } from '@xterm/xterm';
-import { schemeById, toXtermTheme } from '../shared/themes';
+import { hasScheme, schemeById, toXtermTheme } from '../shared/themes';
 import { DEFAULT_TERMINAL, PROTOCOL_LABELS, reconnectDelay, sessionTarget, type ConnectionStatus, type CredentialPrompt, type SessionConfig } from '../shared/types';
 import { LineReader, promptText } from '../shared/linePrompt';
 import { DEFAULT_BEHAVIOR, findMapping, fontForColumns, webSearchLink, type KeyMapping, type TerminalBehavior } from '../shared/terminalPrefs';
@@ -487,9 +487,10 @@ export class TerminalTab {
     if (!this.tabEl.classList.contains('active')) this.tabEl.classList.add('rang');
   }
 
-  /** Applies the app default scheme unless the session chose its own. */
+  /** Applies the app default scheme unless the session chose its own (and it still exists). */
   applyScheme(defaultId: string): void {
-    const scheme = schemeById(this.session.terminal.scheme ?? defaultId);
+    const own = this.session.terminal.scheme;
+    const scheme = schemeById(hasScheme(own) ? own : defaultId);
     this.term.options.theme = toXtermTheme(scheme);
     this.termEl.style.background = scheme.background;
     // A scheme can bring its own font, used only while the session keeps the default font.

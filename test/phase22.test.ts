@@ -230,4 +230,17 @@ describe('serial sessions through a modem', () => {
     expect(port.written.slice(2)).toEqual(['+++', 'ATH0\r']);
     expect(statuses.at(-1)?.[0]).toBe('disconnected');
   });
+
+  it('reports an unplugged device as an error so the session can reconnect', async () => {
+    setSerialModule({ SerialPort: FakePort } as never);
+    const statuses: [ConnectionStatus, string | undefined][] = [];
+    const host = { onData: () => {}, onStatus: (_id: string, s: ConnectionStatus, m?: string) => statuses.push([s, m]) } as unknown as ConnectionHost;
+    const conn = new SerialConnection('c', newSession({ id: 's', protocol: 'serial', serial: { path: '/dev/ttyFAKE', baudRate: 9600, dataBits: 8, parity: 'none', stopBits: 1, flowControl: 'none' } }), host);
+    conn.connect();
+    await new Promise((r) => setTimeout(r, 20));
+    const port = FakePort.last;
+    port.isOpen = false;
+    port.emit('close', Object.assign(new Error('Port disconnected'), { disconnected: true }));
+    expect(statuses.at(-1)).toEqual(['error', 'The serial device was disconnected.']);
+  });
 });

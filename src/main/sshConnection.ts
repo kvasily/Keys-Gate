@@ -202,8 +202,17 @@ export class SshConnection implements Connection {
     const queue: AuthMethod[] = [...this.session.authMethods];
 
     type Next = (method: Record<string, unknown> | false) => void;
-    return (methodsLeft: AuthenticationType[] | null, _partial: boolean | null, next: Next) => {
+    let passwordTries = 0;
+    return (methodsLeft: AuthenticationType[] | null, partial: boolean | null, next: Next) => {
       const advance = async (): Promise<void> => {
+        // A password the server turned down (saved or typed): ask again, twice at most.
+        if (this.lastMethod === 'password' && !partial && (!methodsLeft || methodsLeft.includes('password')) && passwordTries < 2) {
+          passwordTries++;
+          const answers = await this.ask('Password', `Wrong password. Try again.\n${this.session.username}@${this.session.host}`, [{ prompt: 'Password:', echo: false }]);
+          if (!answers) return next(false);
+          return next({ type: 'password', username: this.session.username, password: answers[0] });
+        }
+        if (this.lastMethod === 'password' && !partial) this.lastMethod = null;
         while (queue.length) {
           const m = queue.shift()!;
           const wireName = m === 'smartcard' ? 'publickey' : m === 'kerberos' ? 'gssapi-with-mic' : m;
