@@ -18,6 +18,7 @@ import type { LaunchPayload, Result, ScriptConnectRequest } from '../shared/api'
 import { LAUNCH_HELP, parseLaunchArgs } from '../shared/launchArgs';
 import { SessionLogger } from './sessionLogger';
 import { ScriptRun } from './scriptRunner';
+import { sshCatalog } from './sshCatalog';
 import { ScriptRecorder } from '../shared/scriptRecorder';
 import { LoginStore, SettingsStore, WorkspaceStore } from './settingsStore';
 import { stripSecrets, type Workspace } from '../shared/terminalPrefs';
@@ -349,7 +350,7 @@ function registerIpc(): void {
       path = r.filePaths[0];
     }
     const home = app.getPath('home');
-    const found = parseSshConfig(readFileSync(path, 'utf8'), newId).map((sess) => ({
+    const found = parseSshConfig(readFileSync(path, 'utf8'), newId, sshCatalog()).map((sess) => ({
       ...sess,
       privateKeyPath: sess.privateKeyPath?.replace(/^~(?=$|[\/])/, home),
     }));
@@ -513,6 +514,7 @@ function registerIpc(): void {
     if (knownKeyPaths.has(path)) shell.showItemInFolder(path);
   });
   ipcMain.handle('serial:list', () => listSerialPorts().catch(() => []));
+  ipcMain.handle('ssh:algorithms', () => sshCatalog());
   ipcMain.handle('shell:list', () => { try { return listShells(); } catch { return []; } });
   ipcMain.handle('app:info', () => ({ name: APP_NAME, version: app.getVersion(), platform: process.platform }));
 
@@ -636,6 +638,8 @@ function buildMenu(): void {
         { label: 'Paste', accelerator: 'CmdOrCtrl+Shift+V', click: act('paste') },
         { label: 'Select All', accelerator: 'CmdOrCtrl+Shift+A', click: act('select-all') },
         { label: 'Find...', accelerator: 'CmdOrCtrl+Shift+F', click: act('find') },
+        { label: 'Highlight a Word...', accelerator: 'CmdOrCtrl+Shift+K', click: act('quick-highlight') },
+        { label: 'Clear Quick Highlights', click: act('clear-highlights') },
         { type: 'separator' },
         { label: 'Clear Scrollback', click: act('clear-scrollback') },
       ],
