@@ -20,13 +20,13 @@ export type MenuAction =
   | 'layout-tabs' | 'layout-tile-v' | 'layout-tile-h' | 'layout-grid' | 'layout-cycle'
   | TransferAction | 'cancel-transfer' | 'send-break' | 'transfer-options' | 'toggle-hex-view'
   | 'default-session' | 'bulk-edit' | 'command-manager' | 'command-picker' | 'active-sessions' | 'focus-connect-bar'
-  | 'master-password' | 'lock-vault' | 'pause-logging' | 'record-script' | 'register-links';
+  | 'quick-highlight' | 'clear-highlights' | 'master-password' | 'lock-vault' | 'pause-logging' | 'record-script' | 'register-links';
 
 export type TransferAction =
   | 'zmodem-send' | 'xmodem-send' | 'xmodem-1k-send' | 'ymodem-send'
   | 'xmodem-receive' | 'ymodem-receive';
 
-export interface ConnectionInfo { cipher?: string; mac?: string; kex?: string; hostKey?: string }
+export interface ConnectionInfo { cipher?: string; mac?: string; kex?: string; hostKey?: string; compress?: string }
 
 export interface ScriptConnectRequest { requestId: string; target: string; timeoutMs: number }
 
@@ -51,6 +51,7 @@ export interface SkrtApi {
   chooseKeyFile(): Promise<string | null>;
   listSerialPorts(): Promise<{ path: string; description: string }[]>;
   listShells(): Promise<import('./types').ShellInfo[]>;
+  sshAlgorithms(): Promise<import('./sshAlgorithms').AlgorithmCatalog>;
   listKeys(): Promise<{ dirs: string[]; defaultDir: string; keys: KeyInfo[] }>;
   generateKey(req: GenerateKeyRequest): Promise<{ key?: KeyInfo; error?: string }>;
   /** ppk: a passphrase-protected PuTTY key was picked; finish with importPpk. */

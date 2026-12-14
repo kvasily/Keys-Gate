@@ -9,6 +9,7 @@ Free, open-source SSH/terminal client. Electron + TypeScript + xterm.js + ssh2.
 - `serialport` and `node-pty` are native modules loaded lazily; the app must still run when either fails to load.
 - Network connections get their socket from `openTransport` (`src/main/transport.ts`) so proxies and jump hosts work for every TCP protocol.
 
+- `ssh2` carries a small patch (`patches/`, applied by `patch-package` on install) so certificates and FIDO keys can send their own signature blob. Keep it working when upgrading `ssh2`.
 - Scripts run in a worker thread (`src/main/scriptRunner.ts`); keep the documented `skrt` API in `docs/scripting.md` in sync with it.
 
 ## Commands

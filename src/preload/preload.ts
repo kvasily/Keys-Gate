@@ -12,6 +12,7 @@ const api: SkrtApi = {
   chooseKeyFile: () => ipcRenderer.invoke('dialog:key-file'),
   listSerialPorts: () => ipcRenderer.invoke('serial:list'),
   listShells: () => ipcRenderer.invoke('shell:list'),
+  sshAlgorithms: () => ipcRenderer.invoke('ssh:algorithms'),
   listKeys: () => ipcRenderer.invoke('keys:list'),
   generateKey: (req) => ipcRenderer.invoke('keys:generate', req),
   importKey: () => ipcRenderer.invoke('keys:import'),

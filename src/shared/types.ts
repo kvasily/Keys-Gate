@@ -135,6 +135,10 @@ export interface SessionConfig {
   username: string;
   authMethods: AuthMethod[];
   privateKeyPath?: string;
+  /** OpenSSH certificate for the key; when empty, <key>-cert.pub next to the key is used if present. */
+  certificatePath?: string;
+  /** SSH2: algorithm order and compression; missing means the defaults. */
+  sshAlgorithms?: import('./sshAlgorithms').SshAlgorithmPrefs;
   /** Password encrypted with the OS keychain (Electron safeStorage), base64. Never plain text. */
   encryptedPassword?: string;
   /** Saved login to take the username, password and key from (see shared/logins.ts). */
@@ -240,6 +244,8 @@ export interface KeyInfo {
   comment: string;
   fingerprint?: string; // SHA256:...
   encrypted: boolean;
+  /** An OpenSSH certificate found next to the key (<key>-cert.pub). */
+  certificate?: { keyId: string; principals: string[]; validUntil: string; problem?: string };
 }
 
 export interface GenerateKeyRequest {

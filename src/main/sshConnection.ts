@@ -1,7 +1,9 @@
 // One SSH2 connection with an interactive shell. Electron-free: everything UI-related goes
 // through the ConnectionHost interface so the class can be tested against a local ssh2 server.
 import { createHash, randomUUID } from 'node:crypto';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
+import { homedir } from 'node:os';
+import { join } from 'node:path';
 import { Client, utils, type ParsedKey, type AuthenticationType, type ClientChannel, type ConnectConfig, type SFTPWrapper } from 'ssh2';
 import { checkHostKey, keyTypeFromBlob } from '../shared/knownHosts';
 import type { AuthMethod, HostKeyDecision, SessionConfig } from '../shared/types';
@@ -9,6 +11,10 @@ import type { Connection, ConnectionHost } from './connection';
 import { PortForwarder } from './portForwarder';
 import { openTransport, usesProxy, type Transport } from './transport';
 import type { Duplex } from 'node:stream';
+import { resolveAlgorithms } from '../shared/sshAlgorithms';
+import { FullAgent } from './sshAgent';
+import { sshCatalog } from './sshCatalog';
+import { certificateProblem, certifiedKey, parseCertificateLine } from './sshKeys';
 import { COOKIE_NAME, bridgeX11, defaultDisplay, fakeCookie, parseDisplay, readLocalCookie, type DisplayTarget } from './x11';
 
 export type { ConnectionHost, HostKeyDecision };
@@ -88,7 +94,7 @@ export class SshConnection implements Connection {
       .on('error', (err) => this.fail(err.message))
       .on('close', () => { this.forwarder?.stop(); this.transport?.close(); this.finish('Connection closed.'); })
       .on('banner', (msg) => this.host.onData(this.id, Buffer.from(msg.replace(/\r?\n/g, '\r\n'))))
-      .on('handshake', (n) => this.host.onInfo?.(this.id, { cipher: n.cs.cipher, mac: n.cs.mac, kex: n.kex, hostKey: n.serverHostKey }));
+      .on('handshake', (n) => this.host.onInfo?.(this.id, { cipher: n.cs.cipher, mac: n.cs.mac, kex: n.kex, hostKey: n.serverHostKey, compress: n.cs.compress }));
 
     const config: ConnectConfig = {
       host: s.host,
@@ -101,6 +107,7 @@ export class SshConnection implements Connection {
         this.verifyHostKey(key).then(verify, () => verify(false));
       },
       authHandler: this.makeAuthHandler(),
+      ...(resolveAlgorithms(s.sshAlgorithms, sshCatalog()) ? { algorithms: resolveAlgorithms(s.sshAlgorithms, sshCatalog()) } : {}),
       ...(s.agentForwarding && agentPath() && this.mode !== 'tunnel' ? { agent: agentPath(), agentForward: true } : {}),
       ...(sock ? { sock } : {}),
     } as unknown as ConnectConfig;
@@ -185,19 +192,25 @@ export class SshConnection implements Connection {
       }
       case 'publickey': {
         if (!s.privateKeyPath) return null;
-        const key = readFileSync(s.privateKeyPath);
+        const keyPath = expandHome(s.privateKeyPath);
+        const key = readFileSync(keyPath);
         const plain = utils.parseKey(key);
-        if (!(plain instanceof Error)) return { type: 'publickey', username: s.username, key };
-        if (!/passphrase|encrypted/i.test(plain.message)) throw new Error(`Cannot use ${s.privateKeyPath}: ${plain.message}`);
-        const unlocked = await this.unlockKey(s.privateKeyPath, key);
-        if (unlocked === null) return 'cancel';
-        // Hand over the already-decrypted key so the slow key derivation runs only once.
-        return { type: 'publickey', username: s.username, key: unlocked };
+        let parsed: ParsedKey;
+        if (!(plain instanceof Error)) parsed = Array.isArray(plain) ? plain[0] : plain;
+        else {
+          if (!/passphrase|encrypted/i.test(plain.message)) throw new Error(`Cannot use ${s.privateKeyPath}: ${plain.message}`);
+          const unlocked = await this.unlockKey(keyPath, key);
+          if (unlocked === null) return 'cancel';
+          // Hand over the already-decrypted key so the slow key derivation runs only once.
+          parsed = unlocked;
+        }
+        return { type: 'publickey', username: s.username, key: this.withCertificate(parsed, keyPath) };
       }
       case 'agent': {
         const agent = agentPath();
         if (!agent) return null;
-        return { type: 'agent', username: s.username, agent };
+        // Our agent client also offers certificates and security keys the agent holds.
+        return { type: 'agent', username: s.username, agent: agent === 'pageant' ? agent : new FullAgent(agent) };
       }
       case 'keyboard-interactive':
         return {
@@ -215,6 +228,31 @@ export class SshConnection implements Connection {
               .then((a) => finish(a ?? []));
           },
         };
+    }
+  }
+
+  /** Uses the key's OpenSSH certificate when there is one (set in the session, or <key>-cert.pub). */
+  private withCertificate(key: ParsedKey, keyPath: string): ParsedKey {
+    const s = this.session;
+    const path = s.certificatePath ? expandHome(s.certificatePath) : existsSync(`${keyPath}-cert.pub`) ? `${keyPath}-cert.pub` : '';
+    if (!path) return key;
+    let cert;
+    try {
+      cert = parseCertificateLine(readFileSync(path, 'utf8'));
+    } catch (err) {
+      if (!s.certificatePath) return key; // a stray file next to the key: carry on without it
+      throw new Error(`Cannot use the certificate ${path}: ${(err as Error).message}`);
+    }
+    const problem = certificateProblem(cert);
+    if (problem) {
+      this.host.onData(this.id, Buffer.from(`\x1b[33m${problem} Trying the key without it.\x1b[0m\r\n`));
+      return key;
+    }
+    try {
+      return certifiedKey(key, cert);
+    } catch (err) {
+      if (!s.certificatePath) return key;
+      throw new Error(`Cannot use the certificate ${path}: ${(err as Error).message}`);
     }
   }
 
@@ -351,6 +389,11 @@ export class SshConnection implements Connection {
     }
     this.stream = null;
   }
+}
+
+/** ~/x means x in the home folder, as in OpenSSH config files. */
+export function expandHome(p: string): string {
+  return p === '~' ? homedir() : /^~[\\/]/.test(p) ? join(homedir(), p.slice(2)) : p;
 }
 
 /** The local SSH agent: Pageant on Windows, otherwise the socket in SSH_AUTH_SOCK. */

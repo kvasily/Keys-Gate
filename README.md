@@ -4,7 +4,7 @@ A free, open-source, cross-platform SSH and terminal client with a session manag
 
 ![SecureKeyRT connected to a session](docs/screenshot.png)
 
-> **Status:** all twelve planned phases are implemented. Expect rough edges. Expect breaking changes.
+> **Status:** phases 1 to 13 are implemented. Expect rough edges. Expect breaking changes.
 
 ## Features
 
@@ -31,6 +31,9 @@ Available now:
 - **Tiled layouts**: show every open session at once side by side, stacked, or in a grid (Alt+1 to Alt+4)
 - **Terminal emulation** via xterm.js: xterm/VT100/VT220/ANSI, 256 and true color, mouse reporting, scrollback search, clickable links, zoom
 - **Authentication**: public key (with passphrase prompt), keyboard-interactive, password, SSH agent (Pageant on Windows), in a per-session order
+- **OpenSSH certificates**: a key's `-cert.pub` file is used automatically (or pick one in session Properties > Authentication); certificates held by your SSH agent work too. The Key Manager shows each certificate's ID, principals and expiry
+- **Hardware security keys** (FIDO2 / U2F, such as YubiKey `sk-ssh-ed25519` and `sk-ecdsa` keys) through your SSH agent: add them with `ssh-add` and use the SSH agent method
+- **Algorithm control** (session Properties > SSH): choose and order the key exchange, host key, cipher and MAC algorithms, turn on older ones for legacy routers and switches in one click, and turn on zlib compression. `Ciphers`, `MACs`, `KexAlgorithms`, `HostKeyAlgorithms`, `Compression` and `CertificateFile` are read from `~/.ssh/config` on import
 - **Key manager** (Tools > Key Manager, Alt+K): generate Ed25519, RSA or ECDSA keys with an optional passphrase, import existing keys (PuTTY `.ppk` files, versions 2 and 3, are converted to OpenSSH format with the same passphrase), see fingerprints, copy the public key, or **install it on a server** in one step (adds it to `~/.ssh/authorized_keys` over SFTP and offers to switch the session to the key)
 - **Key passphrase cache**: unlock an encrypted key once and it stays unlocked until the app closes, or for 15 minutes to 8 hours, or never; kept in memory only (Tools > Forget Cached Key Passphrases clears it)
 - **Saved logins** (Tools > Saved Logins): a username with an optional password and key that many sessions share; change the password once and every session using it follows
@@ -45,6 +48,7 @@ Available now:
 - **Command window** (View > Command Window, Alt+C): type once and send to the active session or every connected session, with history
 - **Session logging** (Alt+L or the Log button, or automatic per session): plain text with escape codes removed and optional timestamps, or raw bytes; file names can include the session, host and date. Per session you can append or overwrite, write a header and footer line (with `%S` session, `%H` host, `%Y-%M-%D %h:%m:%s`), put your own prefix before each line, and start a new file each day. Tools > Pause or Resume Logging stops writing for a while without closing the log
 - **Keyword highlighting** (Tools > Keyword Highlighting): color matching words or regular expressions in output; errors, warnings and successes are set up by default
+- **Quick highlight** (the Highlight box in the toolbar, Ctrl+Shift+K): color a word in every session as you type it; Enter keeps it on screen, ★ saves it as a keyword
 - **Scripting** (Tools > Run Script, Alt+S, a button, or a per-session logon script): JavaScript with `send`, `waitFor`, `prompt`, other tabs (`tabs`, `connect`), the clipboard and text files; see [docs/scripting.md](docs/scripting.md)
 - **Script recorder** (Tools > Start or Stop Recording Script): type in a session as usual and save it as a script that waits for each prompt and sends the same lines; answers to password prompts are never saved
 - **Status bar**: protocol, terminal type, the negotiated SSH cipher (hover for MAC, key exchange and host key type), cursor line and column, size, and time connected
@@ -70,7 +74,10 @@ Available now:
 | 9 | Key mapping, Alt as Meta, mouse and clipboard options, tab rename and groups, send to a group, saved workspaces *(done)* |
 | 10 | Zmodem/Xmodem/Ymodem transfers, X11 forwarding, serial break, hex view *(done)* |
 | 11 | Default session, bulk edit, logon actions, command manager, connect bar, active sessions list *(done)* |
-| 12 | Script API depth, script recorder, logging extras, status bar details, master password, command line and link launching *(this release)* |
+| 12 | Script API depth, script recorder, logging extras, status bar details, master password, command line and link launching *(done)* |
+| 13 | SSH algorithm choice and compression, OpenSSH certificates, hardware security keys, quick highlight *(this release)* |
+| 14 | Tab lock, auto-update, portable mode, SFTP from scripts |
+| 15 | Raw TCP, Telnet over TLS, Kermit, TFTP server, printing |
 
 RLogin servers usually only accept clients from a reserved source port (below 1024). SecureKeyRT tries one first, which works on Windows or with elevated rights, and falls back to a normal port otherwise.
 
@@ -118,6 +125,7 @@ node scripts/dev-ssh-server.mjs
 | Active sessions | Ctrl+Shift+S |
 | Hex view | Ctrl+Shift+H |
 | Send break | Ctrl+Shift+B |
+| Quick highlight | Ctrl+Shift+K |
 
 ## Development
 

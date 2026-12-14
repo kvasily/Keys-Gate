@@ -1,4 +1,5 @@
 // Finds, generates and imports SSH keys. Electron-free so it can be unit-tested.
+import { certificateProblem, formatCertTime, parseCertificateLine } from './sshKeys';
 import { createHash } from 'node:crypto';
 import { chmodSync, copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
@@ -22,6 +23,19 @@ function isPrivateKeyText(text: string): boolean {
 
 /** Reads one private key file; returns null if the file is not a private key. */
 export function describeKey(path: string): KeyInfo | null {
+  const info = describeKeyOnly(path);
+  if (info && existsSync(`${path}-cert.pub`)) {
+    try {
+      const c = parseCertificateLine(readFileSync(`${path}-cert.pub`, 'utf8'));
+      info.certificate = { keyId: c.keyId, principals: c.principals, validUntil: formatCertTime(c.validBefore), problem: certificateProblem(c) ?? undefined };
+    } catch (err) {
+      info.certificate = { keyId: '', principals: [], validUntil: '', problem: (err as Error).message };
+    }
+  }
+  return info;
+}
+
+function describeKeyOnly(path: string): KeyInfo | null {
   let text: string;
   try {
     if (statSync(path).size > MAX_KEY_FILE) return null;

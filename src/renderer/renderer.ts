@@ -14,6 +14,7 @@ import { workspaceDialog } from './workspaceUi';
 import { activeSessionsDialog, bulkEditDialog, commandManagerDialog, commandPicker, formatDuration, type ActiveSessionAction, type ActiveSessionRow } from './sessionToolsUi';
 import { parseConnectTarget, searchSessions, sessionFromTemplate } from '../shared/sessionTools';
 import { unescapeSendText } from '../shared/productivity';
+import { QuickHighlight } from './quickHighlight';
 import { lockVault, masterPasswordDialog, resetUnlockSkip, unlockPrompt } from './vaultUi';
 
 type Tab = TerminalTab | SftpTab;
@@ -31,6 +32,13 @@ let active: Tab | null = null;
 /** The active tab if it is a terminal. */
 const termTab = (): TerminalTab | null => (active instanceof TerminalTab ? active : null);
 let currentKeywords: { re: RegExp; color: string }[] = [];
+let savedKeywords: { re: RegExp; color: string }[] = [];
+let quickKeywords: { re: RegExp; color: string }[] = [];
+/** Quick highlights win over saved keywords where they overlap. */
+function applyKeywords(): void {
+  currentKeywords = [...quickKeywords, ...savedKeywords];
+  for (const t of tabs) if (t instanceof TerminalTab) t.keywords.setRules(currentKeywords);
+}
 
 const productivity = new ProductivityUi(
   {
@@ -53,8 +61,8 @@ const productivity = new ProductivityUi(
     })(),
   },
   (compiled) => {
-    currentKeywords = compiled;
-    for (const t of tabs) if (t instanceof TerminalTab) t.keywords.setRules(compiled);
+    savedKeywords = compiled;
+    applyKeywords();
   },
   () => requestAnimationFrame(() => tabs.forEach((t) => t.refit())),
   (scheme, ui) => applyAppearance(scheme, ui),
@@ -418,8 +426,11 @@ function buildConnectBar(): HTMLInputElement {
   return h('div', { class: 'connect-bar' }, input, list) as unknown as HTMLInputElement;
 }
 
+let sshCatalogCache: import('../shared/sshAlgorithms').AlgorithmCatalog | undefined;
+
 async function dialogDeps(): Promise<SessionDialogDeps> {
-  return { encrypt: api.encryptSecret, chooseKey: api.chooseKeyFile, listSerial: api.listSerialPorts, listShells: api.listShells, savedSessions: sessions.allSessions(), savedLogins: await api.loadLogins() };
+  sshCatalogCache ??= await api.sshAlgorithms();
+  return { encrypt: api.encryptSecret, chooseKey: api.chooseKeyFile, listSerial: api.listSerialPorts, listShells: api.listShells, savedSessions: sessions.allSessions(), savedLogins: await api.loadLogins(), sshCatalog: sshCatalogCache };
 }
 
 /** Puts a public key on the server of a saved SSH2 session, then offers to use the key there. */
@@ -466,6 +477,11 @@ async function editSession(s: SessionConfig): Promise<void> {
 // ---------- toolbar / status bar ----------
 
 const toolbarButtons: Record<string, HTMLButtonElement> = {};
+const quickHighlight = new QuickHighlight(
+  (compiled) => { quickKeywords = compiled; applyKeywords(); },
+  (text, color) => void productivity.addKeyword(text, color),
+);
+
 function buildToolbar(): void {
   const tb = $('toolbar');
   const btn = (key: string, ico: string, label: string, title: string, fn: () => void) => {
@@ -491,6 +507,7 @@ function buildToolbar(): void {
   btn('copy', 'copy', '', 'Copy (Ctrl+Shift+C)', () => run('copy'));
   btn('paste', 'paste', '', 'Paste (Ctrl+Shift+V)', () => run('paste'));
   btn('find', 'find', '', 'Find (Ctrl+Shift+F)', () => run('find'));
+  tb.append(quickHighlight.el);
   updateToolbar();
 }
 
@@ -518,8 +535,9 @@ function updateStatusBar(): void {
   $('st-log').title = t instanceof TerminalTab && t.logPath ? t.logPath : '';
   $('st-size').textContent = t instanceof TerminalTab ? `${t.term.cols} × ${t.term.rows}` : '';
   const info = t instanceof TerminalTab && t.status === 'connected' ? t.info : null;
-  $('st-cipher').textContent = info?.cipher ?? '';
-  $('st-cipher').title = info ? [`Cipher: ${info.cipher}`, info.mac ? `MAC: ${info.mac}` : '', `Key exchange: ${info.kex}`, `Host key: ${info.hostKey}`].filter(Boolean).join('\n') : '';
+  const zipped = !!info?.compress && info.compress !== 'none';
+  $('st-cipher').textContent = info?.cipher ? `${info.cipher}${zipped ? ' + zlib' : ''}` : '';
+  $('st-cipher').title = info ? [`Cipher: ${info.cipher}`, info.mac ? `MAC: ${info.mac}` : '', `Key exchange: ${info.kex}`, `Host key: ${info.hostKey}`, zipped ? `Compression: ${info.compress}` : ''].filter(Boolean).join('\n') : '';
   updateLiveStatus();
 }
 
@@ -748,6 +766,8 @@ async function run(action: MenuAction): Promise<void> {
       const r = await api.registerLinkHandler();
       return alertDialog('Open Links', r.ok ? `This app now opens ${r.value.map((x) => x + '://').join(' and ')} links.` : `Could not register: ${r.error}`);
     }
+    case 'quick-highlight': return quickHighlight.focus();
+    case 'clear-highlights': return quickHighlight.clear();
     case 'master-password': return masterPasswordDialog();
     case 'lock-vault': return lockVault();
     case 'toggle-hex-view': return termTab()?.toggleHex();
