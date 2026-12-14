@@ -4,7 +4,7 @@ A free, open-source, cross-platform SSH and terminal client with a session manag
 
 ![SecureKeyRT connected to a session](docs/screenshot.png)
 
-> **Status:** early development (Phase 2). Expect breaking changes.
+> **Status:** early development (Phase 3). Expect breaking changes.
 
 ## Features
 
@@ -17,6 +17,9 @@ Available now:
 - **Tiled layouts**: show every open session at once side by side, stacked, or in a grid (Alt+1 to Alt+4)
 - **Terminal emulation** via xterm.js: xterm/VT100/VT220/ANSI, 256 and true color, mouse reporting, scrollback search, clickable links, zoom
 - **Authentication**: public key (with passphrase prompt), keyboard-interactive, password, SSH agent (Pageant on Windows), in a per-session order
+- **Key manager** (Tools > Key Manager, Alt+K): generate Ed25519, RSA or ECDSA keys with an optional passphrase, import existing keys, see fingerprints, copy the public key for a server's `authorized_keys`
+- **Port forwarding** per session: local, remote, and dynamic (SOCKS5 proxy), with results shown when you connect
+- **Agent forwarding** (opt-in per session)
 - **Host key verification** (trust on first use) with a loud warning when a key changes
 - **Saved passwords encrypted** with the OS keychain (DPAPI, Keychain, libsecret), never stored in plain text
 
@@ -25,8 +28,8 @@ Available now:
 | Phase | Scope |
 | --- | --- |
 | 1 | Session manager, tabbed SSH2 terminal *(done)* |
-| 2 | Telnet, RLogin, Serial; tiled sessions; clone session *(this release)* |
-| 3 | Key manager (generate/import keys, agent forwarding); local, remote and dynamic port forwarding |
+| 2 | Telnet, RLogin, Serial; tiled sessions; clone session *(done)* |
+| 3 | Key manager (generate/import keys, agent forwarding); local, remote and dynamic port forwarding *(this release)* |
 | 4 | SFTP tab and drag-and-drop file transfer |
 | 5 | Button bar, command window (send to one or all tabs), session logging, keyword highlighting |
 | 6 | Scripting API, themes, settings import and export |
@@ -44,7 +47,7 @@ npm install
 npm start
 ```
 
-To try it without a server, run the bundled toy SSH server in another terminal and connect to `127.0.0.1:2222` as `demo` / `demo`:
+To try it without a server, run the bundled toy SSH server in another terminal and connect to `127.0.0.1:2222` as `demo` / `demo` (it also accepts local and SOCKS port forwards):
 
 ```sh
 node scripts/dev-ssh-server.mjs
@@ -62,6 +65,7 @@ node scripts/dev-ssh-server.mjs
 | Find in scrollback | Ctrl+Shift+F |
 | Close tab | Ctrl+Shift+W |
 | Clone session | Ctrl+Shift+T |
+| Key Manager | Alt+K |
 | Tabbed / side by side / stacked / grid | Alt+1 / Alt+2 / Alt+3 / Alt+4 |
 
 ## Development
@@ -79,7 +83,7 @@ Layout:
 - `src/renderer` the UI: session manager, tabs, dialogs, terminal
 - `src/shared` types and pure logic shared by both sides
 
-Session data is stored in your user data folder (`sessions.json`, `known_hosts.json`).
+Session data is stored in your user data folder (`sessions.json`, `known_hosts.json`). New keys go to `~/.ssh`; imported keys are copied to `keys/` in the user data folder.
 
 ## Legal
 

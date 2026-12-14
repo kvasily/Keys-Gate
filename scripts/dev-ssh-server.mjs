@@ -1,6 +1,7 @@
 // A tiny local SSH server for trying the client without a real host.
 // Usage: node scripts/dev-ssh-server.mjs [port]   then connect to 127.0.0.1 as demo / demo.
-// It is a toy line-echo shell, not a real shell. Development only.
+// It is a toy line-echo shell, not a real shell, and it allows port forwarding (direct-tcpip). Development only.
+import { connect } from 'node:net';
 import ssh2 from 'ssh2';
 
 const { Server, utils } = ssh2;
@@ -14,6 +15,15 @@ new Server({ hostKeys: [hostKey] }, (client) => {
       ctx.reject(['password']);
     })
     .on('ready', () => {
+      // Local and SOCKS forwards from the client arrive as direct-tcpip channels.
+      client.on('tcpip', (accept, reject, info) => {
+        const sock = connect(info.destPort, info.destIP);
+        sock.once('connect', () => {
+          const ch = accept();
+          sock.pipe(ch).pipe(sock);
+        });
+        sock.once('error', () => reject());
+      });
       client.on('session', (accept) => {
         const session = accept();
         let size = '80x24';
