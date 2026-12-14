@@ -1,4 +1,4 @@
-// An SFTP tab: local and remote file panes side by side, with a transfer list.
+// A file browser tab (SFTP, FTP or FTPS): local and remote file panes side by side, with a transfer list.
 import { unlockForSession } from './vaultUi';
 import type { Result } from '../shared/api';
 import { formatMode, formatSize, isSafeName, joinRemote, parentRemote, type FileEntry, type Listing, type TransferProgress } from '../shared/sftp';
@@ -224,6 +224,11 @@ class FilePane {
   }
 }
 
+
+function kindLabel(s: SessionConfig): string {
+  return s.protocol === 'ftp' ? (s.tls?.enabled ? 'FTPS' : 'FTP') : 'SFTP';
+}
+
 export class SftpTab {
   readonly host: HTMLDivElement;
   readonly tabEl: HTMLDivElement;
@@ -246,8 +251,8 @@ export class SftpTab {
   constructor(readonly session: SessionConfig, private readonly events: TabEvents) {
     this.dot = h('span', { class: 'dot' });
     this.paneDot = h('span', { class: 'dot' });
-    this.tabEl = h('div', { class: 'tab', role: 'tab', draggable: 'true', title: `SFTP: ${sessionTarget(session)}` },
-      this.dot, h('span', { class: 'title' }, `${session.name} (SFTP)`),
+    this.tabEl = h('div', { class: 'tab', role: 'tab', draggable: 'true', title: `${kindLabel(session)}: ${sessionTarget(session)}` },
+      this.dot, h('span', { class: 'title' }, `${session.name} (${kindLabel(session)})`),
       h('button', { class: 'close', title: 'Close tab', onclick: (e: Event) => { e.stopPropagation(); events.onClose(this); } }, '×'));
     this.tabEl.addEventListener('click', () => events.onActivate(this));
     this.tabEl.addEventListener('mousedown', (e) => { if (e.button === 1) { e.preventDefault(); events.onClose(this); } });
@@ -259,7 +264,7 @@ export class SftpTab {
     this.notice = h('div', { class: 'fnotice', hidden: true });
     this.overlay = h('div', { class: 'foverlay' }, 'Connecting...');
     this.host = h('div', { class: 'term-host sftp-host' },
-      h('div', { class: 'pane-title' }, this.paneDot, h('span', {}, `${session.name} (SFTP)`), h('span', { class: 'sub' }, sessionTarget(session))),
+      h('div', { class: 'pane-title' }, this.paneDot, h('span', {}, `${session.name} (${kindLabel(session)})`), h('span', { class: 'sub' }, sessionTarget(session))),
       h('div', { class: 'sftp-body' },
         this.local.el,
         h('div', { class: 'fmid' },
@@ -283,7 +288,7 @@ export class SftpTab {
   handleData(): void {}
 
   async connect(): Promise<void> {
-    this.setStatus('connecting', `Opening SFTP to ${sessionTarget(this.session)}...`);
+    this.setStatus('connecting', `Opening ${kindLabel(this.session)} to ${sessionTarget(this.session)}...`);
     this.overlay.textContent = 'Connecting...';
     this.overlay.hidden = false;
     await unlockForSession(this.session);

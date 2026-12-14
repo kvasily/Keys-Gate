@@ -92,7 +92,7 @@ describe('SFTP over SshConnection', () => {
     expect((await fs.list('/new')).entries.map((e) => e.name)).toEqual(['a.txt']);
 
     const progress: TransferProgress[] = [];
-    const q = new TransferQueue('f1', fs, sftp, (p) => progress.push(p));
+    const q = new TransferQueue('f1', fs, (p) => progress.push(p));
 
     // Upload a folder tree with a file big enough for several chunks.
     const big = Buffer.alloc(300_000, 7);
@@ -125,7 +125,7 @@ describe('SFTP over SshConnection', () => {
     const sftp = await connectSftp(remoteRoot);
     const fs = new RemoteFs(sftp);
     const progress: TransferProgress[] = [];
-    const q = new TransferQueue('f1', fs, sftp, (p) => progress.push(p));
+    const q = new TransferQueue('f1', fs, (p) => progress.push(p));
     const dl = mkdtempSync(join(tmpdir(), 'skrt-dl-'));
     const a = q.enqueue({ direction: 'download', source: '/f.txt', targetDir: dl });
     const b = q.enqueue({ direction: 'download', source: '/f.txt', targetDir: join(dl) });

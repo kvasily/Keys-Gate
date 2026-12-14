@@ -68,7 +68,9 @@ export function formatSize(bytes: number): string {
 }
 
 /** Unix permission string, e.g. drwxr-xr-x. */
+/** ls-style permissions; empty when unknown (a negative mode, as some FTP servers give none). */
 export function formatMode(mode: number, kind: FileKind): string {
+  if (mode < 0) return '';
   const t = kind === 'dir' ? 'd' : kind === 'link' ? 'l' : '-';
   const bits = 'rwxrwxrwx';
   let out = t;

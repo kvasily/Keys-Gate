@@ -20,6 +20,8 @@ export function terminalTypeFor(model: number | undefined): string {
 const CMD = {
   W: [0xf1, 0x01], EW: [0xf5, 0x05], EWA: [0x7e, 0x0d], RB: [0xf2, 0x02], RM: [0xf6, 0x06], RMA: [0x6e, 0x0e], EAU: [0x6f, 0x0f], WSF: [0xf3, 0x11],
 };
+/** Write commands (W, EW, EWA), whose WCC can start a printer. */
+export const CMD_WRITE_CODES: number[] = [...CMD.W, ...CMD.EW, ...CMD.EWA];
 // Orders.
 const SF = 0x1d, SFE = 0x29, SBA = 0x11, SA = 0x28, MF = 0x2c, IC = 0x13, PT = 0x05, RA = 0x3c, EUA = 0x12, GE = 0x08;
 // Attention identifiers.

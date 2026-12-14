@@ -8,6 +8,8 @@ import { SerialConnection } from './serialConnection';
 import { SshConnection } from './sshConnection';
 import { TelnetConnection } from './telnetConnection';
 import { Tn3270Connection } from './tn3270Connection';
+import { Tn3270PrinterConnection } from './tn3270PrinterConnection';
+import { FtpConnection } from './ftpConnection';
 
 export function createConnection(
   id: string,
@@ -22,7 +24,8 @@ export function createConnection(
     case 'serial': return new SerialConnection(id, session, host, size);
     case 'local': return new LocalConnection(id, session, host, size);
     case 'rdp': return new RdpConnection(id, session, host, size);
-    case 'tn3270': return new Tn3270Connection(id, session, host, size);
+    case 'tn3270': return session.tn3270?.printer ? new Tn3270PrinterConnection(id, session, host, size) : new Tn3270Connection(id, session, host, size);
+    case 'ftp': return new FtpConnection(id, session, host, size);
     default: return new SshConnection(id, session, host, size);
   }
 }

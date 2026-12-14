@@ -182,14 +182,15 @@ const tabEvents = {
 // ---------- tabs ----------
 
 function openSftpTab(session: SessionConfig): void {
-  if (session.protocol !== 'ssh2') {
-    void alertDialog('SFTP', 'SFTP needs an SSH2 session.');
+  if (session.protocol !== 'ssh2' && session.protocol !== 'ftp') {
+    void alertDialog('SFTP', 'The file browser needs an SSH2 or FTP session.');
     return;
   }
   openTab(session, 'sftp');
 }
 
 function openTab(session: SessionConfig, kind: 'terminal' | 'sftp' = 'terminal'): Tab {
+  if (session.protocol === 'ftp') kind = 'sftp'; // FTP sessions are file browsers
   const tab: Tab = kind === 'sftp' ? new SftpTab(structuredClone(session), tabEvents) : new TerminalTab(structuredClone(session), tabEvents);
   tabs.push(tab);
   $('tabbar').append(tab.tabEl);
