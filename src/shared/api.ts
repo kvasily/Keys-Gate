@@ -14,7 +14,7 @@ export type MenuAction =
   | 'close-tab' | 'next-tab' | 'prev-tab' | 'reconnect' | 'duplicate-tab'
   | 'copy' | 'paste' | 'select-all' | 'clear-scrollback' | 'find'
   | 'zoom-in' | 'zoom-out' | 'zoom-reset' | 'about'
-  | 'key-manager' | 'open-sftp' | 'tftp-server' | 'print-screen' | 'print-selection' | 'toggle-screen-reader' | 'smart-card-keys' | 'toggle-132-columns' | 'search-web'
+  | 'key-manager' | 'open-sftp' | 'tftp-server' | 'print-screen' | 'print-selection' | 'toggle-screen-reader' | 'smart-card-keys' | 'toggle-132-columns' | 'search-web' | 'ssh-agent' | 'host-keys'
   | 'toggle-logging' | 'open-log-folder' | 'toggle-button-bar' | 'toggle-command-window' | 'keywords' | 'add-button'
   | 'appearance' | 'export-settings' | 'import-settings' | 'import-ssh-config' | 'run-script' | 'stop-script'
   | 'layout-tabs' | 'layout-tile-v' | 'layout-tile-h' | 'layout-grid' | 'layout-cycle'
@@ -86,7 +86,19 @@ export interface SkrtApi {
   listKeys(): Promise<{ dirs: string[]; defaultDir: string; keys: KeyInfo[] }>;
   generateKey(req: GenerateKeyRequest): Promise<{ key?: KeyInfo; error?: string }>;
   /** ppk: a passphrase-protected PuTTY key was picked; finish with importPpk. */
-  importKey(): Promise<{ key?: KeyInfo; error?: string; ppk?: { token: string; name: string } } | null>;
+  /** ppk.kind 'p12': a password-protected PKCS#12 (.pfx/.p12) file. */
+  importKey(): Promise<{ key?: KeyInfo; error?: string; ppk?: { token: string; name: string; kind?: 'p12' } } | null>;
+  agentList(): Promise<import('./types').AgentKey[]>;
+  /** Adds a key file (as listed by listKeys) to the app's agent. needPassphrase: call again with one. */
+  agentAdd(path: string, passphrase?: string): Promise<{ entry?: import('./types').AgentKey; error?: string; needPassphrase?: boolean }>;
+  agentRemove(id: string): Promise<boolean>;
+  agentClear(): Promise<number>;
+  onAgentChanged(cb: () => void): void;
+  hostKeysList(): Promise<import('./knownHosts').KnownHosts>;
+  hostKeysRemove(ids: string[]): Promise<number>;
+  /** Imports an OpenSSH known_hosts file. Null if cancelled. */
+  hostKeysImport(replace: boolean): Promise<{ added?: number; replaced?: number; conflicts?: string[]; hashed?: number; skipped?: number; error?: string } | null>;
+  hostKeysExport(): Promise<{ written?: number; missing?: number; path?: string; error?: string } | null>;
   importPpk(token: string, passphrase: string): Promise<{ key?: KeyInfo; error?: string; retry?: boolean }>;
   installKey(session: SessionConfig, publicKey: string): Promise<Result<{ added: boolean; path: string; note?: string }>>;
   forgetPassphrases(): Promise<number>;

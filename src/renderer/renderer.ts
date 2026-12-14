@@ -14,6 +14,7 @@ import { workspaceDialog } from './workspaceUi';
 import { activeSessionsDialog, bulkEditDialog, commandManagerDialog, commandPicker, formatDuration, type ActiveSessionAction, type ActiveSessionRow } from './sessionToolsUi';
 import { setTftpIndicator, tftpDialog } from './tftpUi';
 import { smartCardDialog } from './smartCardUi';
+import { hostKeysDialog, sshAgentDialog } from './agentUi';
 import { parseConnectTarget, searchSessions, sessionFromTemplate } from '../shared/sessionTools';
 import { unescapeSendText } from '../shared/productivity';
 import { QuickHighlight } from './quickHighlight';
@@ -687,6 +688,8 @@ async function run(action: MenuAction): Promise<void> {
       return;
     }
     case 'key-manager': await keyManagerDialog({ onInstall: (k) => void installKeyFlow(k) }); return;
+    case 'ssh-agent': await sshAgentDialog(); return;
+    case 'host-keys': await hostKeysDialog(); return;
     case 'saved-logins': await savedLoginsDialog(sessions.allSessions()); return;
     case 'forget-passphrases': {
       const n = await api.forgetPassphrases();
