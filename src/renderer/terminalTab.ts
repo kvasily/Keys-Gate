@@ -5,6 +5,10 @@ import { WebLinksAddon } from '@xterm/addon-web-links';
 import { Terminal } from '@xterm/xterm';
 import { schemeById, toXtermTheme } from '../shared/themes';
 import { PROTOCOL_LABELS, reconnectDelay, sessionTarget, type ConnectionStatus, type SessionConfig } from '../shared/types';
+import { DEFAULT_BEHAVIOR, findMapping, type KeyMapping, type TerminalBehavior } from '../shared/terminalPrefs';
+import { unescapeSendText } from '../shared/productivity';
+import type { MenuAction } from '../shared/api';
+import { confirmDialog } from './dialogs';
 import { h } from './dom';
 import { KeywordHighlighter } from './keywordHighlighter';
 
@@ -14,6 +18,7 @@ export class TerminalTab {
   readonly host: HTMLDivElement;
   private readonly termEl: HTMLDivElement;
   private readonly paneDot: HTMLSpanElement;
+  private paneName!: HTMLSpanElement;
   readonly tabEl: HTMLDivElement;
   connectionId: string | null = null;
   status: ConnectionStatus = 'disconnected';
@@ -30,10 +35,24 @@ export class TerminalTab {
   /** Auto-reconnect state: attempts so far in this outage, and the pending timer. */
   private retry = { attempt: 0, timer: 0 as ReturnType<typeof setTimeout> | 0, wasConnected: false };
   private userDisconnected = false;
+  /** Name chosen with Rename Tab; null shows the session name. */
+  customTitle: string | null = null;
+  group: string | null = null;
+  private behavior: TerminalBehavior = DEFAULT_BEHAVIOR;
+  private keymap: KeyMapping[] = [];
 
   constructor(
     readonly session: SessionConfig,
-    private readonly events: { onActivate(t: TerminalTab): void; onClose(t: TerminalTab): void; onChange(t: TerminalTab): void },
+    private readonly events: {
+      onActivate(t: TerminalTab): void;
+      onClose(t: TerminalTab): void;
+      onChange(t: TerminalTab): void;
+      /** Right-click on the tab itself. */
+      onTabMenu?(t: TerminalTab, e: MouseEvent): void;
+      /** Right-click in the terminal when the right-click action is "menu". */
+      onTerminalMenu?(t: TerminalTab, e: MouseEvent): void;
+      onAction?(action: MenuAction): void;
+    },
   ) {
     this.term = new Terminal({
       fontFamily: session.terminal.fontFamily,
@@ -51,7 +70,7 @@ export class TerminalTab {
     this.termEl = h('div', { class: 'term-body' });
     this.paneDot = h('span', { class: 'dot' });
     this.host = h('div', { class: 'term-host' },
-      h('div', { class: 'pane-title' }, this.paneDot, h('span', {}, session.name),
+      h('div', { class: 'pane-title' }, this.paneDot, (this.paneName = h('span', {}, session.name)),
         h('span', { class: 'sub' }, `${PROTOCOL_LABELS[session.protocol]} ${sessionTarget(session)}`)),
       this.termEl);
     this.host.addEventListener('mousedown', () => { if (!this.host.classList.contains('active')) events.onActivate(this); });
@@ -64,7 +83,9 @@ export class TerminalTab {
     this.tabEl.addEventListener('mousedown', (e) => {
       if (e.button === 1) { e.preventDefault(); events.onClose(this); }
     });
-    this.tabEl.addEventListener('click', () => events.onActivate(this));
+    this.tabEl.addEventListener('click', () => { events.onActivate(this); });
+    this.tabEl.addEventListener('contextmenu', (e) => { e.preventDefault(); events.onTabMenu?.(this, e); });
+    this.tabEl.addEventListener('dblclick', () => events.onAction?.('rename-tab'));
 
     this.term.onData((d) => {
       if (this.connectionId && this.status === 'connected') window.skrt.write(this.connectionId, d);
@@ -78,10 +99,29 @@ export class TerminalTab {
       events.onChange(this);
     });
     this.host.addEventListener('contextmenu', (e) => {
-      // Right-click pastes, or copies when there is a selection.
       e.preventDefault();
-      if (this.term.hasSelection()) void this.copy();
-      else void this.paste();
+      if ((e.target as HTMLElement).closest('.pane-title')) return events.onTabMenu?.(this, e);
+      switch (this.behavior.rightClick) {
+        case 'menu': events.onTerminalMenu?.(this, e); break;
+        case 'paste': void this.paste(); break;
+        default: if (this.term.hasSelection()) void this.copy(); else void this.paste(); // copies when something is selected
+      }
+    });
+    this.termEl.addEventListener('auxclick', (e) => {
+      if (e.button === 1 && this.behavior.middleClickPaste) { e.preventDefault(); void this.paste(); }
+    });
+    this.term.onSelectionChange(() => {
+      if (this.behavior.copyOnSelect && this.term.hasSelection()) void navigator.clipboard.writeText(this.term.getSelection());
+    });
+    this.term.onBell(() => this.ring());
+    this.term.attachCustomKeyEventHandler((e) => {
+      if (e.type !== 'keydown' || !this.keymap.length) return true;
+      const m = findMapping(this.keymap, e);
+      if (!m) return true;
+      e.preventDefault();
+      if (m.kind === 'send' && m.text) this.send(unescapeSendText(m.text));
+      else if (m.kind === 'action' && m.action) events.onAction?.(m.action);
+      return false;
     });
     this.resizeObserver = new ResizeObserver(() => this.refit());
     this.keywords = new KeywordHighlighter(this.term);
@@ -105,7 +145,9 @@ export class TerminalTab {
     this.retry.timer = 0;
     const target = sessionTarget(this.session);
     this.setStatus('connecting', `Connecting to ${target}...`);
-    this.term.write(`\x1b[90mConnecting to ${target} (${PROTOCOL_LABELS[this.session.protocol]})...\x1b[0m\r\n`);
+    this.term.write(this.session.protocol === 'local'
+      ? `\x1b[90mStarting ${target || 'the default shell'}...\x1b[0m\r\n`
+      : `\x1b[90mConnecting to ${target} (${PROTOCOL_LABELS[this.session.protocol]})...\x1b[0m\r\n`);
     this.connectionId = await window.skrt.open(this.session, this.term.cols, this.term.rows);
     this.events.onChange(this);
   }
@@ -182,6 +224,7 @@ export class TerminalTab {
     this.host.classList.toggle('active', active);
     this.tabEl.classList.toggle('active', active);
     this.tabEl.setAttribute('aria-selected', String(active));
+    if (active) this.tabEl.classList.remove('rang');
     if (active) {
       requestAnimationFrame(() => { this.refit(); this.term.focus(); });
     }
@@ -194,7 +237,56 @@ export class TerminalTab {
 
   async paste(): Promise<void> {
     const text = await navigator.clipboard.readText();
-    if (text) this.term.paste(text);
+    if (!text) return;
+    const lines = text.replace(/\r?\n$/, '').split(/\r?\n/).length;
+    if (lines > 1 && this.behavior.confirmMultilinePaste && this.status === 'connected') {
+      const ok = await confirmDialog('Paste', `The clipboard holds ${lines} lines. Each line may run as a command on ${this.displayTitle}. Paste anyway?`, 'Paste');
+      if (!ok) return;
+    }
+    this.term.paste(text);
+  }
+
+  get displayTitle(): string {
+    return this.customTitle || this.session.name;
+  }
+
+  setTitle(title: string | null): void {
+    this.customTitle = title?.trim() || null;
+    this.titleEl.textContent = this.displayTitle;
+    this.paneName.textContent = this.displayTitle;
+    this.events.onChange(this);
+  }
+
+  setGroup(group: string | null, color?: string): void {
+    this.group = group || null;
+    this.tabEl.style.setProperty('--group-color', color ?? 'transparent');
+    this.tabEl.classList.toggle('grouped', !!this.group);
+    this.host.style.setProperty('--group-color', color ?? 'transparent');
+    this.host.classList.toggle('grouped', !!this.group);
+    this.tabEl.title = `${this.group ? `Group ${this.group}. ` : ''}${PROTOCOL_LABELS[this.session.protocol]}: ${sessionTarget(this.session)}`;
+    this.events.onChange(this);
+  }
+
+  applyBehavior(b: TerminalBehavior, keymap: KeyMapping[]): void {
+    this.behavior = b;
+    this.keymap = keymap;
+    this.term.options.wordSeparator = b.wordSeparators;
+    this.term.options.cursorStyle = b.cursorStyle;
+    this.term.options.cursorBlink = b.cursorBlink;
+    this.term.options.macOptionIsMeta = b.altSendsMeta;
+  }
+
+  /** The bell: a flash, a short tone, and a marker on a background tab. */
+  private ring(): void {
+    const b = this.behavior.bell;
+    if (b === 'none') return;
+    if (b === 'visual' || b === 'both') {
+      this.host.classList.remove('bell');
+      void this.host.offsetWidth; // restart the animation
+      this.host.classList.add('bell');
+    }
+    if (b === 'sound' || b === 'both') beep();
+    if (!this.tabEl.classList.contains('active')) this.tabEl.classList.add('rang');
   }
 
   /** Applies the app default scheme unless the session chose its own. */
@@ -219,4 +311,20 @@ export class TerminalTab {
     this.host.remove();
     this.tabEl.remove();
   }
+}
+
+let audio: AudioContext | null = null;
+/** A short, soft tone made on the fly (no sound files). */
+function beep(): void {
+  try {
+    audio ??= new AudioContext();
+    const osc = audio.createOscillator();
+    const gain = audio.createGain();
+    osc.frequency.value = 660;
+    gain.gain.setValueAtTime(0.08, audio.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.0001, audio.currentTime + 0.15);
+    osc.connect(gain).connect(audio.destination);
+    osc.start();
+    osc.stop(audio.currentTime + 0.16);
+  } catch { /* no audio device */ }
 }

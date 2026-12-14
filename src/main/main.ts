@@ -17,7 +17,8 @@ import { isSafeName, type TransferRequest } from '../shared/sftp';
 import type { Result } from '../shared/api';
 import { SessionLogger } from './sessionLogger';
 import { ScriptRun } from './scriptRunner';
-import { LoginStore, SettingsStore } from './settingsStore';
+import { LoginStore, SettingsStore, WorkspaceStore } from './settingsStore';
+import { stripSecrets, type Workspace } from '../shared/terminalPrefs';
 import { PassphraseCache } from './keyAgent';
 import { installPublicKey } from './keyInstall';
 import { PassphraseError, isPpk, publicLine, readPpk, writeOpenSshKey } from './ppk';
@@ -33,6 +34,7 @@ let sessions: SessionStore;
 let knownHosts: KnownHostsStore;
 let settings: SettingsStore;
 let logins: LoginStore;
+let workspaces: WorkspaceStore;
 const passphrases = new PassphraseCache();
 /** PuTTY key files picked in the import dialog, waiting for their passphrase. */
 const pendingPpk = new Map<string, string>();
@@ -255,9 +257,15 @@ function registerIpc(): void {
   }));
   ipcMain.handle('settings:load', () => settings.load());
   ipcMain.handle('settings:save', (_e, value: AppSettings) => {
+    const before = settings.load().behavior.altSendsMeta;
     settings.save(value);
     passphrases.setLifetime(settings.load().passphraseCacheMinutes);
+    if (settings.load().behavior.altSendsMeta !== before) buildMenu();
   });
+  ipcMain.handle('workspaces:load', () => workspaces.load());
+  ipcMain.handle('workspaces:save', (_e, list: Workspace[]) => workspaces.save(list.map((w) => ({
+    ...w, tabs: w.tabs.map((t) => (t.session ? { ...t, session: stripSecrets(t.session) } : t)),
+  }))));
   ipcMain.handle('logins:load', () => logins.load());
   ipcMain.handle('logins:save', (_e, value: SavedLogin[]) => logins.save(value));
   ipcMain.handle('keys:forget-passphrases', () => { const n = passphrases.size; passphrases.clear(); return n; });
@@ -429,6 +437,9 @@ function buildMenu(): void {
         { label: 'New Session...', click: act('new-session') },
         { label: 'New Local Shell', accelerator: 'CmdOrCtrl+Shift+L', click: act('new-local-shell') },
         { type: 'separator' },
+        { label: 'Open Workspace...', click: act('open-workspace') },
+        { label: 'Save Workspace...', click: act('save-workspace') },
+        { type: 'separator' },
         { label: 'Import Hosts from OpenSSH Config...', click: act('import-ssh-config') },
         { label: 'Import Sessions and Settings...', click: act('import-settings') },
         { label: 'Export Sessions and Settings...', click: act('export-settings') },
@@ -484,6 +495,8 @@ function buildMenu(): void {
         { label: 'Run Script...', accelerator: 'Alt+S', click: act('run-script') },
         { label: 'Stop Script', click: act('stop-script') },
         { type: 'separator' },
+        { label: 'Terminal Options...', click: act('terminal-options') },
+        { label: 'Key Mapping...', click: act('key-mapping') },
         { label: 'Keyword Highlighting...', click: act('keywords') },
         { label: 'Appearance...', click: act('appearance') },
         { label: 'Add Button to Button Bar...', click: act('add-button') },
@@ -504,6 +517,14 @@ function buildMenu(): void {
       ],
     },
   ];
+  // With "Alt sends Meta" on, Alt+key goes to the terminal instead of the menu.
+  if (settings.load().behavior.altSendsMeta) {
+    const strip = (items: MenuItemConstructorOptions[]) => items.forEach((i) => {
+      if (typeof i.accelerator === 'string' && /^Alt\+/.test(i.accelerator)) i.accelerator = undefined;
+      if (Array.isArray(i.submenu)) strip(i.submenu as MenuItemConstructorOptions[]);
+    });
+    strip(template);
+  }
   Menu.setApplicationMenu(Menu.buildFromTemplate(template));
 }
 
@@ -540,6 +561,7 @@ app.whenReady().then(() => {
   knownHosts = new KnownHostsStore(join(data, 'known_hosts.json'));
   settings = new SettingsStore(join(data, 'settings.json'));
   logins = new LoginStore(join(data, 'logins.json'));
+  workspaces = new WorkspaceStore(join(data, 'workspaces.json'));
   passphrases.setLifetime(settings.load().passphraseCacheMinutes);
   registerIpc();
   buildMenu();
