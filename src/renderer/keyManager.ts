@@ -12,8 +12,13 @@ const ALGORITHMS: { label: string; algorithm: KeyAlgorithm; bits?: number; file:
   { label: 'ECDSA P-521', algorithm: 'ecdsa', bits: 521, file: 'id_ecdsa' },
 ];
 
-/** Opens the key manager. Resolves with a key path when the user picks "Use", otherwise null. */
-export function keyManagerDialog(opts: { pick?: boolean } = {}): Promise<string | null> {
+const CACHE_CHOICES: [number, string][] = [[0, 'until the app closes'], [15, 'for 15 minutes'], [60, 'for 1 hour'], [480, 'for 8 hours'], [-1, 'never (ask every time)']];
+
+/**
+ * Opens the key manager. Resolves with a key path when the user picks "Use", otherwise null.
+ * onInstall is called (after the dialog closes) when the user wants to put a key on a server.
+ */
+export function keyManagerDialog(opts: { pick?: boolean; onInstall?: (k: KeyInfo) => void } = {}): Promise<string | null> {
   const api = window.skrt;
   return modal<string | null>((done) => {
     const title = h('div', { class: 'dlg-title' }, 'Key Manager');
@@ -24,11 +29,25 @@ export function keyManagerDialog(opts: { pick?: boolean } = {}): Promise<string 
     const showList = async (highlight?: string) => {
       title.textContent = 'Key Manager';
       body.replaceChildren(h('p', {}, 'Loading keys...'));
-      const { dirs, keys } = await api.listKeys();
+      const [{ dirs, keys }, settings] = await Promise.all([api.listKeys(), api.loadSettings()]);
       const rows = keys.map((k) => keyRow(k, k.path === highlight));
+      const cache = h('select', {}, ...CACHE_CHOICES.map(([v, l]) => h('option', { value: v, selected: v === settings.passphraseCacheMinutes }, l)));
+      cache.onchange = async () => {
+        const latest = await api.loadSettings();
+        await api.saveSettings({ ...latest, passphraseCacheMinutes: Number(cache.value) });
+        status.style.color = 'var(--ok)';
+        status.textContent = 'Saved.';
+      };
+      const forget = h('button', { class: 'btn', onclick: async () => {
+        const n = await api.forgetPassphrases();
+        status.style.color = 'var(--ok)';
+        status.textContent = n ? `Forgot ${n} cached passphrase${n === 1 ? '' : 's'}.` : 'No passphrases were cached.';
+      } }, 'Forget now');
       body.replaceChildren(
-        h('p', { class: 'muted' }, `Keys found in ${dirs.join(' and ')}.`),
+        h('p', { class: 'muted' }, `Keys found in ${dirs.join(' and ')}. PuTTY .ppk files are converted to OpenSSH format when imported.`),
         keys.length ? h('div', { class: 'key-list' }, ...rows) : h('p', {}, 'No keys yet. Generate one to get started.'),
+        h('div', { class: 'inline cache-row' }, h('span', {}, 'Remember key passphrases'), cache, forget),
+        h('p', { class: 'muted small' }, 'Passphrases are kept in memory only, never written to disk.'),
         status,
       );
       foot.replaceChildren(
@@ -50,6 +69,7 @@ export function keyManagerDialog(opts: { pick?: boolean } = {}): Promise<string 
             status.style.color = 'var(--ok)';
             status.textContent = 'Public key copied to the clipboard.';
           } }, 'Copy public key') : null,
+          k.publicKey && opts.onInstall ? h('button', { class: 'btn', title: 'Add this key to authorized_keys on a saved SSH session\'s server', onclick: () => { done(null); opts.onInstall!(k); } }, 'Install on server...') : null,
           h('button', { class: 'btn', onclick: () => api.revealFile(k.path) }, 'Show file'),
           opts.pick ? h('button', { class: 'btn primary', onclick: () => done(k.path) }, 'Use') : null));
 
@@ -57,7 +77,33 @@ export function keyManagerDialog(opts: { pick?: boolean } = {}): Promise<string 
       const r = await api.importKey();
       if (!r) return;
       if (r.error) { status.style.color = ''; status.textContent = r.error; return; }
+      if (r.ppk) return askPpkPassphrase(r.ppk.token, r.ppk.name);
       await showList(r.key?.path);
+    };
+
+    // A protected PuTTY key: ask for its passphrase here (a second dialog cannot open on top).
+    const askPpkPassphrase = (token: string, name: string) => {
+      title.textContent = 'Import PuTTY Key';
+      const pass = h('input', { type: 'password', autocomplete: 'off', autofocus: true });
+      const err = h('div', { class: 'field-error' });
+      const convert = async () => {
+        err.style.color = 'var(--muted)';
+        err.textContent = 'Converting...';
+        const r = await api.importPpk(token, pass.value);
+        if (r.key) return showList(r.key.path);
+        err.style.color = '';
+        err.textContent = r.error ?? 'The key could not be imported.';
+        if (r.retry) { pass.select(); return; }
+      };
+      pass.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); void convert(); } });
+      body.replaceChildren(
+        h('p', {}, `${name} is protected by a passphrase. Enter it to convert the key to OpenSSH format. The converted key keeps the same passphrase.`),
+        h('div', { class: 'form-grid' }, h('label', {}, 'Passphrase'), pass),
+        err);
+      foot.replaceChildren(
+        h('button', { class: 'btn', onclick: () => void showList() }, 'Cancel'),
+        h('button', { class: 'btn primary', onclick: () => void convert() }, 'Import'));
+      pass.focus();
     };
 
     const showGenerate = () => {
