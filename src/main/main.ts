@@ -9,6 +9,7 @@ import { SessionStore } from './sessionStore';
 import type { Connection, ConnectionHost } from './connection';
 import { createConnection } from './connectionFactory';
 import { listSerialPorts } from './serialConnection';
+import { listShells } from './localConnection';
 import { generateKey, importKey, listKeys } from './keyStore';
 import { RemoteFs, TransferQueue, listLocal, localMkdir, localRemove, localRename, localRoots } from './fileOps';
 import { SshConnection } from './sshConnection';
@@ -78,6 +79,7 @@ function hostFor(owner: WebContents): ConnectionHost {
         return null; // saved on another machine or user account: ask instead
       }
     },
+    resolveSession: (id) => listSessions(sessions.load().root).find((x) => x.id === id),
     onData: (id, data) => {
       send('conn:data', id, data);
       loggers.get(id)?.write(data);
@@ -280,13 +282,15 @@ function registerIpc(): void {
     if (knownKeyPaths.has(path)) shell.showItemInFolder(path);
   });
   ipcMain.handle('serial:list', () => listSerialPorts().catch(() => []));
+  ipcMain.handle('shell:list', () => { try { return listShells(); } catch { return []; } });
   ipcMain.handle('app:info', () => ({ name: APP_NAME, version: app.getVersion(), platform: process.platform }));
 
   ipcMain.handle('conn:open', (e, session: SessionConfig, cols: number, rows: number) => {
     const id = randomUUID();
     const conn = createConnection(id, session, hostFor(e.sender), { cols, rows });
     connections.set(id, { conn, owner: e.sender, session });
-    conn.connect();
+    // Start after the id has reached the renderer, so it can match the first status events.
+    setImmediate(() => conn.connect());
     return id;
   });
   ipcMain.handle('sftp:open', (e, session: SessionConfig) => {
@@ -337,6 +341,7 @@ function buildMenu(): void {
         { label: 'Quick Connect...', accelerator: 'Alt+Q', click: act('quick-connect') },
         { label: 'Session Manager', accelerator: 'Alt+M', click: act('toggle-session-manager') },
         { label: 'New Session...', click: act('new-session') },
+        { label: 'New Local Shell', accelerator: 'CmdOrCtrl+Shift+L', click: act('new-local-shell') },
         { type: 'separator' },
         { label: 'Import Hosts from OpenSSH Config...', click: act('import-ssh-config') },
         { label: 'Import Sessions and Settings...', click: act('import-settings') },

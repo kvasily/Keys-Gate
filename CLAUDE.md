@@ -6,7 +6,8 @@ Free, open-source SSH/terminal client. Electron + TypeScript + xterm.js + ssh2.
 - Original implementation only. Do not copy code, icons, images, help text or the exact visual design of any commercial terminal client, and do not use other products' names in the UI.
 - Never store secrets in plain text. Saved passwords go through Electron `safeStorage`.
 - `src/shared` and the connection classes in `src/main/*Connection.ts` stay free of Electron imports so they can be unit-tested. New protocols implement `Connection` (see `src/main/connection.ts`) and are registered in `connectionFactory.ts`.
-- `serialport` is a native module loaded lazily; the app must still run when it fails to load.
+- `serialport` and `node-pty` are native modules loaded lazily; the app must still run when either fails to load.
+- Network connections get their socket from `openTransport` (`src/main/transport.ts`) so proxies and jump hosts work for every TCP protocol.
 
 - Scripts run in a worker thread (`src/main/scriptRunner.ts`); keep the documented `skrt` API in `docs/scripting.md` in sync with it.
 

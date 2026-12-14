@@ -91,3 +91,33 @@ describe('themes', () => {
     }
   });
 });
+
+describe('Phase 7 import details', () => {
+  it('links ProxyJump to an imported alias and keeps ProxyCommand', () => {
+    let n = 0;
+    const out = parseSshConfig([
+      'Host bastion', '  HostName 10.0.0.1',
+      'Host db', '  HostName db.internal', '  ProxyJump admin@bastion',
+      'Host legacy', '  ProxyCommand nc -X 5 -x gw:1080 %h %p',
+      'Host lost', '  ProxyJump nowhere.example',
+    ].join('\n'), (p) => `${p}${++n}`);
+    const by = Object.fromEntries(out.map((s) => [s.name, s]));
+    expect(by.db.proxy).toEqual({ type: 'jump', jumpSessionId: by.bastion.id });
+    expect(by.legacy.proxy).toEqual({ type: 'command', command: 'nc -X 5 -x gw:1080 %h %p' });
+    expect(by.lost.proxy).toBeUndefined();
+    expect(by.lost.description).toMatch(/ProxyJump nowhere.example was not imported/);
+  });
+
+  it('drops proxy passwords from exports and relinks jump hosts on import', () => {
+    const tree = emptyTree();
+    const a = newSession({ id: 'a', name: 'a', host: 'a', proxy: { type: 'socks5', host: 'p', port: 1080, encryptedPassword: 'xx' } });
+    const b = newSession({ id: 'b', name: 'b', host: 'b', proxy: { type: 'jump', jumpSessionId: 'a' } });
+    tree.root.children.push({ type: 'session', id: 'a', session: a }, { type: 'session', id: 'b', session: b });
+    const exported = buildExport(tree, DEFAULT_SETTINGS);
+    const sessions = exported.sessions.root.children.map((c) => (c as { session: typeof a }).session);
+    expect(sessions[0].proxy?.encryptedPassword).toBeUndefined();
+    let n = 0;
+    const fresh = reidentify(exported.sessions.root, (p) => `${p}-new${++n}`) as { session: typeof a }[];
+    expect(fresh[1].session.proxy?.jumpSessionId).toBe(fresh[0].session.id);
+  });
+});
