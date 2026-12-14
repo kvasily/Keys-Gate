@@ -2,7 +2,7 @@
 // NAWS (RFC 1073) and BINARY. Pure and transport-agnostic so it can be unit-tested.
 
 export const IAC = 255, DONT = 254, DO = 253, WONT = 252, WILL = 251, SB = 250, SE = 240;
-export const NOP = 241, GA = 249;
+export const NOP = 241, GA = 249, BRK = 243;
 export const OPT_BINARY = 0, OPT_ECHO = 1, OPT_SGA = 3, OPT_TTYPE = 24, OPT_NAWS = 31;
 const TTYPE_IS = 0, TTYPE_SEND = 1;
 
@@ -85,6 +85,18 @@ export class TelnetCodec {
       const b = input[i];
       if (b === IAC) out.push(IAC, IAC);
       else if (b === 13 && !binary && input[i + 1] !== 10) out.push(13, 0);
+      else out.push(b);
+    }
+    return Uint8Array.from(out);
+  }
+
+  /** Encodes raw file-transfer bytes: escapes IAC and, outside binary mode, sends CR as CR NUL. */
+  encodeBinary(input: Uint8Array): Uint8Array {
+    const out: number[] = [];
+    const binary = this.localOn.has(OPT_BINARY);
+    for (const b of input) {
+      if (b === IAC) out.push(IAC, IAC);
+      else if (b === 13 && !binary) out.push(13, 0);
       else out.push(b);
     }
     return Uint8Array.from(out);

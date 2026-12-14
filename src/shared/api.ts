@@ -16,7 +16,14 @@ export type MenuAction =
   | 'key-manager' | 'open-sftp'
   | 'toggle-logging' | 'open-log-folder' | 'toggle-button-bar' | 'toggle-command-window' | 'keywords' | 'add-button'
   | 'appearance' | 'export-settings' | 'import-settings' | 'import-ssh-config' | 'run-script' | 'stop-script'
-  | 'layout-tabs' | 'layout-tile-v' | 'layout-tile-h' | 'layout-grid' | 'layout-cycle';
+  | 'layout-tabs' | 'layout-tile-v' | 'layout-tile-h' | 'layout-grid' | 'layout-cycle'
+  | TransferAction | 'cancel-transfer' | 'send-break' | 'transfer-options' | 'toggle-hex-view';
+
+export type TransferAction =
+  | 'zmodem-send' | 'xmodem-send' | 'xmodem-1k-send' | 'ymodem-send'
+  | 'xmodem-receive' | 'ymodem-receive';
+
+export interface TransferSummary { protocol: string; ok: boolean; files: string[]; error?: string }
 
 export interface SkrtApi {
   loadSessions(): Promise<SessionTree>;
@@ -78,6 +85,14 @@ export interface SkrtApi {
 
   answerHostKey(requestId: string, decision: HostKeyDecision): void;
   answerCredentials(requestId: string, answers: string[] | null): void;
+
+  /** Starts a file transfer in a terminal tab. false: the user cancelled the file dialog. */
+  startTransfer(id: string, action: TransferAction): Promise<Result<boolean>>;
+  cancelTransfer(id: string): Promise<boolean>;
+  onTransferDone(cb: (id: string, summary: TransferSummary) => void): void;
+  openDownloadFolder(): void;
+  /** Sends a break. Returns an error message, or null when sent. */
+  sendBreak(id: string): Promise<string | null>;
 
   onData(cb: (id: string, data: Uint8Array) => void): void;
   onStatus(cb: (id: string, status: ConnectionStatus, message?: string) => void): void;

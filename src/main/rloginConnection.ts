@@ -69,6 +69,10 @@ export class RloginConnection extends BaseConnection {
     socket.on('close', () => this.finish());
   }
 
+  writeBytes(data: Uint8Array): void {
+    this.socket?.write(data);
+  }
+
   write(data: string): void {
     this.socket?.write(Buffer.from(data, 'utf8'));
   }

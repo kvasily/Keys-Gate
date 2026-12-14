@@ -237,6 +237,8 @@ export function sessionDialog(
     const logonScript = el('input', { type: 'text', value: s.logonScript ?? '', spellcheck: 'false', placeholder: 'Full path to a .js file (optional)' });
     const saveQuick = el('input', { type: 'checkbox', checked: false });
     const agentFwd = el('input', { type: 'checkbox', checked: !!s.agentForwarding });
+    const x11On = el('input', { type: 'checkbox', checked: !!s.x11?.enabled });
+    const x11Display = el('input', { type: 'text', value: s.x11?.display ?? '', spellcheck: 'false', placeholder: 'Default: $DISPLAY, or localhost:0.0 on Windows' });
     const log: LogOptions = { ...DEFAULT_LOG, ...s.logging };
     const logAuto = el('input', { type: 'checkbox', checked: log.auto });
     const logPath = el('input', { type: 'text', value: log.pathTemplate, spellcheck: 'false' });
@@ -302,6 +304,10 @@ export function sessionDialog(
     const parity = choice(['none', 'even', 'odd', 'mark', 'space'], ser.parity);
     const stopBits = choice([1, 1.5, 2], ser.stopBits);
     const flow = choice(['none', 'rtscts', 'xonxoff'], ser.flowControl);
+    const newline = el('select');
+    newline.append(...([['cr', 'CR (carriage return)'], ['crlf', 'CR LF'], ['lf', 'LF (line feed)']] as const)
+      .map(([v, l]) => h('option', { value: v, selected: v === (ser.newline ?? 'cr') }, l)));
+    const localEcho = el('input', { type: 'checkbox', checked: !!ser.localEcho });
     const row = (label: string, field: Node) => h('div', { class: 'row' }, h('label', {}, label), field);
 
     // Local shell
@@ -366,6 +372,8 @@ export function sessionDialog(
       row('Port', h('div', {}, serialPath, serialList)),
       row('Baud rate', h('div', {}, baud, baudList)),
       row('Data bits', dataBits), row('Parity', parity), row('Stop bits', stopBits), row('Flow control', flow),
+      row('Enter sends', newline),
+      row('Local echo', h('div', { class: 'inline' }, localEcho, h('span', {}, 'Show what you type (for devices that do not echo)'))),
     ];
     let currentProtocol = s.protocol;
     const applyProtocol = () => {
@@ -401,7 +409,11 @@ export function sessionDialog(
         h('label', {}, 'Save password'), h('div', { class: 'inline' }, savePw, h('span', {}, 'Encrypted with your OS keychain')),
         h('label', {}, 'Password'), password,
         h('label', {}, 'Agent forwarding'), h('div', { class: 'inline' }, agentFwd, h('span', {}, 'Let the server use your local SSH agent (only for servers you trust)'))),
-      'Port Forwarding': fwdTable,
+      'Port Forwarding': h('div', {}, fwdTable,
+        h('div', { class: 'form-grid', style: 'margin-top: 14px' },
+          h('label', {}, 'X11 forwarding'), h('div', { class: 'inline' }, x11On, h('span', {}, 'Show remote graphical programs on a local X server')),
+          h('label', {}, 'X display'), x11Display,
+          h('span', {}), h('span', { class: 'muted small' }, 'Needs an X server on this computer (for example VcXsrv on Windows or XQuartz on macOS) and X11Forwarding on the server.'))),
       Proxy: h('div', { class: 'form-grid' },
         h('label', {}, 'Connect via'), proxyType,
         ...proxyRows.jump, ...proxyRows.server, ...proxyRows.command),
@@ -448,6 +460,8 @@ export function sessionDialog(
             parity: parity.value as SerialOptions['parity'],
             stopBits: Number(stopBits.value) as SerialOptions['stopBits'],
             flowControl: flow.value as SerialOptions['flowControl'],
+            newline: newline.value as SerialOptions['newline'],
+            localEcho: localEcho.checked,
           }
         : undefined;
       if (serial && !serial.path) { show('Connection'); error.textContent = 'Enter a serial port.'; return null; }
@@ -510,6 +524,7 @@ export function sessionDialog(
         description: description.value.trim() || undefined,
         authMethods: methods.length ? methods : s.authMethods,
         agentForwarding: pr === 'ssh2' ? agentFwd.checked : undefined,
+        x11: pr === 'ssh2' && (x11On.checked || x11Display.value.trim()) ? { enabled: x11On.checked, display: x11Display.value.trim() || undefined } : undefined,
         logging: { auto: logAuto.checked, pathTemplate: logPath.value.trim() || DEFAULT_LOG.pathTemplate, mode: logMode.value as LogOptions['mode'], timestamps: logStamps.checked },
         forwards: pr === 'ssh2' && forwards.length ? forwards : undefined,
         privateKeyPath: keyPath.value.trim() || undefined,
