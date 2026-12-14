@@ -1,6 +1,7 @@
 // Pure logic for logging, keyword highlighting and button bar text.
 import { normaliseCommands } from './sessionTools';
 import { DEFAULT_CUSTOMIZATION, normaliseCustomization } from './customMenu';
+import { normaliseSchemes, type ColorScheme } from './themes';
 import { DEFAULT_BEHAVIOR, normaliseBehavior, type KeyMapping, type TerminalBehavior } from './terminalPrefs';
 
 export interface LogOptions {
@@ -139,6 +140,8 @@ export interface AppSettings {
   agent: AgentSettings;
   /** Custom menu, hidden toolbar buttons and kiosk mode. */
   custom: import('./customMenu').Customization;
+  /** Color schemes the user made or customized. */
+  customSchemes: ColorScheme[];
 }
 
 export interface AgentSettings {
@@ -185,6 +188,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   commands: [],
   agent: DEFAULT_AGENT,
   custom: DEFAULT_CUSTOMIZATION,
+  customSchemes: [],
 };
 
 export function normaliseSettings(raw: unknown): AppSettings {
@@ -201,6 +205,7 @@ export function normaliseSettings(raw: unknown): AppSettings {
     commands: normaliseCommands(r.commands),
     agent: normaliseAgent(r.agent),
     custom: normaliseCustomization(r.custom),
+    customSchemes: normaliseSchemes(r.customSchemes),
     // Older settings only had "send to all" on or off.
     commandTarget: typeof r.commandTarget === 'string' ? r.commandTarget : r.commandSendToAll ? 'all' : 'current',
   };

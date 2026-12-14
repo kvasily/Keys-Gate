@@ -71,7 +71,14 @@ export function mergeSettings(current: AppSettings, incoming: AppSettings): AppS
   for (const k of incoming.keywords) if (!keywords.some((x) => x.pattern === k.pattern && x.regex === k.regex)) keywords.push(k);
   const commands = [...(current.commands ?? [])];
   for (const c of incoming.commands ?? []) if (!commands.some((x) => x.name === c.name && x.text === c.text)) commands.push(c);
-  return { ...current, buttons, keywords, commands, defaultSession: current.defaultSession ?? incoming.defaultSession };
+  const customSchemes = [...(current.customSchemes ?? [])];
+  for (const c of incoming.customSchemes ?? []) {
+    if (customSchemes.some((x) => x.name === c.name && JSON.stringify(x.ansi) === JSON.stringify(c.ansi))) continue;
+    let id = c.id;
+    for (let n = 2; customSchemes.some((x) => x.id === id); n++) id = `${c.id}-${n}`;
+    customSchemes.push({ ...c, id });
+  }
+  return { ...current, buttons, keywords, commands, customSchemes, defaultSession: current.defaultSession ?? incoming.defaultSession };
 }
 
 // ---------- OpenSSH client config ----------

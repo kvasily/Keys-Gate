@@ -1,5 +1,5 @@
 // Dialogs for Phase 11: bulk edit, the command manager and picker, and the active sessions list.
-import { SCHEMES } from '../shared/themes';
+import { allSchemes, isBuiltinScheme } from '../shared/themes';
 import { keyCombo } from '../shared/terminalPrefs';
 import { applyBulk, filterCommands, type BulkPatch, type SavedCommand } from '../shared/sessionTools';
 import { PROTOCOL_LABELS, sessionTarget, type ConnectionStatus, type SessionConfig } from '../shared/types';
@@ -39,7 +39,7 @@ export function bulkEditDialog(sessions: SessionConfig[], context: { logins: { i
     const font = text('e.g. Cascadia Mono, monospace');
     const size = num(6, 48, 14);
     const scrollback = num(0, 1_000_000, 10_000);
-    const scheme = h('select', {}, h('option', { value: '' }, 'App default'), ...SCHEMES.map((c) => h('option', { value: c.id }, c.name)));
+    const scheme = h('select', {}, h('option', { value: '' }, 'App default'), ...allSchemes().map((c) => h('option', { value: c.id, 'data-no-i18n': !isBuiltinScheme(c.id) }, c.name)));
     const on = (s: HTMLSelectElement) => s.value === 'on';
     const grid = h('div', { class: 'be-grid' },
       ...field('Username', user, (p) => (p.username = user.value.trim()), 'SSH2 and RLogin'),

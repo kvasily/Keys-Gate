@@ -82,7 +82,7 @@ Available now:
 - **Script recorder** (Tools > Start or Stop Recording Script): type in a session as usual and save it as a script that waits for each prompt and sends the same lines; answers to password prompts are never saved
 - **Status bar**: protocol, terminal type, the negotiated SSH cipher (hover for MAC, key exchange and host key type), cursor line and column, size, and time connected
 - **Command line and links**: `keysgate -s "Core switch"`, `keysgate admin@10.0.0.1:2222`, `--telnet host:23`, `--local`, `-l user`, `-p port`. A second launch opens its tabs in the running window. Tools > Open ssh:// and telnet:// Links with This App makes it the handler for those links; it asks before each connection a link starts
-- **Themes** (Tools > Appearance): six original terminal color schemes, a per-session override, and a dark, light or system app theme
+- **Themes** (Tools > Appearance): six original terminal color schemes plus your own (New Scheme or Edit: text, background, cursor, selection and all 16 ANSI colors with a live preview), a per-session override, and a dark, light or system app theme
 - **Import and export** (File menu): import hosts from your OpenSSH `~/.ssh/config` (including forwards), and export or import sessions and settings as JSON (saved passwords are never exported)
 - **Host key verification** (trust on first use) with a loud warning when a key changes
 - **Saved passwords encrypted** with the OS keychain (DPAPI, Keychain, libsecret), never stored in plain text

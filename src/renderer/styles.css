@@ -427,3 +427,12 @@ dialog:has(.help-search) { max-width: 680px; }
 .help-title { font-weight: 600; margin-bottom: 4px; }
 .help-body { margin: 0 0 6px; line-height: 1.45; }
 .help-count { min-height: 14px; }
+
+/* Color scheme editor */
+.scheme-actions { display: flex; gap: 8px; margin-top: 10px; }
+dialog:has(.scheme-editor) { max-width: 720px; }
+.scheme-editor input[type=color] { width: 44px; height: 28px; padding: 0 2px; border: 1px solid var(--border); border-radius: 4px; background: none; cursor: pointer; }
+.scheme-editor .inline { display: flex; align-items: center; gap: 10px; }
+.ansi-row { display: grid; grid-template-columns: repeat(8, 1fr); gap: 6px; }
+.ansi-cell { display: flex; flex-direction: column; align-items: center; gap: 2px; text-align: center; }
+.scheme-preview { margin: 0; padding: 10px 12px; border-radius: 6px; border: 1px solid var(--border); font: 13px/1.4 Consolas, "DejaVu Sans Mono", Menlo, monospace; white-space: pre; overflow: auto; }
