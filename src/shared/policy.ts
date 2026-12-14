@@ -1,5 +1,5 @@
 // Machine-wide admin policy: settings an administrator can lock for everyone on a computer.
-// Read from a JSON file or (on Windows) the registry under Software\Policies\SecureKeyRT, which the
+// Read from a JSON file or (on Windows) the registry under Software\Policies\KeysGate, which the
 // ADMX template in policy/ edits. Pure, so testable; loading lives in src/main/policy.ts.
 import type { Protocol, SessionConfig, SessionTree, TreeNode } from './types';
 import { stripSecrets } from './terminalPrefs';
@@ -78,7 +78,7 @@ export function mergePolicies(...list: Policy[]): Policy {
 }
 
 /**
- * Reads the output of `reg query HKLM\Software\Policies\SecureKeyRT`. Lines look like
+ * Reads the output of `reg query HKLM\Software\Policies\KeysGate`. Lines look like
  * `    DisableScripts    REG_DWORD    0x1` or `    AllowedProtocols    REG_SZ    ssh2,telnet`.
  */
 export function policyFromRegistry(output: string): Policy {

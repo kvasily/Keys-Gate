@@ -31,7 +31,7 @@ export class ScriptRecorder {
       } else if (ch < ' ' || ch === '\x1b') {
         // A control key (Ctrl+C, Tab, arrows...): send it as it is.
         this.flushPartial();
-        this.steps.push(`await skrt.send(${JSON.stringify(ch)});`);
+        this.steps.push(`await kg.send(${JSON.stringify(ch)});`);
         this.prompt = '';
       } else {
         this.line += ch;
@@ -57,13 +57,13 @@ export class ScriptRecorder {
 
   private finishLine(): void {
     const prompt = this.prompt.trim();
-    const wait = prompt ? `await skrt.waitFor(${JSON.stringify(prompt)}, 30000);` : null;
+    const wait = prompt ? `await kg.waitFor(${JSON.stringify(prompt)}, 30000);` : null;
     if (wait) this.steps.push(wait);
     if (prompt && SECRET_PROMPT.test(prompt)) {
       // Never write a typed password into the file.
-      this.steps.push(`await skrt.sendLine(await skrt.prompt(${JSON.stringify(prompt)}, { secret: true }));`);
+      this.steps.push(`await kg.sendLine(await kg.prompt(${JSON.stringify(prompt)}, { secret: true }));`);
     } else {
-      this.steps.push(`await skrt.sendLine(${JSON.stringify(this.line)});`);
+      this.steps.push(`await kg.sendLine(${JSON.stringify(this.line)});`);
     }
     this.line = '';
     this.prompt = '';
@@ -72,7 +72,7 @@ export class ScriptRecorder {
 
   private flushPartial(): void {
     if (!this.line) return;
-    this.steps.push(`await skrt.send(${JSON.stringify(this.line)});`);
+    this.steps.push(`await kg.send(${JSON.stringify(this.line)});`);
     this.line = '';
   }
 }

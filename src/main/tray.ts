@@ -50,7 +50,7 @@ export function updateTray(enabled: boolean, a: TrayActions): void {
   if (!tray) {
     const img = nativeImage.createFromBuffer(trayIconPng(32), { scaleFactor: 2 });
     tray = new Tray(img);
-    tray.setToolTip('SecureKeyRT');
+    tray.setToolTip('Key’s Gate');
     tray.on('click', () => a.show());
   }
   tray.setContextMenu(buildMenu(a));

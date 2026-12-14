@@ -101,7 +101,7 @@ export class TerminalTab {
     this.term.parser.registerCsiHandler({ prefix: '?', final: 'l' }, deccolm(80));
     this.emulation = emulationFor(session.terminal.terminalType);
     this.emulationFilter = createEmulationFilter(this.emulation, {
-      reply: (text) => { if (this.connectionId && this.status === 'connected') window.skrt.write(this.connectionId, text); },
+      reply: (text) => { if (this.connectionId && this.status === 'connected') window.kg.write(this.connectionId, text); },
       cursor: () => ({ row: this.term.buffer.active.cursorY, col: this.term.buffer.active.cursorX }),
     });
     this.lineSizes = new LineSizes(this.term, () => this.termEl.querySelector('.xterm-rows'));
@@ -134,14 +134,14 @@ export class TerminalTab {
     this.term.onData((d) => {
       if (this.lineInput) return this.lineInput(d);
       if (this.locked) return;
-      if (this.connectionId && this.status === 'connected') window.skrt.write(this.connectionId, translateKeys(this.emulation, d));
+      if (this.connectionId && this.status === 'connected') window.kg.write(this.connectionId, translateKeys(this.emulation, d));
       else if (this.status === 'disconnected' || this.status === 'error') {
         if (d === '\r') { this.cancelRetry(); void this.connect(); }
         else if (d === '\x1b' && this.retry.timer) { this.cancelRetry(); this.term.write('\x1b[90mAuto reconnect cancelled. Press Enter to reconnect.\x1b[0m\r\n'); }
       }
     });
     this.term.onResize(({ cols, rows }) => {
-      if (this.connectionId) window.skrt.resize(this.connectionId, cols, rows);
+      if (this.connectionId) window.kg.resize(this.connectionId, cols, rows);
       events.onChange(this);
     });
     this.host.addEventListener('contextmenu', (e) => {
@@ -231,14 +231,14 @@ export class TerminalTab {
       ? `\x1b[90mStarting ${target || 'the default shell'}...\x1b[0m\r\n`
       : `\x1b[90mConnecting to ${target} (${PROTOCOL_LABELS[this.session.protocol]})...\x1b[0m\r\n`);
     await unlockForSession(this.session);
-    this.connectionId = await window.skrt.open(this.session, this.term.cols, this.term.rows);
+    this.connectionId = await window.kg.open(this.session, this.term.cols, this.term.rows);
     this.events.onChange(this);
   }
 
   disconnect(): void {
     this.userDisconnected = true;
     this.cancelRetry();
-    if (this.connectionId && (this.status === 'connected' || this.status === 'connecting')) window.skrt.close(this.connectionId);
+    if (this.connectionId && (this.status === 'connected' || this.status === 'connecting')) window.kg.close(this.connectionId);
   }
 
   handleData(data: Uint8Array): void {
@@ -252,14 +252,14 @@ export class TerminalTab {
 
   /** Replies to ENQ with the session's answerback text (even while the tab is locked, like a real terminal). */
   private answerback(): void {
-    if (this.connectionId && this.status === 'connected') window.skrt.write(this.connectionId, unescapeSendText(expandAnswerback(this.session.terminal.answerback!, this.session)));
+    if (this.connectionId && this.status === 'connected') window.kg.write(this.connectionId, unescapeSendText(expandAnswerback(this.session.terminal.answerback!, this.session)));
   }
 
   private async printJob(bytes: Uint8Array, kind: 'controller' | 'auto'): Promise<void> {
     const { pages } = printableText(bytes);
     if (!pages.some((p) => p.trim())) return;
     this.term.write(`\r\n\x1b[90mThe host sent a print job (${bytes.length} bytes${kind === 'auto' ? ', auto print' : ''}).\x1b[0m\r\n`);
-    const r = await window.skrt.printText(`${this.session.name} - host print`, pages);
+    const r = await window.kg.printText(`${this.session.name} - host print`, pages);
     if (!r.ok) this.term.write(`\x1b[33mPrinting failed: ${r.error}\x1b[0m\r\n`);
   }
 
@@ -306,7 +306,7 @@ export class TerminalTab {
   send(text: string): boolean {
     if (this.locked) return false;
     if (!this.connectionId || this.status !== 'connected') return false;
-    window.skrt.write(this.connectionId, text);
+    window.kg.write(this.connectionId, text);
     return true;
   }
 

@@ -33,7 +33,7 @@ describe('command-line arguments', () => {
   });
 
   it('reports mistakes', () => {
-    expect(parseCliArgs(['exec', 'box'])).toEqual({ ok: false, error: 'Usage: skrt exec SESSION COMMAND...' });
+    expect(parseCliArgs(['exec', 'box'])).toEqual({ ok: false, error: 'Usage: keysgate exec SESSION COMMAND...' });
     expect(parseCliArgs(['get', 'box'])).toMatchObject({ ok: false, error: expect.stringMatching(/SESSION:PATH/) });
     expect(parseCliArgs(['-p', '99999', 'list'])).toMatchObject({ ok: false });
     expect(parseCliArgs(['frob'])).toMatchObject({ ok: false, error: expect.stringMatching(/Unknown command/) });
@@ -73,7 +73,7 @@ describe('admin policy', () => {
   it('reads reg query output', () => {
     const out = [
       '',
-      'HKEY_LOCAL_MACHINE\\Software\\Policies\\SecureKeyRT',
+      'HKEY_LOCAL_MACHINE\\Software\\Policies\\KeysGate',
       '    DisableSavedPasswords    REG_DWORD    0x1',
       '    DisableScripts    REG_DWORD    0x0',
       '    AllowedProtocols    REG_SZ    ssh2,telnet',
@@ -105,18 +105,18 @@ describe('admin policy', () => {
     expect((tree.root.children[0] as { children: { session: SessionConfig }[] }).children[0].session.encryptedPassword).toBe('xx');
   });
 
-  it('loads a policy file named by SKRT_POLICY_FILE and reports broken ones', () => {
-    const dir = mkdtempSync(join(tmpdir(), 'skrt-policy-'));
+  it('loads a policy file named by KEYSGATE_POLICY_FILE and reports broken ones', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'kg-policy-'));
     try {
       const file = join(dir, 'policy.json');
       writeFileSync(file, JSON.stringify({ disableUpdateCheck: true, allowedProtocols: ['ssh2'] }));
-      expect(policyFiles('linux', { SKRT_POLICY_FILE: file })).toEqual(['/etc/securekeyrt/policy.json', file]);
-      expect(policyFiles('win32', { ProgramData: 'D:\\PD' })[0]).toMatch(/^D:\\PD[\\/]SecureKeyRT[\\/]policy\.json$/);
-      const loaded = loadPolicy('linux', { SKRT_POLICY_FILE: file });
+      expect(policyFiles('linux', { KEYSGATE_POLICY_FILE: file })).toEqual(['/etc/keysgate/policy.json', file]);
+      expect(policyFiles('win32', { ProgramData: 'D:\\PD' })[0]).toMatch(/^D:\\PD[\\/]KeysGate[\\/]policy\.json$/);
+      const loaded = loadPolicy('linux', { KEYSGATE_POLICY_FILE: file });
       expect(loaded.policy).toEqual({ disableUpdateCheck: true, allowedProtocols: ['ssh2'] });
       expect(loaded.sources).toContain(file);
       writeFileSync(file, '{ broken');
-      expect(loadPolicy('linux', { SKRT_POLICY_FILE: file }).problems[0]).toContain(file);
+      expect(loadPolicy('linux', { KEYSGATE_POLICY_FILE: file }).problems[0]).toContain(file);
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
@@ -172,7 +172,7 @@ let port = 0;
 let root = '';
 
 beforeAll(async () => {
-  root = mkdtempSync(join(tmpdir(), 'skrt-cli-root-'));
+  root = mkdtempSync(join(tmpdir(), 'keysgate-cli-root-'));
   writeFileSync(join(root, 'motd.txt'), 'hello from the server\n');
   mkdirSync(join(root, 'up'));
   server = new Server({ hostKeys: [hostKey] }, (client) => {
@@ -212,7 +212,7 @@ let work = '';
 afterEach(() => { if (work) rmSync(work, { recursive: true, force: true }); work = ''; });
 
 function setup(opts: { policy?: Policy; known?: KnownHosts; answers?: (string | null)[]; password?: boolean } = {}) {
-  work = mkdtempSync(join(tmpdir(), 'skrt-cli-'));
+  work = mkdtempSync(join(tmpdir(), 'keysgate-cli-'));
   const known: KnownHosts = opts.known ?? {};
   const session = newSession({ id: 's1', name: 'Router', host: '127.0.0.1', port, username: 'ann', authMethods: ['password'], ...(opts.password === false ? {} : { encryptedPassword: 'enc:pw' }) });
   const tree = { version: 1, root: { type: 'folder', id: 'root', name: 'Sessions', children: [{ type: 'folder', id: 'f', name: 'Lab', children: [{ type: 'session', id: 's1', session }] }] } } as SessionTree;
@@ -239,7 +239,7 @@ function setup(opts: { policy?: Policy; known?: KnownHosts; answers?: (string | 
   return { go, out: () => out.join(''), err: () => err.join(''), known, asked };
 }
 
-describe('skrt command line', () => {
+describe('keysgate command line', () => {
   it('lists sessions as text and JSON', async () => {
     const t = setup();
     expect(await t.go('list')).toBe(0);
@@ -311,18 +311,18 @@ describe('skrt command line', () => {
   it('runs a script against a session and prints its output', async () => {
     const t = setup();
     writeFileSync(join(work, 'show.js'), [
-      "await skrt.waitFor('router>', 5000);",
-      "await skrt.sendLine('show ' + skrt.args.join(' '));",
-      "await skrt.waitFor('you said show clock now', 5000);",
-      "skrt.log('done with ' + skrt.session.name);",
-      "await skrt.sendLine('exit');",
+      "await kg.waitFor('router>', 5000);",
+      "await kg.sendLine('show ' + kg.args.join(' '));",
+      "await kg.waitFor('you said show clock now', 5000);",
+      "kg.log('done with ' + kg.session.name);",
+      "await kg.sendLine('exit');",
     ].join('\n'));
     expect(await t.go('--accept-new', 'run', 'Router', 'show.js', 'clock', 'now')).toBe(0);
     expect(t.out()).toContain('you said show clock now');
     expect(t.err()).toContain('done with Router');
 
     const q = setup({ known: t.known });
-    writeFileSync(join(work, 'boom.js'), "await skrt.waitFor('never', 300);");
+    writeFileSync(join(work, 'boom.js'), "await kg.waitFor('never', 300);");
     expect(await q.go('run', '--quiet', 'Router', 'boom.js')).toBe(1);
     expect(q.out()).toBe('');
     expect(q.err()).toMatch(/boom\.js/);

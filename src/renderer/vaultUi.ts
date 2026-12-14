@@ -2,7 +2,7 @@
 import { alertDialog, modal } from './dialogs';
 import { h } from './dom';
 
-const api = window.skrt;
+const api = window.kg;
 
 function passwordField(autofocus = false): HTMLInputElement {
   return h('input', { type: 'password', autofocus, spellcheck: 'false', autocomplete: 'off' });

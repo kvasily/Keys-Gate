@@ -66,7 +66,7 @@ export class ProductivityUi {
   }
 
   async load(): Promise<void> {
-    this.settings = await window.skrt.loadSettings();
+    this.settings = await window.kg.loadSettings();
     this.refreshTargets();
     this.renderBar();
     this.cmd.hidden = !this.settings.showCommandWindow;
@@ -143,7 +143,7 @@ export class ProductivityUi {
   }
 
   private async save(): Promise<void> {
-    await window.skrt.saveSettings(this.settings);
+    await window.kg.saveSettings(this.settings);
   }
 
   // ---------- button bar ----------
@@ -207,10 +207,10 @@ export class ProductivityUi {
       const target = h('select', {}, ...targetOptions(this.target.groups(), existing?.target ?? 'current'));
       const kind = h('select', {}, h('option', { value: 'send' }, 'Send text'), h('option', { value: 'script', selected: !!existing?.script }, 'Run a script'));
       const script = h('input', { type: 'text', value: existing?.script ?? '', spellcheck: 'false', placeholder: 'Path to a .js file' });
-      const browse = h('button', { type: 'button', class: 'btn', onclick: async () => { const p = await window.skrt.chooseScriptFile(); if (p) script.value = p; } }, 'Browse...');
+      const browse = h('button', { type: 'button', class: 'btn', onclick: async () => { const p = await window.kg.chooseScriptFile(); if (p) script.value = p; } }, 'Browse...');
       const scriptArgs = h('input', { type: 'text', value: existing?.scriptArgs ?? '', spellcheck: 'false', placeholder: 'Optional, e.g. backup "Site A"' });
       const sendRows = [h('label', {}, 'Text to send'), text, h('span', {}), h('span', { class: 'muted small' }, 'Use \\r for Enter, \\t for Tab, \\e for Escape, \\x03 for Ctrl+C.'), h('label', {}, 'Send to'), target];
-      const scriptRows = [h('label', {}, 'Script'), h('div', { class: 'inline' }, script, browse), h('label', {}, 'Arguments'), scriptArgs, h('span', {}), h('span', { class: 'muted small' }, 'Runs in the active session. The script reads the arguments as skrt.args.')];
+      const scriptRows = [h('label', {}, 'Script'), h('div', { class: 'inline' }, script, browse), h('label', {}, 'Arguments'), scriptArgs, h('span', {}), h('span', { class: 'muted small' }, 'Runs in the active session. The script reads the arguments as kg.args.')];
       const showKind = () => {
         sendRows.forEach((el) => { el.hidden = kind.value !== 'send'; });
         scriptRows.forEach((el) => { el.hidden = kind.value !== 'script'; });

@@ -20,7 +20,7 @@ function expiryText(k: AgentKey): string {
 }
 
 export function sshAgentDialog(): Promise<void> {
-  const api = window.skrt;
+  const api = window.kg;
   return modal<void>((done) => {
     const title = h('div', { class: 'dlg-title' }, 'SSH Agent');
     const body = h('div', { class: 'dlg-body agent-dialog' });
@@ -115,7 +115,7 @@ export function sshAgentDialog(): Promise<void> {
 }
 
 export function hostKeysDialog(): Promise<void> {
-  const api = window.skrt;
+  const api = window.kg;
   return modal<void>((done) => {
     const filter = h('input', { type: 'search', placeholder: 'Filter by host or fingerprint', spellcheck: 'false' });
     const list = h('div', { class: 'hostkey-list' });

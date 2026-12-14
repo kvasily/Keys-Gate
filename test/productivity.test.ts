@@ -73,7 +73,7 @@ import { SettingsStore } from '../src/main/settingsStore';
 
 describe('SessionLogger', () => {
   it('writes plain text with escapes removed, and raw bytes', async () => {
-    const dir = mkdtempSync(join(tmpdir(), 'skrt-log-'));
+    const dir = mkdtempSync(join(tmpdir(), 'kg-log-'));
     const plain = new SessionLogger(join(dir, 'sub', 'plain.log'), { mode: 'plain', timestamps: false, header: '# start\\n' });
     const euro = Buffer.from('\x1b[31m€uro\x1b[0m\r\n');
     plain.write(euro.subarray(0, 7)); // splits the multi-byte character
@@ -88,7 +88,7 @@ describe('SessionLogger', () => {
   });
 
   it('adds header, footer and line prefixes, overwrites or appends, pauses, and rolls over at midnight', async () => {
-    const dir = mkdtempSync(join(tmpdir(), 'skrt-log2-'));
+    const dir = mkdtempSync(join(tmpdir(), 'kg-log2-'));
     let now = new Date(2026, 11, 13, 23, 59, 58);
     const opts = { mode: 'plain' as const, timestamps: false, header: '>> %S %H %Y-%M-%D\\n', footer: '<< %h:%m\\n', linePrefix: '[%h:%m:%s] ', newFileDaily: true, sessionName: 'web', host: 'w1' };
     const pathFor = (d: Date) => join(dir, `web-${d.getDate()}.log`);
@@ -117,7 +117,7 @@ describe('SessionLogger', () => {
 
 describe('SettingsStore', () => {
   it('round-trips settings and survives a missing file', () => {
-    const dir = mkdtempSync(join(tmpdir(), 'skrt-set-'));
+    const dir = mkdtempSync(join(tmpdir(), 'kg-set-'));
     const store = new SettingsStore(join(dir, 'settings.json'));
     const s = store.load();
     s.buttons.push({ id: 'b1', label: 'Uptime', text: 'uptime\\r', target: 'current' });

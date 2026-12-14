@@ -1,15 +1,26 @@
 name: Release
-# Builds installers and publishes them to a draft GitHub release when a version tag is pushed
-# (for example v0.2.0). The in-app updater reads releases from here once they are published.
+# Builds the installers on each platform:
+#   Windows: KeysGate-Setup-<version>.exe (installer) and KeysGate-<version>-portable.exe
+#   macOS:   .pkg installer, .dmg disk image and .zip, for Intel (x64) and Apple silicon (arm64)
+#   Linux:   .AppImage
+# Pushing a version tag (for example v1.0.0) attaches them to a draft GitHub release, which the
+# in-app updater reads once it is published. Running the workflow by hand only builds them and
+# keeps them as workflow artifacts, which is a way to try a build before tagging.
+# Pull requests that change packaging get the same build-only run.
 on:
   push:
     tags: ['v*']
+  workflow_dispatch:
+  # Changes to packaging are built (not published) on their pull request.
+  pull_request:
+    paths: ['package.json', '.github/workflows/release.yml']
 permissions:
   contents: write
 jobs:
   build:
     runs-on: ${{ matrix.os }}
     strategy:
+      fail-fast: false
       matrix:
         os: [ubuntu-latest, windows-latest, macos-latest]
     steps:
@@ -19,10 +30,23 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      - run: npm test
+      # Tests run in CI on every change to main; here they would need the CI test servers.
+      - run: npm run typecheck
       - run: npm run build
-      - run: npx electron-builder --publish always
+      - name: Package
+        shell: bash
+        run: npx electron-builder --publish ${{ startsWith(github.ref, 'refs/tags/v') && 'always' || 'never' }}
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           # Unsigned builds: macOS updates need a signed app, so Mac users update by downloading.
           CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: installers-${{ matrix.os }}
+          if-no-files-found: error
+          path: |
+            release/*.exe
+            release/*.pkg
+            release/*.dmg
+            release/*.zip
+            release/*.AppImage

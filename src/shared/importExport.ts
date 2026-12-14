@@ -8,7 +8,7 @@ import { parseLogins, type SavedLogin } from './logins';
 import { newSession, type FolderNode, type PortForward, type SessionConfig, type SessionTree, type TreeNode } from './types';
 
 export interface ExportFile {
-  format: 'securekeyrt-export';
+  format: 'keysgate-export';
   version: 1;
   exportedAt: string;
   sessions: SessionTree;
@@ -24,7 +24,7 @@ export function buildExport(tree: SessionTree, settings: AppSettings, now = new 
       ? { ...n, children: n.children.map(strip) }
       : { ...n, session: withoutSecrets(n.session) };
   return {
-    format: 'securekeyrt-export',
+    format: 'keysgate-export',
     version: 1,
     exportedAt: now.toISOString(),
     sessions: { ...tree, root: strip(tree.root) as FolderNode },
@@ -35,7 +35,7 @@ export function buildExport(tree: SessionTree, settings: AppSettings, now = new 
 
 export function parseExport(raw: unknown): ExportFile {
   const f = raw as ExportFile;
-  if (!f || f.format !== 'securekeyrt-export' || f.version !== 1) throw new Error('This is not a SecureKeyRT export file.');
+  if (!f || f.format !== 'keysgate-export' || f.version !== 1) throw new Error('This is not a Key’s Gate export file.');
   return { ...f, sessions: parseTree(f.sessions), settings: normaliseSettings(f.settings), logins: parseLogins(f.logins ?? []) };
 }
 
