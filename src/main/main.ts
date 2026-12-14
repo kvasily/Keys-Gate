@@ -50,7 +50,7 @@ import { installPublicKey } from './keyInstall';
 import { PassphraseError, isPpk, publicLine, readPpk, writeOpenSshKey } from './ppk';
 import { applyLogin, type SavedLogin } from '../shared/logins';
 import { DEFAULT_LOG, expandLogPath, splitArgs, type AppSettings } from '../shared/productivity';
-import { buildExport, mergeLogins, mergeSettings, parseExport, parseSshConfig, reidentify } from '../shared/importExport';
+import { buildExport, mergeLogins, mergeSchemes, mergeSettings, parseExport, parseSshConfig, reidentify, remapSchemes } from '../shared/importExport';
 import { addFolder, listSessions } from '../shared/tree';
 import { TransferController, type TransferAction } from './transfers';
 import { TftpServer, type TftpLogEntry } from './tftpServer';
@@ -433,9 +433,11 @@ function registerIpc(): void {
     const tree = sessions.load();
     const folder = addFolder(tree, tree.root.id, newId('f'), `Imported ${new Date().toISOString().slice(0, 10)}`);
     folder.children = reidentify(file.sessions.root, newId);
+    const current = settings.load();
+    remapSchemes(folder.children, mergeSchemes(current, file.settings).ids);
     logins.save(mergeLogins(logins.load(), file.logins ?? [], folder.children, newId));
     sessions.save(tree);
-    settings.save(mergeSettings(settings.load(), file.settings));
+    settings.save(mergeSettings(current, file.settings));
     return { sessions: listSessions(folder).length };
   }));
   ipcMain.handle('ssh-config:import', async (e) => wrap(async () => {
