@@ -353,3 +353,19 @@ dialog:has(.be-body), dialog:has(.cm-table), dialog:has(.as-table) { max-width: 
 .be-grid input:focus, .be-grid select:focus, .cm-row input:focus, .cp-body input:focus { outline: 1px solid var(--accent); }
 .tab .rec.paused { background: var(--muted); }
 .tab .rec.script { background: var(--warn); }
+.quick-highlight { display: flex; align-items: center; gap: 4px; margin-left: 6px; min-width: 0; }
+#quick-highlight { width: 120px; height: 26px; padding: 0 8px; border: 1px solid var(--border); border-radius: 4px; background: var(--bg); color: var(--text); font-size: 12px; }
+#quick-highlight:focus { outline: none; border-color: var(--accent); width: 170px; }
+.qh-chips { display: flex; gap: 4px; overflow: hidden; }
+.qh-chip { display: inline-flex; align-items: center; gap: 2px; height: 22px; padding: 0 2px 0 7px; border: 1px solid; border-radius: 11px; font-size: 12px; white-space: nowrap; }
+.qh-chip button { border: none; background: none; color: var(--muted); cursor: pointer; padding: 0 3px; font-size: 12px; }
+.qh-chip button:hover { color: var(--text); }
+.algo-lists { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.algo-head { font-weight: 600; margin-bottom: 4px; }
+.algo-list { border: 1px solid var(--border); border-radius: 4px; max-height: 170px; overflow: auto; }
+.algo-row { display: flex; align-items: center; gap: 6px; padding: 2px 6px; font-size: 12px; }
+.algo-row.off .algo-name { color: var(--muted); }
+.algo-name { flex: 1; font-family: ui-monospace, monospace; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.algo-row .icon-btn { border: none; background: none; color: var(--muted); cursor: pointer; font-size: 10px; padding: 0 2px; }
+.algo-row .icon-btn:disabled { opacity: 0.3; cursor: default; }
+.badge.warn { background: var(--warn); color: #1a1405; }

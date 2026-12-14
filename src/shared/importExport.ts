@@ -1,4 +1,5 @@
 // Settings export/import and OpenSSH config import. Pure functions.
+import { fromOpenSshList, type AlgoKind, type AlgorithmCatalog, type SshAlgorithmPrefs } from './sshAlgorithms';
 import { stripSecrets } from './terminalPrefs';
 import type { AppSettings } from './productivity';
 import { normaliseSettings } from './productivity';
@@ -109,7 +110,22 @@ function parseForward(type: PortForward['type'], value: string, id: string): Por
  * (like `Host *`) supply defaults; for each option the first value found wins, as in ssh.
  * `~` in IdentityFile is left for the caller to expand.
  */
-export function parseSshConfig(text: string, newId: (prefix: string) => string): SessionConfig[] {
+/** Ciphers, MACs, KexAlgorithms, HostKeyAlgorithms and Compression from an OpenSSH Host block. */
+function algorithmsFrom(opts: Map<string, string>, catalog?: AlgorithmCatalog): SshAlgorithmPrefs | undefined {
+  const out: SshAlgorithmPrefs = {};
+  if (catalog) {
+    const keys: [string, AlgoKind][] = [['ciphers', 'cipher'], ['macs', 'hmac'], ['kexalgorithms', 'kex'], ['hostkeyalgorithms', 'serverHostKey']];
+    for (const [k, kind] of keys) {
+      const v = opts.get(k);
+      const list = v ? fromOpenSshList(v, catalog, kind) : undefined;
+      if (list) out[kind] = list;
+    }
+  }
+  if (opts.get('compression')?.toLowerCase() === 'yes') out.compression = true;
+  return Object.keys(out).length ? out : undefined;
+}
+
+export function parseSshConfig(text: string, newId: (prefix: string) => string, catalog?: AlgorithmCatalog): SessionConfig[] {
   const blocks: HostBlock[] = [];
   let current: HostBlock | null = null;
   for (const raw of text.split(/\r?\n/)) {
@@ -164,6 +180,8 @@ export function parseSshConfig(text: string, newId: (prefix: string) => string):
       port: Number.isInteger(port) && port > 0 ? port : 22,
       username: opts.get('user') ?? '',
       privateKeyPath: opts.get('identityfile'),
+      certificatePath: opts.get('certificatefile'),
+      sshAlgorithms: algorithmsFrom(opts, catalog),
       agentForwarding: opts.get('forwardagent')?.toLowerCase() === 'yes' || undefined,
       x11: ['yes', 'true'].includes(opts.get('forwardx11')?.toLowerCase() ?? '') ? { enabled: true } : undefined,
       forwards: forwards.length ? forwards : undefined,

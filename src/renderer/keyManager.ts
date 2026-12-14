@@ -62,6 +62,9 @@ export function keyManagerDialog(opts: { pick?: boolean; onInstall?: (k: KeyInfo
         h('div', { class: 'key-main' },
           h('div', {}, h('strong', {}, k.type.replace(/^ssh-/, '')), ' ', k.comment || h('span', { class: 'muted' }, '(no comment)'), k.encrypted ? h('span', { class: 'badge' }, 'passphrase') : null),
           h('div', { class: 'mono muted' }, k.fingerprint ?? 'fingerprint unavailable (encrypted, no .pub file)'),
+          k.certificate ? h('div', { class: k.certificate.problem ? 'small field-error' : 'small muted' },
+            k.certificate.problem && !k.certificate.keyId ? `Certificate: ${k.certificate.problem}`
+              : `Certificate "${k.certificate.keyId}" for ${k.certificate.principals.join(', ') || 'any user'}, valid until ${k.certificate.validUntil}${k.certificate.problem ? `. ${k.certificate.problem}` : ''}`) : null,
           h('div', { class: 'mono muted small' }, k.path)),
         h('div', { class: 'key-actions' },
           k.publicKey ? h('button', { class: 'btn', title: 'Copy the public key, to paste into authorized_keys on a server', onclick: async () => {

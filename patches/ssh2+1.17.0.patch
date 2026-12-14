@@ -1,0 +1,59 @@
+diff --git a/node_modules/ssh2/lib/protocol/Protocol.js b/node_modules/ssh2/lib/protocol/Protocol.js
+index 7302488..a108733 100644
+--- a/node_modules/ssh2/lib/protocol/Protocol.js
++++ b/node_modules/ssh2/lib/protocol/Protocol.js
+@@ -697,15 +697,26 @@ class Protocol {
+     }
+ 
+     cbSign(packet, (signature) => {
+-      signature = convertSignature(signature, keyType);
+-      if (signature === false)
+-        throw new Error('Error while converting handshake signature');
++      // SecureKeyRT patch: a signer may return the complete SSH signature
++      // blob ({ sshSignatureBlob }). Certificates sign with the base key's
++      // algorithm name, and FIDO (sk-) keys add flags and a counter, so the
++      // blob can't be built from `keyAlgo` and the raw signature here.
++      const fullBlob = (signature && !Buffer.isBuffer(signature)
++                        && Buffer.isBuffer(signature.sshSignatureBlob)
++                        ? signature.sshSignatureBlob
++                        : null);
++      if (!fullBlob) {
++        signature = convertSignature(signature, keyType);
++        if (signature === false)
++          throw new Error('Error while converting handshake signature');
++      }
+ 
+-      const sigLen = signature.length;
++      const sigLen = (fullBlob ? fullBlob.length : signature.length);
++      const sigFieldLen = (fullBlob ? fullBlob.length : 4 + algoLen + 4 + sigLen);
+       p = this._packetRW.write.allocStart;
+       packet = this._packetRW.write.alloc(
+         1 + 4 + userLen + 4 + 14 + 4 + 9 + 1 + 4 + algoLen + 4 + pubKeyLen + 4
+-          + 4 + algoLen + 4 + sigLen
++          + sigFieldLen
+       );
+ 
+       // TODO: simply copy from original "packet" to new `packet` to avoid
+@@ -729,13 +740,17 @@ class Protocol {
+       writeUInt32BE(packet, pubKeyLen, p += algoLen);
+       packet.set(pubKey, p += 4);
+ 
+-      writeUInt32BE(packet, 4 + algoLen + 4 + sigLen, p += pubKeyLen);
++      writeUInt32BE(packet, sigFieldLen, p += pubKeyLen);
+ 
+-      writeUInt32BE(packet, algoLen, p += 4);
+-      packet.utf8Write(keyAlgo, p += 4, algoLen);
++      if (fullBlob) {
++        packet.set(fullBlob, p += 4);
++      } else {
++        writeUInt32BE(packet, algoLen, p += 4);
++        packet.utf8Write(keyAlgo, p += 4, algoLen);
+ 
+-      writeUInt32BE(packet, sigLen, p += algoLen);
+-      packet.set(signature, p += 4);
++        writeUInt32BE(packet, sigLen, p += algoLen);
++        packet.set(signature, p += 4);
++      }
+ 
+       // Servers shouldn't send packet type 60 in response to signed publickey
+       // attempts, but if they do, interpret as type 60.

@@ -322,6 +322,14 @@ export class ProductivityUi {
     await this.save();
   }
 
+  /** Keeps a quick highlight as a saved keyword rule. */
+  async addKeyword(pattern: string, color: string): Promise<void> {
+    if (this.settings.keywords.some((k) => !k.regex && k.pattern.toLowerCase() === pattern.toLowerCase())) return;
+    this.settings.keywords.push({ id: uid('kw'), pattern, regex: false, caseSensitive: false, color, enabled: true });
+    this.onKeywords(compileKeywords(this.settings.keywords));
+    await this.save();
+  }
+
   // ---------- appearance ----------
 
   async editAppearance(): Promise<void> {
