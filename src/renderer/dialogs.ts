@@ -8,7 +8,7 @@ import { DEFAULT_LOG, type LogOptions } from '../shared/productivity';
 import { ENCODINGS } from '../shared/encodings';
 import { spacingValue } from '../shared/terminalPrefs';
 import { indFileCommand, validateHostFile, type IndFileDirection, type IndFileHost, type IndFileOptions } from '../shared/indFile';
-import { SCHEMES } from '../shared/themes';
+import { allSchemes, isBuiltinScheme } from '../shared/themes';
 import { DEFAULT_PORTS, DEFAULT_RECONNECT, DEFAULT_SERIAL, PROTOCOL_LABELS, PROXY_DEFAULT_PORTS, hasHostPort, isNetworkProtocol, newSession } from '../shared/types';
 import { h, uid } from './dom';
 import { algorithmEditor } from './sshAlgoUi';
@@ -262,7 +262,7 @@ export function sessionDialog(
     for (const t of new Set([s.terminal.terminalType, ...TERM_TYPES])) termType.append(h('option', { value: t, selected: t === s.terminal.terminalType }, termLabel(t)));
     const fontFamily = el('input', { type: 'text', value: s.terminal.fontFamily });
     const scheme = el('select');
-    scheme.append(h('option', { value: '', selected: !s.terminal.scheme }, 'App default'), ...SCHEMES.map((c) => h('option', { value: c.id, selected: c.id === s.terminal.scheme }, c.name)));
+    scheme.append(h('option', { value: '', selected: !s.terminal.scheme }, 'App default'), ...allSchemes().map((c) => h('option', { value: c.id, selected: c.id === s.terminal.scheme, 'data-no-i18n': !isBuiltinScheme(c.id) }, c.name)));
     const fontSize = el('input', { type: 'number', value: s.terminal.fontSize, min: 6, max: 48 });
     const lineHeight = el('input', { type: 'number', value: s.terminal.lineHeight ?? 1, min: 1, max: 2, step: 0.05 });
     const letterSpacing = el('input', { type: 'number', value: s.terminal.letterSpacing ?? 0, min: 0, max: 10, step: 1 });

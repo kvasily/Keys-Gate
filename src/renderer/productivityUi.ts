@@ -7,7 +7,8 @@ import { alertDialog, confirmDialog, modal } from './dialogs';
 import { currentLanguage, startLocalizing } from './localize';
 import { LANGUAGES, resolveLanguage, type LanguageSetting } from '../shared/i18n';
 import { h, uid } from './dom';
-import { SCHEMES } from '../shared/themes';
+import { allSchemes, copyScheme, isBuiltinScheme, schemeById, setCustomSchemes } from '../shared/themes';
+import { schemeEditor } from './schemeEditor';
 import { describeTarget, DEFAULT_BEHAVIOR, DEFAULT_WEB_SEARCH, KEYMAP_PRESETS, webSearchLink, MAPPABLE_ACTIONS, keyCombo, type KeyMapping, type TerminalBehavior } from '../shared/terminalPrefs';
 
 export interface SendTarget {
@@ -67,6 +68,7 @@ export class ProductivityUi {
 
   async load(): Promise<void> {
     this.settings = await window.kg.loadSettings();
+    setCustomSchemes(this.settings.customSchemes);
     this.refreshTargets();
     this.renderBar();
     this.cmd.hidden = !this.settings.showCommandWindow;
@@ -353,41 +355,84 @@ export class ProductivityUi {
   // ---------- appearance ----------
 
   async editAppearance(): Promise<void> {
-    const result = await modal<{ scheme: string; ui: AppSettings['uiTheme']; language: LanguageSetting } | null>((done) => {
-      const language = h('select', {},
-        h('option', { value: 'auto', selected: !this.settings.language || this.settings.language === 'auto' }, 'Match the system'),
-        ...LANGUAGES.map((l) => h('option', { value: l.id, selected: this.settings.language === l.id, 'data-no-i18n': '' }, l.name)));
-      let scheme = this.settings.terminalScheme;
-      const ui = h('select', {},
-        h('option', { value: 'dark', selected: this.settings.uiTheme === 'dark' }, 'Dark'),
-        h('option', { value: 'light', selected: this.settings.uiTheme === 'light' }, 'Light'),
-        h('option', { value: 'system', selected: this.settings.uiTheme === 'system' }, 'Match the system'));
-      const list = h('div', { class: 'scheme-list' });
-      const render = () => list.replaceChildren(...SCHEMES.map((s) => {
-        const b = h('button', { type: 'button', class: `scheme${s.id === scheme ? ' selected' : ''}`, style: `background:${s.background};color:${s.foreground}` },
-          h('div', { class: 'sname' }, s.name),
-          h('div', {}, h('span', { style: `color:${s.ansi[2]}` }, 'user@host'), ':~$ ls'),
-          h('div', { class: 'swatches' }, ...s.ansi.slice(0, 8).map((c) => h('span', { style: `background:${c}` }))));
-        b.onclick = () => { scheme = s.id; render(); this.onAppearance(scheme, ui.value as AppSettings['uiTheme']); };
-        return b;
-      }));
-      render();
-      ui.onchange = () => this.onAppearance(scheme, ui.value as AppSettings['uiTheme']);
-      return [
-        h('div', { class: 'dlg-title' }, 'Appearance'),
-        h('div', { class: 'dlg-body' },
-          h('div', { class: 'form-grid' }, h('label', {}, 'App theme'), ui, h('label', {}, 'Language'), language),
-          h('p', { class: 'muted', style: 'margin-top:12px' }, 'Terminal colors (sessions can choose their own on the Terminal page):'),
-          list),
-        h('div', { class: 'dlg-foot' },
-          h('button', { class: 'btn', onclick: () => done(null) }, 'Cancel'),
-          h('button', { class: 'btn primary', onclick: () => done({ scheme, ui: ui.value as AppSettings['uiTheme'], language: language.value as LanguageSetting }) }, 'OK')),
-      ];
-    }, null);
-    if (!result) {
-      this.onAppearance(this.settings.terminalScheme, this.settings.uiTheme); // undo the preview
-      return;
+    type Choice = { scheme: string; ui: AppSettings['uiTheme']; language: LanguageSetting };
+    type Outcome = { kind: 'ok' | 'new' | 'edit' | 'delete'; choice: Choice } | null;
+    let choice: Choice = { scheme: this.settings.terminalScheme, ui: this.settings.uiTheme, language: this.settings.language ?? 'auto' };
+    // The scheme editor is its own dialog, so the Appearance dialog closes while it is open
+    // and comes back afterwards with the same choices.
+    for (;;) {
+      const outcome = await modal<Outcome>((done) => {
+        const language = h('select', {},
+          h('option', { value: 'auto', selected: choice.language === 'auto' }, 'Match the system'),
+          ...LANGUAGES.map((l) => h('option', { value: l.id, selected: choice.language === l.id, 'data-no-i18n': '' }, l.name)));
+        let scheme = choice.scheme;
+        const ui = h('select', {},
+          h('option', { value: 'dark', selected: choice.ui === 'dark' }, 'Dark'),
+          h('option', { value: 'light', selected: choice.ui === 'light' }, 'Light'),
+          h('option', { value: 'system', selected: choice.ui === 'system' }, 'Match the system'));
+        const current = (): Choice => ({ scheme, ui: ui.value as AppSettings['uiTheme'], language: language.value as LanguageSetting });
+        const editBtn = h('button', { type: 'button', class: 'btn', onclick: () => done({ kind: 'edit', choice: current() }) }, 'Edit...');
+        const deleteBtn = h('button', { type: 'button', class: 'btn', onclick: () => done({ kind: 'delete', choice: current() }) }, 'Delete');
+        const list = h('div', { class: 'scheme-list' });
+        const render = () => {
+          list.replaceChildren(...allSchemes().map((s) => {
+            const b = h('button', { type: 'button', class: `scheme${s.id === scheme ? ' selected' : ''}`, style: `background:${s.background};color:${s.foreground}` },
+              h('div', { class: 'sname', 'data-no-i18n': !isBuiltinScheme(s.id) }, s.name),
+              h('div', {}, h('span', { style: `color:${s.ansi[2]}` }, 'user@host'), ':~$ ls'),
+              h('div', { class: 'swatches' }, ...s.ansi.slice(0, 8).map((c) => h('span', { style: `background:${c}` }))));
+            b.onclick = () => { scheme = s.id; render(); this.onAppearance(scheme, ui.value as AppSettings['uiTheme']); };
+            b.ondblclick = () => done({ kind: 'edit', choice: current() });
+            return b;
+          }));
+          const builtin = isBuiltinScheme(scheme);
+          editBtn.textContent = builtin ? 'Customize a Copy...' : 'Edit...';
+          deleteBtn.disabled = builtin;
+        };
+        render();
+        ui.onchange = () => this.onAppearance(scheme, ui.value as AppSettings['uiTheme']);
+        this.onAppearance(scheme, choice.ui);
+        return [
+          h('div', { class: 'dlg-title' }, 'Appearance'),
+          h('div', { class: 'dlg-body' },
+            h('div', { class: 'form-grid' }, h('label', {}, 'App theme'), ui, h('label', {}, 'Language'), language),
+            h('p', { class: 'muted', style: 'margin-top:12px' }, 'Terminal colors (sessions can choose their own on the Terminal page):'),
+            list,
+            h('div', { class: 'scheme-actions' },
+              h('button', { type: 'button', class: 'btn', onclick: () => done({ kind: 'new', choice: current() }) }, 'New Scheme...'),
+              editBtn, deleteBtn)),
+          h('div', { class: 'dlg-foot' },
+            h('button', { class: 'btn', onclick: () => done(null) }, 'Cancel'),
+            h('button', { class: 'btn primary', onclick: () => done({ kind: 'ok', choice: current() }) }, 'OK')),
+        ];
+      }, null);
+      if (!outcome) {
+        this.onAppearance(this.settings.terminalScheme, this.settings.uiTheme); // undo the preview
+        return;
+      }
+      choice = outcome.choice;
+      if (outcome.kind === 'ok') break;
+      const base = schemeById(choice.scheme);
+      if (outcome.kind === 'delete') {
+        if (isBuiltinScheme(base.id) || !(await confirmDialog('Delete Color Scheme', `Delete the color scheme "${base.name}"? Sessions that use it go back to the app default.`, 'Delete', true))) continue;
+        this.settings.customSchemes = this.settings.customSchemes.filter((s) => s.id !== base.id);
+        if (this.settings.terminalScheme === base.id) this.settings.terminalScheme = 'slate';
+        choice.scheme = this.settings.terminalScheme;
+      } else {
+        const copy = outcome.kind === 'new' || isBuiltinScheme(base.id);
+        const taken = allSchemes().map((s) => s.id);
+        const start = copy ? copyScheme(base, outcome.kind === 'new' ? 'My scheme' : `${base.name} (custom)`, taken) : base;
+        const edited = await schemeEditor(start, copy ? 'New Color Scheme' : 'Edit Color Scheme');
+        if (!edited) continue;
+        const list = this.settings.customSchemes.filter((s) => s.id !== edited.id);
+        const at = this.settings.customSchemes.findIndex((s) => s.id === edited.id);
+        list.splice(at < 0 ? list.length : at, 0, edited);
+        this.settings.customSchemes = list;
+        choice.scheme = edited.id;
+      }
+      setCustomSchemes(this.settings.customSchemes);
+      await this.save();
     }
+    const result = choice;
     this.settings.terminalScheme = result.scheme;
     this.settings.uiTheme = result.ui;
     const before = resolveLanguage(this.settings.language, navigator.language);

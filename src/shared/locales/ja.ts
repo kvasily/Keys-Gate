@@ -193,8 +193,8 @@ export const ja: Record<string, string> = {
   'Key Mapping changes what a key sends, for example Backspace or Alt as Meta. Menu shortcuts are listed next to each command in this search.':
     'キー マッピングでは、Backspace や Alt を Meta として扱うなど、キーが送る内容を変更します。メニューのショートカットは、この検索の各コマンドの横に表示されます。',
   'Colors, fonts and language': '色、フォント、言語',
-  'Appearance sets the terminal color scheme, the app theme and the interface language. Font, font size, spacing and colors for one session are on its Terminal page; Default Session sets them for new sessions.':
-    '[外観] では端末の配色、アプリのテーマ、表示言語を設定します。セッションごとのフォント、フォント サイズ、間隔、配色は [端末] ページで、新しいセッションの既定値は [既定のセッション] で設定します。',
+  'Appearance sets the terminal color scheme, the app theme and the interface language; use New Scheme or Edit there to make your own colors. Font, font size, spacing and colors for one session are on its Terminal page; Default Session sets them for new sessions.':
+    '[外観] では端末の配色、アプリのテーマ、表示言語を設定します。[新しい配色] や [編集] で独自の色も作れます。セッションごとのフォント、フォント サイズ、間隔、配色は [端末] ページで、新しいセッションの既定値は [既定のセッション] で設定します。',
   'Tabs and tiled layouts': 'タブと並べて表示',
   'Show sessions as tabs or tile them side by side, stacked or in a grid from the View menu. Save the open tabs as a workspace to open them all again later.':
     '[表示] メニューで、セッションをタブ表示にするか、左右・上下・グリッドに並べて表示します。開いているタブをワークスペースとして保存すると、後でまとめて開き直せます。',
@@ -216,4 +216,12 @@ export const ja: Record<string, string> = {
   'Updates': '更新',
   'Check for Updates looks for a newer release and asks before downloading it.':
     '[更新の確認] は新しいリリースを探し、ダウンロードする前に確認します。',
+
+  // ----- color scheme editor -----
+  'New Scheme': '新しい配色', 'Customize a Copy': 'コピーをカスタマイズ', 'New Color Scheme': '新しい配色', 'Edit Color Scheme': '配色の編集', 'Delete Color Scheme': '配色の削除',
+  'Text': '文字', 'Background': '背景', 'Cursor': 'カーソル', 'Selection': '選択範囲', 'Selection opacity': '選択範囲の不透明度',
+  'Normal colors': '標準の色', 'Bright colors': '明るい色', 'Preview': 'プレビュー',
+  'Black': '黒', 'Red': '赤', 'Green': '緑', 'Yellow': '黄', 'Blue': '青', 'Magenta': 'マゼンタ', 'Cyan': 'シアン', 'White': '白',
+  'Bright black': '明るい黒', 'Bright red': '明るい赤', 'Bright green': '明るい緑', 'Bright yellow': '明るい黄', 'Bright blue': '明るい青',
+  'Bright magenta': '明るいマゼンタ', 'Bright cyan': '明るいシアン', 'Bright white': '明るい白',
 };

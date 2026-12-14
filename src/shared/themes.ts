@@ -46,7 +46,7 @@ export const SCHEMES: ColorScheme[] = [
 ];
 
 export function schemeById(id: string | undefined): ColorScheme {
-  return SCHEMES.find((s) => s.id === id) ?? SCHEMES[0];
+  return SCHEMES.find((s) => s.id === id) ?? customSchemes.find((s) => s.id === id) ?? SCHEMES[0];
 }
 
 const ANSI_KEYS = ['black', 'red', 'green', 'yellow', 'blue', 'magenta', 'cyan', 'white'] as const;
@@ -61,4 +61,68 @@ export function toXtermTheme(s: ColorScheme): Record<string, string> {
     t[`bright${k[0].toUpperCase()}${k.slice(1)}`] = s.ansi[i + 8];
   });
   return t;
+}
+
+// ---------- custom schemes ----------
+
+/** Names of the 8 ANSI colors, in palette order (the bright ones follow in the same order). */
+export const ANSI_NAMES = ['Black', 'Red', 'Green', 'Yellow', 'Blue', 'Magenta', 'Cyan', 'White'];
+
+let customSchemes: ColorScheme[] = [];
+
+/** Schemes the user made (from settings). Built-in ids can't be replaced. */
+export function setCustomSchemes(list: ColorScheme[]): void {
+  customSchemes = list.filter((s) => !SCHEMES.some((b) => b.id === s.id));
+}
+
+export function allSchemes(): ColorScheme[] {
+  return [...SCHEMES, ...customSchemes];
+}
+
+export function isBuiltinScheme(id: string): boolean {
+  return SCHEMES.some((s) => s.id === id);
+}
+
+const HEX = /^#[0-9a-f]{6}([0-9a-f]{2})?$/i;
+
+/** Keeps only well-formed schemes, so a hand-edited settings file can't break the terminal. */
+export function normaliseSchemes(raw: unknown): ColorScheme[] {
+  if (!Array.isArray(raw)) return [];
+  const out: ColorScheme[] = [];
+  for (const r of raw as Partial<ColorScheme>[]) {
+    if (!r || typeof r.id !== 'string' || !r.id || isBuiltinScheme(r.id) || out.some((s) => s.id === r.id)) continue;
+    const colors = [r.background, r.foreground, r.cursor, r.selection];
+    if (!colors.every((c) => typeof c === 'string' && HEX.test(c))) continue;
+    if (!Array.isArray(r.ansi) || r.ansi.length !== 16 || !r.ansi.every((c) => typeof c === 'string' && HEX.test(c))) continue;
+    out.push({
+      id: r.id, name: typeof r.name === 'string' && r.name.trim() ? r.name.trim() : 'Custom', light: r.light === true,
+      background: r.background!, foreground: r.foreground!, cursor: r.cursor!, selection: r.selection!, ansi: [...r.ansi],
+    });
+  }
+  return out;
+}
+
+/** A new custom scheme copied from another one, with an unused id. */
+export function copyScheme(base: ColorScheme, name: string, taken: string[]): ColorScheme {
+  let n = 1;
+  while (taken.includes(`custom-${n}`)) n++;
+  return { ...base, id: `custom-${n}`, name, ansi: [...base.ansi] };
+}
+
+/** Splits #rrggbbaa into a color for <input type=color> and an opacity from 0 to 1. */
+export function splitAlpha(color: string): { rgb: string; alpha: number } {
+  const c = color.toLowerCase();
+  return c.length === 9 ? { rgb: c.slice(0, 7), alpha: parseInt(c.slice(7), 16) / 255 } : { rgb: c.slice(0, 7), alpha: 1 };
+}
+
+export function joinAlpha(rgb: string, alpha: number): string {
+  const a = Math.round(Math.max(0, Math.min(1, alpha)) * 255);
+  return a === 255 ? rgb.toLowerCase() : `${rgb.toLowerCase()}${a.toString(16).padStart(2, '0')}`;
+}
+
+/** True when a background is light enough that the app should treat the scheme as light. */
+export function isLightColor(rgb: string): boolean {
+  const n = parseInt(rgb.slice(1, 7), 16);
+  const [r, g, b] = [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+  return 0.299 * r + 0.587 * g + 0.114 * b > 150;
 }
