@@ -603,7 +603,7 @@ export function sessionDialog(
         h('label', {}, 'Character encoding'), encoding,
         h('span', {}), h('span', { class: 'muted small' }, 'For hosts that don\'t send UTF-8, such as older Unix systems and network equipment. File transfers are not affected.'),
         h('label', {}, 'Answerback'), answerback,
-        h('span', {}), h('span', { class: 'muted small' }, 'Text sent when the host asks for the terminal\'s identity (ENQ). \\r and \\n work.'),
+        h('span', {}), h('span', { class: 'muted small' }, 'Text sent when the host asks for the terminal\'s identity (ENQ). \\r and \\n work, and %n, %h, %u and %p give the session name, host, username and port.'),
         h('label', {}, 'Sign-in prompts'), h('div', { class: 'inline' }, promptsInTerminal, h('span', {}, 'Ask for passwords, passphrases and codes in the terminal instead of a dialog (shows MFA QR codes as sent)'))),
       Advanced: h('div', { class: 'form-grid' },
         h('label', {}, 'Keepalive (sec)'), keepAlive,
