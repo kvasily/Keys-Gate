@@ -462,7 +462,9 @@ function registerIpc(): void {
   }));
   ipcMain.handle('settings:load', () => (policy.disableUpdateCheck ? { ...settings.load(), checkUpdates: false } : settings.load()));
   ipcMain.handle('settings:save', (_e, value: AppSettings) => {
-    settings.save(value);
+    // The Default Session can hold a password too.
+    const noPasswords = policy.disableSavedPasswords && value.defaultSession;
+    settings.save(noPasswords ? { ...value, defaultSession: stripSecrets(value.defaultSession!) } : value);
     refreshTray();
     passphrases.setLifetime(settings.load().passphraseCacheMinutes);
     buildMenu(); // Alt-as-Meta or the custom menu may have changed
