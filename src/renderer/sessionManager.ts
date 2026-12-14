@@ -11,6 +11,8 @@ export interface SessionManagerEvents {
   sftp(session: SessionConfig): void;
   edit(session: SessionConfig): void;
   create(folderId: string): void;
+  /** Change settings on several sessions at once. */
+  bulkEdit(sessions: SessionConfig[]): void;
 }
 
 export class SessionManager {
@@ -75,6 +77,12 @@ export class SessionManager {
   async saveSession(session: SessionConfig, folderId = this.targetFolderId()): Promise<void> {
     upsertSession(this.tree, folderId, session);
     this.selectedId = session.id;
+    await this.persist();
+  }
+
+  /** Saves changed copies of existing sessions in one write. */
+  async saveSessions(list: SessionConfig[]): Promise<void> {
+    for (const s of list) upsertSession(this.tree, this.tree.root.id, s);
     await this.persist();
   }
 
@@ -210,6 +218,7 @@ export class SessionManager {
         ]
       : [
           listSessions(node).length ? item(`Connect All (${listSessions(node).length})`, () => this.events.connectAll(listSessions(node))) : null,
+          listSessions(node).length > 1 ? item(`Edit All Sessions (${listSessions(node).length})...`, () => this.events.bulkEdit(listSessions(node))) : null,
           listSessions(node).length ? h('hr') : null,
           item('New Session...', () => this.events.create(folderId)),
           item('New Folder...', () => void this.newFolder(folderId)),

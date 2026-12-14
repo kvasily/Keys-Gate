@@ -189,8 +189,14 @@ export function workspaceSession(tab: WorkspaceTab, saved: SessionConfig[]): Ses
   return (tab.sessionId && saved.find((s) => s.id === tab.sessionId)) || tab.session;
 }
 
+/** A session without any saved secret: password, proxy password, secret logon steps. */
 export function stripSecrets(s: SessionConfig): SessionConfig {
-  return { ...s, encryptedPassword: undefined, proxy: s.proxy ? { ...s.proxy, encryptedPassword: undefined } : undefined };
+  return {
+    ...s,
+    encryptedPassword: undefined,
+    proxy: s.proxy ? { ...s.proxy, encryptedPassword: undefined } : undefined,
+    logonActions: s.logonActions?.map((a) => (a.encryptedSend ? { expect: a.expect, send: a.send } : a)),
+  };
 }
 
 export function parseWorkspaces(raw: unknown): Workspace[] {

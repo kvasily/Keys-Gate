@@ -27,6 +27,7 @@ import { DEFAULT_LOG, expandLogPath, type AppSettings } from '../shared/producti
 import { buildExport, mergeLogins, mergeSettings, parseExport, parseSshConfig, reidentify } from '../shared/importExport';
 import { addFolder, listSessions } from '../shared/tree';
 import { TransferController, type TransferAction } from './transfers';
+import { LogonRunner } from '../shared/sessionTools';
 
 const APP_NAME = 'SecureKeyRT';
 app.setName(APP_NAME);
@@ -46,6 +47,8 @@ const pending = new Map<string, (answer: unknown) => void>();
 const sftpState = new Map<string, { fs: RemoteFs; queue: TransferQueue }>();
 /** ZMODEM / XMODEM / YMODEM state for each terminal connection. */
 const transfers = new Map<string, TransferController>();
+/** Logon actions still waiting for their prompts. */
+const logons = new Map<string, LogonRunner>();
 
 function downloadDir(): string {
   return settings.load().transfer.downloadDir || app.getPath('downloads');
@@ -94,6 +97,14 @@ function ask<T>(owner: WebContents, channel: string, payload: { requestId: strin
   });
 }
 
+function decryptSecret(enc: string): string | null {
+  try {
+    return safeStorage.isEncryptionAvailable() ? safeStorage.decryptString(Buffer.from(enc, 'base64')) : null;
+  } catch {
+    return null; // saved on another machine or user account
+  }
+}
+
 const hostDelivery = new WeakMap<WebContents, (id: string, data: Uint8Array) => void>();
 
 function hostFor(owner: WebContents): ConnectionHost {
@@ -104,6 +115,7 @@ function hostFor(owner: WebContents): ConnectionHost {
     send('conn:data', id, data);
     loggers.get(id)?.write(data);
     scripts.get(id)?.feed(data);
+    logons.get(id)?.feed(data);
   };
   hostDelivery.set(owner, deliver);
   return {
@@ -111,13 +123,7 @@ function hostFor(owner: WebContents): ConnectionHost {
     trustHostKey: (h, p, t, f) => knownHosts.trust(h, p, t, f),
     askHostKey: (prompt) => ask<HostKeyDecision>(owner, 'prompt:host-key', prompt),
     askCredentials: (prompt) => ask<string[] | null>(owner, 'prompt:credentials', prompt),
-    decryptPassword: (enc) => {
-      try {
-        return safeStorage.isEncryptionAvailable() ? safeStorage.decryptString(Buffer.from(enc, 'base64')) : null;
-      } catch {
-        return null; // saved on another machine or user account: ask instead
-      }
-    },
+    decryptPassword: (enc) => decryptSecret(enc),
     resolveSession: (id) => {
       const s = listSessions(sessions.load().root).find((x) => x.id === id);
       return s && withLogin(s);
@@ -137,6 +143,19 @@ function hostFor(owner: WebContents): ConnectionHost {
         const r = startLogger(id, session, path);
         send('log:status', id, r.ok ? path : null, r.ok ? undefined : r.error);
       }
+      if (status === 'connected' && session?.logonActions?.length && !(connections.get(id)?.conn as SshConnection | undefined)?.sftp) {
+        logons.get(id)?.stop();
+        const runner = new LogonRunner(session.logonActions, {
+          send: (text) => connections.get(id)?.conn.write(text),
+          decrypt: (enc) => decryptSecret(enc),
+          done: (error) => {
+            if (logons.get(id) === runner) logons.delete(id);
+            if (error) deliver(id, Buffer.from(`\r\n\x1b[33m${error}\x1b[0m\r\n`));
+          },
+        });
+        logons.set(id, runner);
+        runner.start();
+      }
       if (status === 'connected' && session?.logonScript && !(connections.get(id)?.conn as SshConnection | undefined)?.sftp) {
         const r = startScript(id, session.logonScript);
         if (!r.ok) send('script:status', id, basename(session.logonScript), 'error', r.error);
@@ -145,6 +164,8 @@ function hostFor(owner: WebContents): ConnectionHost {
         scripts.get(id)?.stop('The session disconnected.');
         if (loggers.has(id)) { stopLogger(id); send('log:status', id, null); }
         connections.delete(id);
+        logons.get(id)?.stop();
+        logons.delete(id);
         transfers.get(id)?.dispose();
         transfers.delete(id);
         sftpState.get(id)?.queue.cancelAll();
@@ -557,11 +578,16 @@ function buildMenu(): void {
       submenu: [
         { label: 'Key Manager...', accelerator: 'Alt+K', click: act('key-manager') },
         { label: 'Saved Logins...', click: act('saved-logins') },
+        { label: 'Default Session...', click: act('default-session') },
+        { label: 'Edit Several Sessions...', click: act('bulk-edit') },
         { label: 'Forget Cached Key Passphrases', click: act('forget-passphrases') },
         { label: 'Open SFTP Tab', accelerator: 'Alt+P', click: act('open-sftp') },
         { type: 'separator' },
         { label: 'Start or Stop Logging...', accelerator: 'Alt+L', click: act('toggle-logging') },
         { label: 'Open Log Folder', click: () => { mkdirSync(logDir(), { recursive: true }); void shell.openPath(logDir()); } },
+        { type: 'separator' },
+        { label: 'Command Manager...', click: act('command-manager') },
+        { label: 'Send Saved Command...', accelerator: 'CmdOrCtrl+Shift+Space', click: act('command-picker') },
         { type: 'separator' },
         { label: 'Run Script...', accelerator: 'Alt+S', click: act('run-script') },
         { label: 'Stop Script', click: act('stop-script') },
@@ -593,6 +619,9 @@ function buildMenu(): void {
     {
       label: '&Window',
       submenu: [
+        { label: 'Active Sessions...', accelerator: 'CmdOrCtrl+Shift+S', click: act('active-sessions') },
+        { label: 'Go to Connect Bar', accelerator: 'CmdOrCtrl+Shift+O', click: act('focus-connect-bar') },
+        { type: 'separator' },
         { label: 'Next Tab', accelerator: 'Ctrl+Tab', click: act('next-tab') },
         { label: 'Previous Tab', accelerator: 'Ctrl+Shift+Tab', click: act('prev-tab') },
       ],

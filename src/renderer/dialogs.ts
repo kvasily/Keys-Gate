@@ -127,7 +127,7 @@ const AUTH_LABELS: Record<AuthMethod, string> = {
   password: 'Password',
   agent: 'SSH agent',
 };
-const TERM_TYPES = ['xterm-256color', 'xterm', 'vt100', 'vt102', 'vt220', 'ansi', 'linux', 'screen-256color'];
+export const TERM_TYPES = ['xterm-256color', 'xterm', 'vt100', 'vt102', 'vt220', 'ansi', 'linux', 'screen-256color'];
 
 export interface SessionDialogResult {
   session: SessionConfig;
@@ -137,7 +137,8 @@ export interface SessionDialogResult {
 
 /**
  * Session properties. mode 'quick' offers Connect with an optional Save; mode 'edit' saves only;
- * mode 'new' saves, with an extra Save and Connect.
+ * mode 'new' saves, with an extra Save and Connect. mode 'default' edits the default session
+ * template: no host or name, and nothing is required.
  */
 export interface SessionDialogDeps {
   encrypt: (plain: string) => Promise<string | null>;
@@ -170,7 +171,7 @@ const joinArgs = (args: string[]) => args.map((a) => (/\s/.test(a) || !a ? `"${a
 
 export function sessionDialog(
   initial: SessionConfig,
-  mode: 'quick' | 'edit' | 'new',
+  mode: 'quick' | 'edit' | 'new' | 'default',
   deps: SessionDialogDeps,
 ): Promise<SessionDialogResult | null> {
   const { encrypt, chooseKey, listSerial = async () => [], listShells = async () => [], savedSessions = [], savedLogins = [] } = deps;
@@ -236,6 +237,27 @@ export function sessionDialog(
     const keepAlive = el('input', { type: 'number', value: s.keepAliveSeconds, min: 0, max: 3600 });
     const logonScript = el('input', { type: 'text', value: s.logonScript ?? '', spellcheck: 'false', placeholder: 'Full path to a .js file (optional)' });
     const saveQuick = el('input', { type: 'checkbox', checked: false });
+    // Logon actions: wait for text, then send (a secret is encrypted when saved).
+    type ActionRow = { expect: HTMLInputElement; send: HTMLInputElement; secret: HTMLInputElement; encrypted?: string; row: HTMLElement };
+    const actionRows: ActionRow[] = [];
+    const actionTable = h('div', { class: 'la-table' });
+    const addAction = (a?: { expect: string; send?: string; encryptedSend?: string }) => {
+      const r: ActionRow = {
+        expect: el('input', { type: 'text', value: a?.expect ?? '', spellcheck: 'false', placeholder: 'e.g. login: (empty: no wait)' }),
+        send: el('input', { type: 'text', value: a?.encryptedSend ? '' : (a?.send ?? ''), spellcheck: 'false', placeholder: a?.encryptedSend ? '(saved secret, type to replace)' : 'e.g. admin\\r' }),
+        secret: el('input', { type: 'checkbox', checked: !!a?.encryptedSend, title: 'Secret: encrypted with your OS keychain, sent followed by Enter' }),
+        encrypted: a?.encryptedSend,
+        row: h('div', { class: 'la-row' }),
+      };
+      const mask = () => (r.send.type = r.secret.checked ? 'password' : 'text');
+      r.secret.onchange = mask;
+      mask();
+      r.row.append(r.expect, r.send, h('label', { class: 'inline' }, r.secret, 'Secret'),
+        h('button', { class: 'icon-btn', title: 'Remove', onclick: () => { actionRows.splice(actionRows.indexOf(r), 1); r.row.remove(); } }, '×'));
+      actionRows.push(r);
+      actionTable.append(r.row);
+    };
+    for (const a of s.logonActions ?? []) addAction(a);
     const agentFwd = el('input', { type: 'checkbox', checked: !!s.agentForwarding });
     const x11On = el('input', { type: 'checkbox', checked: !!s.x11?.enabled });
     const x11Display = el('input', { type: 'text', value: s.x11?.display ?? '', spellcheck: 'false', placeholder: 'Default: $DISPLAY, or localhost:0.0 on Windows' });
@@ -397,8 +419,9 @@ export function sessionDialog(
       Connection: h('div', { class: 'form-grid' },
         h('label', {}, 'Protocol'), protocol,
         ...netRows, userRow, ...serialRows, ...localRows,
-        mode !== 'quick' ? h('label', {}, 'Session name') : null, mode !== 'quick' ? name : null,
-        mode !== 'quick' ? h('label', {}, 'Description') : null, mode !== 'quick' ? description : null,
+        mode === 'edit' || mode === 'new' ? h('label', {}, 'Session name') : null, mode === 'edit' || mode === 'new' ? name : null,
+        mode === 'edit' || mode === 'new' ? h('label', {}, 'Description') : null, mode === 'edit' || mode === 'new' ? description : null,
+        mode === 'default' ? h('span', { class: 'full muted small' }, 'New sessions and Quick Connect start from these settings. Host, name, serial port, local shell, saved password and port forwards are set per session.') : null,
         mode === 'quick' ? h('label', {}, 'Save session') : null,
         mode === 'quick' ? h('div', { class: 'inline' }, saveQuick, h('span', {}, 'Add to the session manager')) : null),
       Authentication: h('div', { class: 'form-grid' },
@@ -434,7 +457,12 @@ export function sessionDialog(
         h('span', { class: 'full', style: 'color: var(--muted)' }, '0 turns keepalive off.'),
         ...reconnectRow,
         h('label', {}, 'Logon script'), logonScript,
-        h('span', {}), h('span', { class: 'muted small' }, 'Runs after connecting. See docs/scripting.md for the script API.')),
+        h('span', {}), h('span', { class: 'muted small' }, 'Runs after connecting. See docs/scripting.md for the script API.'),
+        h('label', {}, 'Logon actions'), h('div', {},
+          h('div', { class: 'la-row la-head' }, h('span', {}, 'Wait for'), h('span', {}, 'Then send'), h('span', {}), h('span', {})),
+          actionTable,
+          h('button', { class: 'btn', onclick: () => addAction() }, 'Add step'),
+          h('div', { class: 'muted small' }, 'Run in order after connecting, without a script. Use \\r for Enter. Each step waits up to 30 seconds.'))),
     };
     const body = h('div', { class: 'dlg-body' });
     const tabs = h('div', { class: 'dlg-tabs' });
@@ -464,9 +492,9 @@ export function sessionDialog(
             localEcho: localEcho.checked,
           }
         : undefined;
-      if (serial && !serial.path) { show('Connection'); error.textContent = 'Enter a serial port.'; return null; }
+      if (serial && !serial.path && mode !== 'default') { show('Connection'); error.textContent = 'Enter a serial port.'; return null; }
       if (serial && !(serial.baudRate > 0)) { show('Connection'); error.textContent = 'Enter a baud rate.'; return null; }
-      if (isNet && !hostname) { show('Connection'); error.textContent = 'Enter a hostname.'; return null; }
+      if (isNet && !hostname && mode !== 'default') { show('Connection'); error.textContent = 'Enter a hostname.'; return null; }
       if (isNet && (!Number.isInteger(p) || p < 1 || p > 65535)) { show('Connection'); error.textContent = 'Port must be 1 to 65535.'; return null; }
       let proxy: ProxyConfig | undefined;
       const pt = proxyType.value as ProxyType;
@@ -505,6 +533,15 @@ export function sessionDialog(
           if (problem) { show('Port Forwarding'); error.textContent = problem; return null; }
         }
       }
+      const logonActions: { expect: string; send?: string; encryptedSend?: string }[] = [];
+      for (const r of actionRows) {
+        const expect = r.expect.value, send = r.send.value;
+        if (r.secret.checked) {
+          const encryptedSend = send ? (await encrypt(send)) ?? undefined : r.encrypted;
+          if (!encryptedSend) { show('Advanced'); error.textContent = send ? 'This system has no keychain available, so the secret cannot be saved securely.' : 'Type the secret to send.'; return null; }
+          logonActions.push({ expect, encryptedSend, send: '\\r' });
+        } else if (expect || send) logonActions.push({ expect, send });
+      }
       let encryptedPassword = savePw.checked ? s.encryptedPassword : undefined;
       if (savePw.checked && password.value) {
         encryptedPassword = (await encrypt(password.value)) ?? undefined;
@@ -532,6 +569,7 @@ export function sessionDialog(
         loginId: pr === 'ssh2' || pr === 'telnet' || pr === 'rlogin' ? loginSel.value || undefined : undefined,
         keepAliveSeconds: Math.max(0, Number(keepAlive.value) || 0),
         logonScript: logonScript.value.trim() || undefined,
+        logonActions: logonActions.length ? logonActions : undefined,
         terminal: {
           ...s.terminal,
           terminalType: termType.value,
@@ -549,11 +587,15 @@ export function sessionDialog(
     body.addEventListener('keydown', (e) => {
       if (e.key === 'Enter' && (e.target as HTMLElement).tagName === 'INPUT') {
         e.preventDefault();
-        void finish(mode !== 'edit', mode !== 'quick')();
+        void finish(mode === 'new' || mode === 'quick', mode !== 'quick')();
       }
     });
     show('Connection');
-    const title = mode === 'quick' ? 'Quick Connect' : mode === 'new' ? 'New Session' : `Session Properties: ${s.name}`;
+    const title = mode === 'quick' ? 'Quick Connect' : mode === 'new' ? 'New Session' : mode === 'default' ? 'Default Session' : `Session Properties: ${s.name}`;
+    if (mode === 'default') {
+      for (const r of [...netRows.slice(0, 1), ...serialRows.slice(0, 1)]) r.style.display = 'none';
+      fwdTable.style.display = 'none';
+    }
     return [
       h('div', { class: 'dlg-title' }, title),
       tabs,

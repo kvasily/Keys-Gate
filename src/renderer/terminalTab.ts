@@ -24,6 +24,8 @@ export class TerminalTab {
   connectionId: string | null = null;
   status: ConnectionStatus = 'disconnected';
   statusMessage = '';
+  /** When the current connection came up (ms since 1970), for the Active Sessions list. */
+  connectedAt: number | null = null;
   private readonly fit = new FitAddon();
   readonly search = new SearchAddon();
   private readonly dot: HTMLSpanElement;
@@ -208,6 +210,8 @@ export class TerminalTab {
   }
 
   setStatus(status: ConnectionStatus, message = ''): void {
+    if (status === 'connected' && this.status !== 'connected') this.connectedAt = Date.now();
+    else if (status !== 'connected') this.connectedAt = null;
     const was = this.status;
     this.status = status;
     this.statusMessage = message;
