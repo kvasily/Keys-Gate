@@ -25,6 +25,7 @@ import { terminalIo } from './cliTerminal';
 import { RemoteFs, TransferQueue, listLocal, localMkdir, localRemove, localRename, localRoots } from './fileOps';
 import { SshConnection } from './sshConnection';
 import { Tn3270Connection } from './tn3270Connection';
+import { resolveLanguage, translate, translateMenuLabel, type Language } from '../shared/i18n';
 import type { IndFileOptions } from '../shared/indFile';
 import { isSafeName, type TransferRequest } from '../shared/sftp';
 import type { LaunchPayload, Result, ScriptConnectRequest } from '../shared/api';
@@ -1030,7 +1031,31 @@ function buildMenu(): void {
     });
     strip(template);
   }
+  localizeMenu(template, uiLanguage());
   Menu.setApplicationMenu(Menu.buildFromTemplate(template));
+}
+
+/** The interface language from settings ("auto" follows the system). */
+function uiLanguage(): Language {
+  return resolveLanguage(settings.load().language, app.getLocale());
+}
+
+const ROLE_LABELS: Record<string, string> = {
+  undo: 'Undo', redo: 'Redo', cut: 'Cut', copy: 'Copy', paste: 'Paste', selectAll: 'Select All', togglefullscreen: 'Toggle Full Screen',
+  toggleDevTools: 'Toggle Developer Tools', minimize: 'Minimize', close: 'Close', reload: 'Reload', quit: 'Exit',
+};
+
+/** Translates menu labels in place (roles without labels get one, so they translate too). */
+function localizeMenu(items: MenuItemConstructorOptions[], lang: Language): void {
+  if (lang === 'en') return;
+  for (const i of items) {
+    if (!i.label && i.role && ROLE_LABELS[i.role]) i.label = ROLE_LABELS[i.role];
+    if (i.label) {
+      const about = /^About (.+)$/.exec(i.label);
+      i.label = about ? `${about[1]} ${translate(lang, 'About')}` : translateMenuLabel(lang, i.label);
+    }
+    if (Array.isArray(i.submenu)) localizeMenu(i.submenu as MenuItemConstructorOptions[], lang);
+  }
 }
 
 function createWindow(): void {

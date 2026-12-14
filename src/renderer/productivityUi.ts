@@ -3,7 +3,9 @@ import { commandKeymaps, type SavedCommand } from '../shared/sessionTools';
 import type { SessionConfig } from '../shared/types';
 import type { AppSettings, ButtonDef, KeywordRule } from '../shared/productivity';
 import { compileKeywords, splitArgs, unescapeSendText } from '../shared/productivity';
-import { confirmDialog, modal } from './dialogs';
+import { alertDialog, confirmDialog, modal } from './dialogs';
+import { currentLanguage, startLocalizing } from './localize';
+import { LANGUAGES, resolveLanguage, type LanguageSetting } from '../shared/i18n';
 import { h, uid } from './dom';
 import { SCHEMES } from '../shared/themes';
 import { describeTarget, DEFAULT_BEHAVIOR, DEFAULT_WEB_SEARCH, KEYMAP_PRESETS, webSearchLink, MAPPABLE_ACTIONS, keyCombo, type KeyMapping, type TerminalBehavior } from '../shared/terminalPrefs';
@@ -351,7 +353,10 @@ export class ProductivityUi {
   // ---------- appearance ----------
 
   async editAppearance(): Promise<void> {
-    const result = await modal<{ scheme: string; ui: AppSettings['uiTheme'] } | null>((done) => {
+    const result = await modal<{ scheme: string; ui: AppSettings['uiTheme']; language: LanguageSetting } | null>((done) => {
+      const language = h('select', {},
+        h('option', { value: 'auto', selected: !this.settings.language || this.settings.language === 'auto' }, 'Match the system'),
+        ...LANGUAGES.map((l) => h('option', { value: l.id, selected: this.settings.language === l.id, 'data-no-i18n': '' }, l.name)));
       let scheme = this.settings.terminalScheme;
       const ui = h('select', {},
         h('option', { value: 'dark', selected: this.settings.uiTheme === 'dark' }, 'Dark'),
@@ -371,12 +376,12 @@ export class ProductivityUi {
       return [
         h('div', { class: 'dlg-title' }, 'Appearance'),
         h('div', { class: 'dlg-body' },
-          h('div', { class: 'form-grid' }, h('label', {}, 'App theme'), ui),
+          h('div', { class: 'form-grid' }, h('label', {}, 'App theme'), ui, h('label', {}, 'Language'), language),
           h('p', { class: 'muted', style: 'margin-top:12px' }, 'Terminal colors (sessions can choose their own on the Terminal page):'),
           list),
         h('div', { class: 'dlg-foot' },
           h('button', { class: 'btn', onclick: () => done(null) }, 'Cancel'),
-          h('button', { class: 'btn primary', onclick: () => done({ scheme, ui: ui.value as AppSettings['uiTheme'] }) }, 'OK')),
+          h('button', { class: 'btn primary', onclick: () => done({ scheme, ui: ui.value as AppSettings['uiTheme'], language: language.value as LanguageSetting }) }, 'OK')),
       ];
     }, null);
     if (!result) {
@@ -385,6 +390,13 @@ export class ProductivityUi {
     }
     this.settings.terminalScheme = result.scheme;
     this.settings.uiTheme = result.ui;
+    const before = resolveLanguage(this.settings.language, navigator.language);
+    this.settings.language = result.language === 'auto' ? undefined : result.language;
+    const after = resolveLanguage(this.settings.language, navigator.language);
+    if (after !== before) {
+      if (currentLanguage() === 'en') startLocalizing(after); // English to another language works at once
+      else void alertDialog('Language', 'Restart the app to finish changing the language. The menus have changed already.');
+    }
     this.onAppearance(result.scheme, result.ui);
     await this.save();
   }
