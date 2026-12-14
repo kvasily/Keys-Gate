@@ -1,0 +1,28 @@
+name: Release
+# Builds installers and publishes them to a draft GitHub release when a version tag is pushed
+# (for example v0.2.0). The in-app updater reads releases from here once they are published.
+on:
+  push:
+    tags: ['v*']
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ${{ matrix.os }}
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - run: npm run build
+      - run: npx electron-builder --publish always
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          # Unsigned builds: macOS updates need a signed app, so Mac users update by downloading.
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'

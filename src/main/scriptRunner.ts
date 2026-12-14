@@ -14,6 +14,8 @@ export interface ScriptHost {
   /** Opens a tab for a saved session name or a target such as user@host; resolves with its id once connected. */
   connect?(target: string, timeoutMs: number): Promise<string>;
   disconnect?(connectionId: string): void;
+  /** SFTP over a tab's SSH connection (the script's own when no id is given). */
+  sftp?(op: string, args: string[], connectionId?: string): Promise<unknown>;
   clipboardRead?(): string | Promise<string>;
   clipboardWrite?(text: string): void;
 }
@@ -54,6 +56,10 @@ const call = (op, args) => new Promise((resolve, reject) => {
 const log = (...a) => parentPort.postMessage({ op: 'log', args: [a.map((x) => typeof x === 'string' ? x : JSON.stringify(x)).join(' ')] });
 const fs = require('node:fs/promises');
 const pat = (p) => p instanceof RegExp ? { source: p.source, flags: p.flags } : String(p);
+const sftpCalls = (tid) => Object.freeze(Object.fromEntries(
+  ['list', 'upload', 'download', 'mkdir', 'remove', 'rename', 'exists', 'stat', 'realpath']
+    .map((op) => [op, (...a) => call('sftp', [op, a.map(String), tid])]),
+));
 // Calls that work on one tab; tid null is the tab the script was started in.
 const tabCalls = (tid) => ({
   send: (text) => call('send', [String(text), tid]),
@@ -61,6 +67,7 @@ const tabCalls = (tid) => ({
   waitFor: (pattern, timeoutMs = 0) => call('waitFor', [pat(pattern), Number(timeoutMs) || 0, tid]),
   screen: () => call('screen', [tid]),
   disconnect: () => call('disconnect', [tid]),
+  sftp: sftpCalls(tid),
 });
 const tabObject = (info) => Object.freeze({ ...info, ...tabCalls(info.id) });
 const skrt = Object.freeze({
@@ -217,6 +224,11 @@ export class ScriptRun {
           const id = (args[0] as string | null) ?? this.homeId;
           this.host.disconnect?.(id);
           return this.reply(m.id, true);
+        }
+        case 'sftp': {
+          if (!this.host.sftp) throw new Error('SFTP is not available here.');
+          const id = (args[2] as string | null) ?? this.homeId;
+          return this.reply(m.id, await this.host.sftp(String(args[0]), (args[1] as string[]) ?? [], id === this.homeId ? undefined : id));
         }
         case 'clipboardRead':
           return this.reply(m.id, (await this.host.clipboardRead?.()) ?? '');
