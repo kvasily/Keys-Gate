@@ -4,7 +4,7 @@ A free, open-source, cross-platform SSH and terminal client with a session manag
 
 ![SecureKeyRT connected to a session](docs/screenshot.png)
 
-> **Status:** phases 1 to 26 are implemented. Expect rough edges. Expect breaking changes.
+> **Status:** phases 1 to 27 are implemented. Expect rough edges. Expect breaking changes.
 
 ## Features
 
@@ -69,7 +69,7 @@ Available now:
 - **TFTP server** (Tools > TFTP Server): serve a folder to routers, switches and phones for firmware and config files, with optional uploads, the blksize, tsize and timeout options, a live request log, and a status bar note while it runs. Requests can't reach outside the folder
 - **Printing** (File > Print Screen, Ctrl+Shift+P, and Print Selection) through the system print dialog. Hosts can print too (ESC [ 5 i … ESC [ 4 i and auto print); that output is kept off the screen and each job opens the print dialog. Turn it off in Tools > Terminal Options
 - **Accessibility**: View > Screen Reader Mode (Ctrl+Alt+R) lets NVDA, JAWS, VoiceOver and Orca read terminal output, and status messages are announced
-- **Answerback** (session Terminal page): the text sent when a host asks for the terminal's identity (ENQ)
+- **Answerback** (session Terminal page): the text sent when a host asks for the terminal's identity (ENQ); %n, %h, %u and %p insert the session name, host, username and port
 - **Hex view** (View > Hex View, Ctrl+Shift+H): a live hex and text dump of the bytes a session receives, for debugging devices and escape sequences
 - **Send Break** (Transfer > Send Break, Ctrl+Shift+B) for serial ports, Telnet and SSH (RFC 4335, for console servers that pass it on to a serial port). Serial sessions can also choose what Enter sends (CR, LF or CR LF) and turn on local echo
 - **Button bar** (View > Button Bar, Alt+B): your own buttons that send text, such as commands or key sequences, to the active session or all sessions, or run a script file
@@ -119,7 +119,8 @@ Available now:
 | 23 | TN3270 mainframe sessions *(done)* |
 | 24 | Sign-in prompts in the terminal, line and letter spacing, IND$FILE transfers *(done)* |
 | 25 | Interface translations (Japanese) *(done)* |
-| 26 | FTP/FTPS in the file browser, TN3270 printer sessions *(this release)* |
+| 26 | FTP/FTPS in the file browser, TN3270 printer sessions *(done)* |
+| 27 | Answerback variables, more key mapping presets *(this release)* |
 
 RLogin servers usually only accept clients from a reserved source port (below 1024). SecureKeyRT tries one first, which works on Windows or with elevated rights, and falls back to a normal port otherwise.
 
