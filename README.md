@@ -145,7 +145,7 @@ node scripts/dev-ssh-server.mjs
 
 ### Command line
 
-`bin/keysgate` (`bin\kg.cmd` on Windows; installed copies have it in the app's `resources/bin` folder) runs the app without a window:
+`bin/keysgate` (`bin\keysgate.cmd` on Windows; installed copies have it in the app's `resources/bin` folder) runs the app without a window:
 
 ```sh
 keysgate list                                   # saved sessions, as Folder/Name
