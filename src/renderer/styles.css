@@ -151,7 +151,9 @@ dialog::backdrop { background: #0008; }
 .fp { font-family: Consolas, Menlo, monospace; background: var(--bg); padding: 6px 8px; border-radius: 4px; word-break: break-all; }
 .warn-box { border-left: 3px solid var(--danger); background: #e06c6c1a; padding: 8px 10px; border-radius: 4px; }
 
-.dlg-tabs { display: flex; gap: 2px; padding: 0 16px; border-bottom: 1px solid var(--border); }
+.dlg-tabs { display: flex; flex-wrap: wrap; gap: 2px; padding: 0 16px; border-bottom: 1px solid var(--border); }
+.dlg-tabs button { white-space: nowrap; }
+dialog:has(.dlg-tabs) { max-width: 700px; }
 .dlg-tabs button { padding: 8px 12px; background: none; border: none; border-bottom: 2px solid transparent; color: var(--muted); cursor: pointer; }
 .dlg-tabs button.active { color: var(--text); border-bottom-color: var(--accent); }
 .form-grid { display: grid; grid-template-columns: 130px 1fr; gap: 8px 12px; align-items: center; }
