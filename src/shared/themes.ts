@@ -90,6 +90,11 @@ export function allSchemes(): ColorScheme[] {
   return [...SCHEMES, ...customSchemes];
 }
 
+/** Is there a scheme with this id (built in, or made by the user and not deleted)? */
+export function hasScheme(id: string | undefined): boolean {
+  return !!id && allSchemes().some((s) => s.id === id);
+}
+
 export function isBuiltinScheme(id: string): boolean {
   return SCHEMES.some((s) => s.id === id);
 }
