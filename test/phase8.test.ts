@@ -1,4 +1,5 @@
 // Saved logins, passphrase cache, and installing a public key over SFTP.
+import { keyPair } from './helpers/keys';
 import { afterEach, describe, expect, it } from 'vitest';
 import { mkdtempSync, readFileSync, writeFileSync, mkdirSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -14,7 +15,7 @@ import { SshConnection } from '../src/main/sshConnection';
 import type { ConnectionHost } from '../src/main/connection';
 import { newSession, type ConnectionStatus } from '../src/shared/types';
 
-const hostKey = utils.generateKeyPairSync('ed25519').private;
+const hostKey = keyPair('ed25519').private;
 const closers: (() => void)[] = [];
 afterEach(() => { while (closers.length) closers.pop()!(); });
 
@@ -112,7 +113,7 @@ describe('install public key', () => {
     const conn = new SshConnection('c', newSession({ id: 's', host: '127.0.0.1', port, username: 'alice', authMethods: ['password'] }), t.h, undefined, 'sftp');
     conn.connect();
     await t.until(() => !!conn.sftp);
-    const pub = utils.generateKeyPairSync('ed25519', { comment: 'me@laptop' }).public;
+    const pub = keyPair('ed25519', { comment: 'me@laptop' }).public;
     const first = await installPublicKey(conn.sftp!, pub);
     expect(first).toMatchObject({ added: true, path: '/.ssh/authorized_keys' });
     expect(readFileSync(join(root, '.ssh/authorized_keys'), 'utf8')).toBe(pub.trim() + '\n');
@@ -135,7 +136,7 @@ describe('encrypted keys', () => {
   it('asks for a passphrase once, retries a wrong one, then uses the cache', { timeout: 30000 }, async () => {
     const dir = mkdtempSync(join(tmpdir(), 'skrt-keys-'));
     mkdirSync(dir, { recursive: true });
-    const pair = utils.generateKeyPairSync('ed25519', { passphrase: 'open sesame', cipher: 'aes256-ctr', rounds: 4 });
+    const pair = keyPair('ed25519', { passphrase: 'open sesame', cipher: 'aes256-ctr', rounds: 4 });
     const keyPath = join(dir, 'id_ed25519');
     writeFileSync(keyPath, pair.private);
     const pubBlob = Buffer.from(pair.public.split(' ')[1], 'base64');
