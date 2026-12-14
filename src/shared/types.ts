@@ -145,6 +145,8 @@ export interface SessionConfig {
   agentForwarding?: boolean;
   /** JavaScript file to run after connecting. */
   logonScript?: string;
+  /** Wait-for-text / send steps run after connecting (no scripting needed). */
+  logonActions?: import('./sessionTools').LogonAction[];
   logging?: import('./productivity').LogOptions;
   forwards?: PortForward[];
   local?: LocalShellOptions;

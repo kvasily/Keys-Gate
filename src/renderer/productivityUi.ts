@@ -1,4 +1,6 @@
 // Button bar, command window, and the dialogs that edit buttons and keyword rules.
+import { commandKeymaps, type SavedCommand } from '../shared/sessionTools';
+import type { SessionConfig } from '../shared/types';
 import type { AppSettings, ButtonDef, KeywordRule } from '../shared/productivity';
 import { compileKeywords, unescapeSendText } from '../shared/productivity';
 import { confirmDialog, modal } from './dialogs';
@@ -70,6 +72,30 @@ export class ProductivityUi {
 
   get keymap(): KeyMapping[] {
     return this.settings?.keymap ?? [];
+  }
+
+  /** Key mappings plus the keys of saved commands; the user's own mappings win. */
+  get effectiveKeymap(): KeyMapping[] {
+    return [...this.keymap, ...commandKeymaps(this.commands)];
+  }
+
+  get commands(): SavedCommand[] {
+    return this.settings?.commands ?? [];
+  }
+
+  async setCommands(list: SavedCommand[]): Promise<void> {
+    this.settings.commands = list;
+    await this.save();
+    this.onBehaviorChange();
+  }
+
+  get defaultSession(): SessionConfig | undefined {
+    return this.settings?.defaultSession;
+  }
+
+  async setDefaultSession(s: SessionConfig): Promise<void> {
+    this.settings.defaultSession = s;
+    await this.save();
   }
 
   get restoreTabs(): boolean {

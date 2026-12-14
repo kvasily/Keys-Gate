@@ -1,4 +1,5 @@
 // Pure logic for logging, keyword highlighting and button bar text.
+import { normaliseCommands } from './sessionTools';
 import { DEFAULT_BEHAVIOR, normaliseBehavior, type KeyMapping, type TerminalBehavior } from './terminalPrefs';
 
 export interface LogOptions {
@@ -52,6 +53,10 @@ export interface AppSettings {
   /** Reopen the tabs that were open when the app last closed. */
   restoreTabs: boolean;
   transfer: TransferSettings;
+  /** Template that new sessions start from (host-specific fields are ignored). */
+  defaultSession?: import('./types').SessionConfig;
+  /** The command library (Tools > Command Manager). */
+  commands: import('./sessionTools').SavedCommand[];
 }
 
 export interface TransferSettings {
@@ -82,6 +87,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   commandTarget: 'current',
   restoreTabs: false,
   transfer: DEFAULT_TRANSFER,
+  commands: [],
 };
 
 export function normaliseSettings(raw: unknown): AppSettings {
@@ -95,6 +101,7 @@ export function normaliseSettings(raw: unknown): AppSettings {
     behavior: normaliseBehavior(r.behavior),
     keymap: Array.isArray(r.keymap) ? r.keymap.filter((m) => m && typeof m.key === 'string' && (m.kind === 'send' || m.kind === 'action')) : [],
     transfer: { ...DEFAULT_TRANSFER, ...(r.transfer ?? {}) },
+    commands: normaliseCommands(r.commands),
     // Older settings only had "send to all" on or off.
     commandTarget: typeof r.commandTarget === 'string' ? r.commandTarget : r.commandSendToAll ? 'all' : 'current',
   };
