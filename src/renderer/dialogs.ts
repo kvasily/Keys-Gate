@@ -1,7 +1,6 @@
 // Modal dialogs: all built on one <dialog> element, one at a time, queued.
-import type { HostKeyDecision } from '../main/sshConnection';
-import type { AuthMethod, CredentialPrompt, HostKeyPrompt, SessionConfig } from '../shared/types';
-import { newSession } from '../shared/types';
+import type { AuthMethod, CredentialPrompt, HostKeyDecision, HostKeyPrompt, Protocol, SerialOptions, SessionConfig } from '../shared/types';
+import { DEFAULT_PORTS, DEFAULT_SERIAL, PROTOCOL_LABELS, newSession } from '../shared/types';
 import { h } from './dom';
 
 const dlg = () => document.getElementById('dialog') as HTMLDialogElement;
@@ -128,6 +127,7 @@ export function sessionDialog(
   mode: 'quick' | 'edit' | 'new',
   encrypt: (plain: string) => Promise<string | null>,
   chooseKey: () => Promise<string | null>,
+  listSerial: () => Promise<{ path: string; description: string }[]> = async () => [],
 ): Promise<SessionDialogResult | null> {
   return modal<SessionDialogResult | null>((done) => {
     const s: SessionConfig = structuredClone(initial);
@@ -177,12 +177,47 @@ export function sessionDialog(
     const keepAlive = el('input', { type: 'number', value: s.keepAliveSeconds, min: 0, max: 3600 });
     const saveQuick = el('input', { type: 'checkbox', checked: false });
 
+    const protocol = el('select');
+    for (const [value, label] of Object.entries(PROTOCOL_LABELS)) protocol.append(h('option', { value, selected: value === s.protocol }, label));
+    const ser: SerialOptions = { ...DEFAULT_SERIAL, ...s.serial };
+    const serialPath = el('input', { type: 'text', value: ser.path, spellcheck: 'false', placeholder: 'COM3 or /dev/ttyUSB0', list: 'serial-ports' });
+    const serialList = h('datalist', { id: 'serial-ports' });
+    void listSerial().then((ports) => serialList.replaceChildren(...ports.map((p) => h('option', { value: p.path }, p.description || p.path))));
+    const choice = <T extends string | number>(values: T[], current: T) => {
+      const sel = el('select');
+      for (const v of values) sel.append(h('option', { value: String(v), selected: v === current }, String(v)));
+      return sel;
+    };
+    const baud = el('input', { type: 'number', value: ser.baudRate, min: 50, max: 4000000, list: 'baud-rates' });
+    const baudList = h('datalist', { id: 'baud-rates' }, ...[1200, 2400, 4800, 9600, 19200, 38400, 57600, 115200, 230400, 460800, 921600].map((b) => h('option', { value: b })));
+    const dataBits = choice([8, 7, 6, 5], ser.dataBits);
+    const parity = choice(['none', 'even', 'odd', 'mark', 'space'], ser.parity);
+    const stopBits = choice([1, 1.5, 2], ser.stopBits);
+    const flow = choice(['none', 'rtscts', 'xonxoff'], ser.flowControl);
+    const row = (label: string, field: Node) => h('div', { class: 'row' }, h('label', {}, label), field);
+    const netRows = [row('Hostname', host), row('Port', port)];
+    const userRow = row('Username', user);
+    const serialRows = [
+      row('Port', h('div', {}, serialPath, serialList)),
+      row('Baud rate', h('div', {}, baud, baudList)),
+      row('Data bits', dataBits), row('Parity', parity), row('Stop bits', stopBits), row('Flow control', flow),
+    ];
+    let currentProtocol = s.protocol;
+    const applyProtocol = () => {
+      const pr = protocol.value as Protocol;
+      if (Number(port.value) === DEFAULT_PORTS[currentProtocol] || !port.value) port.value = String(DEFAULT_PORTS[pr]);
+      currentProtocol = pr;
+      for (const r of netRows) r.hidden = pr === 'serial';
+      userRow.hidden = pr === 'serial' || pr === 'telnet';
+      for (const r of serialRows) r.hidden = pr !== 'serial';
+      for (const b of tabs.children) if (b.textContent === 'Authentication') (b as HTMLElement).hidden = pr !== 'ssh2';
+    };
+    protocol.onchange = applyProtocol;
+
     const pages: Record<string, HTMLElement> = {
       Connection: h('div', { class: 'form-grid' },
-        h('label', {}, 'Protocol'), h('span', {}, 'SSH2'),
-        h('label', {}, 'Hostname'), host,
-        h('label', {}, 'Port'), port,
-        h('label', {}, 'Username'), user,
+        h('label', {}, 'Protocol'), protocol,
+        ...netRows, userRow, ...serialRows,
         mode !== 'quick' ? h('label', {}, 'Session name') : null, mode !== 'quick' ? name : null,
         mode !== 'quick' ? h('label', {}, 'Description') : null, mode !== 'quick' ? description : null,
         mode === 'quick' ? h('label', {}, 'Save session') : null,
@@ -209,14 +244,29 @@ export function sessionDialog(
     };
     for (const key of Object.keys(pages)) tabs.append(h('button', { type: 'button', onclick: () => show(key) }, key));
     const error = h('div', { class: 'field-error' });
+    applyProtocol();
 
     const collect = async (): Promise<SessionConfig | null> => {
-      const hostname = host.value.trim();
-      const p = Number(port.value);
-      if (!hostname) { show('Connection'); error.textContent = 'Enter a hostname.'; return null; }
-      if (!Number.isInteger(p) || p < 1 || p > 65535) { show('Connection'); error.textContent = 'Port must be 1 to 65535.'; return null; }
+      const pr = protocol.value as Protocol;
+      const isSerial = pr === 'serial';
+      const hostname = isSerial ? '' : host.value.trim();
+      const p = isSerial ? 0 : Number(port.value);
+      const serial: SerialOptions | undefined = isSerial
+        ? {
+            path: serialPath.value.trim(),
+            baudRate: Number(baud.value),
+            dataBits: Number(dataBits.value) as SerialOptions['dataBits'],
+            parity: parity.value as SerialOptions['parity'],
+            stopBits: Number(stopBits.value) as SerialOptions['stopBits'],
+            flowControl: flow.value as SerialOptions['flowControl'],
+          }
+        : undefined;
+      if (serial && !serial.path) { show('Connection'); error.textContent = 'Enter a serial port.'; return null; }
+      if (serial && !(serial.baudRate > 0)) { show('Connection'); error.textContent = 'Enter a baud rate.'; return null; }
+      if (!isSerial && !hostname) { show('Connection'); error.textContent = 'Enter a hostname.'; return null; }
+      if (!isSerial && (!Number.isInteger(p) || p < 1 || p > 65535)) { show('Connection'); error.textContent = 'Port must be 1 to 65535.'; return null; }
       const methods = order.filter((m) => enabled.has(m));
-      if (!methods.length) { show('Authentication'); error.textContent = 'Enable at least one authentication method.'; return null; }
+      if (pr === 'ssh2' && !methods.length) { show('Authentication'); error.textContent = 'Enable at least one authentication method.'; return null; }
       let encryptedPassword = savePw.checked ? s.encryptedPassword : undefined;
       if (savePw.checked && password.value) {
         encryptedPassword = (await encrypt(password.value)) ?? undefined;
@@ -224,12 +274,14 @@ export function sessionDialog(
       }
       return newSession({
         ...s,
-        name: name.value.trim() || (user.value.trim() ? `${user.value.trim()}@${hostname}` : hostname),
+        name: name.value.trim() || (isSerial ? `${serial!.path} ${serial!.baudRate}` : user.value.trim() && pr !== 'telnet' ? `${user.value.trim()}@${hostname}` : hostname),
+        protocol: pr,
         host: hostname,
         port: p,
-        username: user.value.trim(),
+        username: pr === 'telnet' ? '' : user.value.trim(),
+        serial,
         description: description.value.trim() || undefined,
-        authMethods: methods,
+        authMethods: methods.length ? methods : s.authMethods,
         privateKeyPath: keyPath.value.trim() || undefined,
         encryptedPassword,
         keepAliveSeconds: Math.max(0, Number(keepAlive.value) || 0),

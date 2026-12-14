@@ -1,0 +1,20 @@
+import type { SessionConfig } from '../shared/types';
+import type { Connection, ConnectionHost } from './connection';
+import { RloginConnection } from './rloginConnection';
+import { SerialConnection } from './serialConnection';
+import { SshConnection } from './sshConnection';
+import { TelnetConnection } from './telnetConnection';
+
+export function createConnection(
+  id: string,
+  session: SessionConfig,
+  host: ConnectionHost,
+  size: { cols: number; rows: number },
+): Connection {
+  switch (session.protocol) {
+    case 'telnet': return new TelnetConnection(id, session, host, size);
+    case 'rlogin': return new RloginConnection(id, session, host, size);
+    case 'serial': return new SerialConnection(id, session, host, size);
+    default: return new SshConnection(id, session, host, size);
+  }
+}
