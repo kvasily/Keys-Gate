@@ -1,5 +1,5 @@
 import type { SerialPort as SerialPortType } from 'serialport';
-import { DEFAULT_SERIAL } from '../shared/types';
+import { DEFAULT_SERIAL, translateNewline } from '../shared/types';
 import { BaseConnection } from './connection';
 
 type SerialModule = typeof import('serialport');
@@ -60,7 +60,27 @@ export class SerialConnection extends BaseConnection {
   }
 
   write(data: string): void {
-    this.port?.write(Buffer.from(data, 'utf8'));
+    if (!this.port?.isOpen) return;
+    const opts = { ...DEFAULT_SERIAL, ...this.session.serial };
+    const text = translateNewline(data, opts.newline);
+    this.port.write(Buffer.from(text, 'utf8'));
+    // Local echo: show what was typed, with Enter as a new line.
+    if (opts.localEcho) this.data(Buffer.from(data.replace(/\r\n?/g, '\r\n'), 'utf8'));
+  }
+
+  writeBytes(data: Uint8Array): void {
+    this.port?.write(Buffer.from(data));
+  }
+
+  /** Holds the line in the break state for a moment (250 ms). */
+  sendBreak(): string | null {
+    const port = this.port;
+    if (!port?.isOpen) return 'Not connected.';
+    port.set({ brk: true }, (err) => {
+      if (err) return this.progress(`Could not send break: ${err.message}`);
+      setTimeout(() => { if (port.isOpen) port.set({ brk: false }); }, 250);
+    });
+    return null;
   }
 
   close(): void {

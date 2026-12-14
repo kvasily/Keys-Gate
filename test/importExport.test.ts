@@ -48,6 +48,7 @@ Host web prod-web
 Host bastion
   HostName=bastion.example.com
   ForwardAgent yes
+  ForwardX11 yes
   RemoteForward 9000 [::1]:9001
 
 Host *.internal !secret.internal
@@ -73,7 +74,8 @@ Host *
       ['dynamic', '127.0.0.1', 1080, '', 0],
     ]);
     const bastion = sessions[2];
-    expect(bastion).toMatchObject({ host: 'bastion.example.com', username: 'fallback', agentForwarding: true, port: 22 });
+    expect(bastion).toMatchObject({ host: 'bastion.example.com', username: 'fallback', agentForwarding: true, port: 22, x11: { enabled: true } });
+    expect(web.x11).toBeUndefined();
     expect(bastion.forwards?.[0]).toMatchObject({ type: 'remote', bindPort: 9000, destHost: '::1', destPort: 9001 });
     expect(sessions[3].username).toBe('ops');
     expect(sessions[4].username).toBe('fallback'); // negated pattern

@@ -60,6 +60,12 @@ const api: SkrtApi = {
   answerHostKey: (requestId, decision) => ipcRenderer.send('prompt:host-key-answer', requestId, decision),
   answerCredentials: (requestId, answers) => ipcRenderer.send('prompt:credentials-answer', requestId, answers),
 
+  startTransfer: (id, action) => ipcRenderer.invoke('transfer:start', id, action),
+  cancelTransfer: (id) => ipcRenderer.invoke('transfer:cancel', id),
+  onTransferDone: (cb) => void ipcRenderer.on('transfer:done', (_e, id, s) => cb(id, s)),
+  openDownloadFolder: () => ipcRenderer.send('transfer:open-folder'),
+  sendBreak: (id) => ipcRenderer.invoke('conn:break', id),
+
   onData: (cb) => void ipcRenderer.on('conn:data', (_e, id, data) => cb(id, data)),
   onStatus: (cb) => void ipcRenderer.on('conn:status', (_e, id, status, message) => cb(id, status, message)),
   onHostKeyPrompt: (cb) => void ipcRenderer.on('prompt:host-key', (_e, p) => cb(p)),

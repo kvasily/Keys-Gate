@@ -78,16 +78,23 @@ export class LocalConnection extends BaseConnection {
         rows: this.rows,
         cwd,
         env: { ...process.env, TERM: this.session.terminal.terminalType, COLORTERM: 'truecolor' } as Record<string, string>,
+        // Raw bytes on Unix so binary file transfers (ZMODEM etc.) survive; Windows always gives text.
+        ...(process.platform === 'win32' ? {} : { encoding: null }),
       });
     } catch (err) {
       return this.finish(`Could not start ${opts.shell}: ${(err as Error).message}`);
     }
-    this.pty.onData((d) => this.data(Buffer.from(d, 'utf8')));
+    this.pty.onData((d: string | Buffer) => this.data(typeof d === 'string' ? Buffer.from(d, 'utf8') : d));
     this.pty.onExit(({ exitCode }) => {
       this.pty = null;
       this.finish(undefined, exitCode ? `The shell exited with code ${exitCode}.` : 'The shell exited.');
     });
     this.connected(`Local shell: ${shellName(opts.shell)}`);
+  }
+
+  writeBytes(data: Uint8Array): void {
+    if (process.platform === 'win32') this.pty?.write(Buffer.from(data).toString('latin1'));
+    else this.pty?.write(Buffer.from(data));
   }
 
   write(data: string): void {

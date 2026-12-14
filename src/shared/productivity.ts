@@ -51,7 +51,17 @@ export interface AppSettings {
   commandTarget: string;
   /** Reopen the tabs that were open when the app last closed. */
   restoreTabs: boolean;
+  transfer: TransferSettings;
 }
+
+export interface TransferSettings {
+  /** Folder for files received by ZMODEM and YMODEM. Empty: the Downloads folder. */
+  downloadDir: string;
+  /** Start a ZMODEM transfer as soon as the remote side runs sz or rz. */
+  zmodemAuto: boolean;
+}
+
+export const DEFAULT_TRANSFER: TransferSettings = { downloadDir: '', zmodemAuto: true };
 
 export const DEFAULT_SETTINGS: AppSettings = {
   version: 1,
@@ -71,6 +81,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   keymap: [],
   commandTarget: 'current',
   restoreTabs: false,
+  transfer: DEFAULT_TRANSFER,
 };
 
 export function normaliseSettings(raw: unknown): AppSettings {
@@ -83,6 +94,7 @@ export function normaliseSettings(raw: unknown): AppSettings {
     keywords: Array.isArray(r.keywords) ? r.keywords : DEFAULT_SETTINGS.keywords,
     behavior: normaliseBehavior(r.behavior),
     keymap: Array.isArray(r.keymap) ? r.keymap.filter((m) => m && typeof m.key === 'string' && (m.kind === 'send' || m.kind === 'action')) : [],
+    transfer: { ...DEFAULT_TRANSFER, ...(r.transfer ?? {}) },
     // Older settings only had "send to all" on or off.
     commandTarget: typeof r.commandTarget === 'string' ? r.commandTarget : r.commandSendToAll ? 'all' : 'current',
   };

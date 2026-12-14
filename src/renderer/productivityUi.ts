@@ -372,6 +372,29 @@ export class ProductivityUi {
     this.onBehaviorChange();
   }
 
+  // ---------- file transfer options ----------
+
+  async editTransferOptions(): Promise<void> {
+    const t = { ...this.settings.transfer };
+    const result = await modal<typeof t | null>((done) => {
+      const dir = h('input', { type: 'text', value: t.downloadDir, placeholder: 'Your Downloads folder', spellcheck: 'false' });
+      const auto = h('input', { type: 'checkbox', checked: t.zmodemAuto });
+      return [
+        h('div', { class: 'dlg-title' }, 'File Transfer Options'),
+        h('div', { class: 'dlg-body' }, h('div', { class: 'form-grid' },
+          h('label', {}, 'Save received files in'), dir,
+          h('span', {}), h('span', { class: 'muted small' }, 'Used for ZMODEM and YMODEM downloads. Leave empty for the Downloads folder.'),
+          h('label', {}, 'ZMODEM'), h('div', { class: 'inline' }, auto, h('span', {}, 'Start automatically when the remote side runs sz or rz')))),
+        h('div', { class: 'dlg-foot' },
+          h('button', { class: 'btn', onclick: () => done(null) }, 'Cancel'),
+          h('button', { class: 'btn primary', onclick: () => done({ downloadDir: dir.value.trim(), zmodemAuto: auto.checked }) }, 'OK')),
+      ];
+    }, null);
+    if (!result) return;
+    this.settings.transfer = result;
+    await this.save();
+  }
+
   // ---------- key mapping ----------
 
   async editKeymap(): Promise<void> {
