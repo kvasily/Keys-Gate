@@ -26,6 +26,29 @@ export interface TerminalBehavior {
   hostPrinting: boolean;
   /** Screen reader support: output is mirrored to an accessible text area the reader follows. */
   screenReader: boolean;
+  /** Let the host switch between 80 and 132 columns (DECCOLM); the font shrinks to fit when needed. */
+  hostColumnSwitch: boolean;
+  /** Address used by Search the Web; %s is replaced by the selected text. */
+  webSearchUrl: string;
+}
+
+export const DEFAULT_WEB_SEARCH = 'https://duckduckgo.com/?q=%s';
+
+/** The search address for some selected text, or null when the template isn't an http(s) address. */
+export function webSearchLink(template: string, text: string): string | null {
+  const t = (template || DEFAULT_WEB_SEARCH).trim();
+  if (!/^https?:\/\/[^\s]+$/i.test(t)) return null;
+  const q = encodeURIComponent(text.replace(/\s+/g, ' ').trim().slice(0, 500));
+  return t.includes('%s') ? t.split('%s').join(q) : t + q;
+}
+
+/**
+ * Font size that fits `want` columns where `fitCols` fit at `font`, rounded down to half points.
+ * Unchanged when they already fit.
+ */
+export function fontForColumns(font: number, fitCols: number, want: number): number {
+  if (fitCols >= want || fitCols <= 0) return font;
+  return Math.max(4, Math.floor((font * fitCols) / want * 2) / 2);
 }
 
 export const DEFAULT_BEHAVIOR: TerminalBehavior = {
@@ -40,6 +63,8 @@ export const DEFAULT_BEHAVIOR: TerminalBehavior = {
   confirmMultilinePaste: true,
   hostPrinting: true,
   screenReader: false,
+  hostColumnSwitch: true,
+  webSearchUrl: DEFAULT_WEB_SEARCH,
 };
 
 export function normaliseBehavior(raw: unknown): TerminalBehavior {
@@ -57,6 +82,8 @@ export function normaliseBehavior(raw: unknown): TerminalBehavior {
     confirmMultilinePaste: typeof r.confirmMultilinePaste === 'boolean' ? r.confirmMultilinePaste : DEFAULT_BEHAVIOR.confirmMultilinePaste,
     hostPrinting: typeof r.hostPrinting === 'boolean' ? r.hostPrinting : DEFAULT_BEHAVIOR.hostPrinting,
     screenReader: typeof r.screenReader === 'boolean' ? r.screenReader : DEFAULT_BEHAVIOR.screenReader,
+    hostColumnSwitch: typeof r.hostColumnSwitch === 'boolean' ? r.hostColumnSwitch : DEFAULT_BEHAVIOR.hostColumnSwitch,
+    webSearchUrl: typeof r.webSearchUrl === 'string' && webSearchLink(r.webSearchUrl, 'x') ? r.webSearchUrl : DEFAULT_BEHAVIOR.webSearchUrl,
   };
 }
 
@@ -75,6 +102,8 @@ export interface KeyMapping {
 /** App actions a key can run. */
 export const MAPPABLE_ACTIONS: { action: MenuAction; label: string }[] = [
   { action: 'quick-connect', label: 'Quick Connect' },
+  { action: 'search-web', label: 'Search the web for the selection' },
+  { action: 'toggle-132-columns', label: '80 / 132 columns' },
   { action: 'new-local-shell', label: 'New local shell' },
   { action: 'reconnect', label: 'Reconnect' },
   { action: 'duplicate-tab', label: 'Clone session' },

@@ -24,10 +24,10 @@ index 0120779..6e9ddb2 100644
      if (!this.server)
        throw new Error('Server-only method called in client mode');
 diff --git a/node_modules/ssh2/lib/client.js b/node_modules/ssh2/lib/client.js
-index 7291c2c..b54ce21 100644
+index 7291c2c..51da061 100644
 --- a/node_modules/ssh2/lib/client.js
 +++ b/node_modules/ssh2/lib/client.js
-@@ -474,6 +474,56 @@ class Client extends EventEmitter {
+@@ -474,6 +474,60 @@ class Client extends EventEmitter {
              });
            }
          },
@@ -55,7 +55,11 @@ index 7291c2c..b54ce21 100644
 +              str(Buffer.from('ssh-connection')),
 +              str(Buffer.from('gssapi-with-mic')),
 +            ]);
-+            proto.gssapiMessage(66, g.getMic(micData));
++            // getMic may return a Promise (e.g. when another process signs).
++            return Promise.resolve(g.getMic(micData)).then((mic) => {
++              if (curAuth === auth)
++                proto.gssapiMessage(66, mic);
++            });
 +          };
 +          Promise.resolve()
 +            .then(() => g.step(type === 60 ? null : data))
@@ -65,7 +69,7 @@ index 7291c2c..b54ce21 100644
 +              if (out && out.length)
 +                proto.gssapiMessage(61, out);
 +              if (g.complete)
-+                sendMic();
++                return sendMic();
 +            })
 +            .catch((err) => {
 +              if (curAuth !== auth)
@@ -84,7 +88,7 @@ index 7291c2c..b54ce21 100644
          USERAUTH_INFO_REQUEST: (p, name, instructions, prompts) => {
            if (curAuth.type === 'keyboard-interactive') {
              const nprompts = (Array.isArray(prompts) ? prompts.length : 0);
-@@ -979,6 +1029,17 @@ class Client extends EventEmitter {
+@@ -979,6 +1033,17 @@ class Client extends EventEmitter {
              nextAuth = { type, username, prompt };
              break;
            }
@@ -102,7 +106,7 @@ index 7291c2c..b54ce21 100644
            case 'none':
              nextAuth = { type, username };
              break;
-@@ -1058,6 +1119,10 @@ class Client extends EventEmitter {
+@@ -1058,6 +1123,10 @@ class Client extends EventEmitter {
            case 'keyboard-interactive':
              proto.authKeyboard(username);
              break;

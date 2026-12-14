@@ -8,6 +8,7 @@ import { KnownHostsStore } from './knownHostsStore';
 import { SessionStore } from './sessionStore';
 import type { Connection, ConnectionHost } from './connection';
 import { createConnection } from './connectionFactory';
+import { updateTray } from './tray';
 import { textDecoder } from './encoding';
 import { listSerialPorts } from './serialConnection';
 import { listShells } from './localConnection';
@@ -409,6 +410,7 @@ function registerIpc(): void {
   ipcMain.handle('settings:save', (_e, value: AppSettings) => {
     const before = settings.load().behavior.altSendsMeta;
     settings.save(value);
+    refreshTray();
     passphrases.setLifetime(settings.load().passphraseCacheMinutes);
     if (settings.load().behavior.altSendsMeta !== before) buildMenu();
   });
@@ -493,7 +495,7 @@ function registerIpc(): void {
   });
 
   ipcMain.handle('sessions:load', () => sessions.load());
-  ipcMain.handle('sessions:save', (_e, tree: SessionTree) => sessions.save(tree));
+  ipcMain.handle('sessions:save', (_e, tree: SessionTree) => { sessions.save(tree); refreshTray(); });
   ipcMain.handle('secret:encrypt', (_e, plain: string) => vault.encrypt(plain));
   ipcMain.handle('links:register', () => registerLinkHandler());
   ipcMain.handle('lock:status', () => ({ hasPassword: vault.hasMaster || lockPassword.isSet, usesMaster: vault.hasMaster }));
@@ -775,6 +777,7 @@ function buildMenu(): void {
         { label: 'Find...', accelerator: 'CmdOrCtrl+Shift+F', click: act('find') },
         { label: 'Highlight a Word...', accelerator: 'CmdOrCtrl+Shift+K', click: act('quick-highlight') },
         { label: 'Clear Quick Highlights', click: act('clear-highlights') },
+        { label: 'Search the Web for Selection', accelerator: 'CmdOrCtrl+Shift+G', click: act('search-web') },
         { type: 'separator' },
         { label: 'Clear Scrollback', click: act('clear-scrollback') },
       ],
@@ -786,6 +789,7 @@ function buildMenu(): void {
         { label: 'Zoom Out', accelerator: 'CmdOrCtrl+-', click: act('zoom-out') },
         { label: 'Actual Size', accelerator: 'CmdOrCtrl+0', click: act('zoom-reset') },
         { label: 'Screen Reader Mode', accelerator: 'CmdOrCtrl+Alt+R', click: act('toggle-screen-reader') },
+        { label: '132 Columns', click: act('toggle-132-columns') },
         { type: 'separator' },
         { label: 'Button Bar', accelerator: 'Alt+B', click: act('toggle-button-bar') },
         { label: 'Command Window', accelerator: 'Alt+C', click: act('toggle-command-window') },
@@ -936,6 +940,35 @@ if (dataDirChoice) {
 }
 const isPortable = dataDirChoice?.reason === 'portable';
 
+// ---------- tray ----------
+
+function showWindow(): BrowserWindow {
+  let win = BrowserWindow.getAllWindows()[0];
+  if (!win) { createWindow(); win = BrowserWindow.getAllWindows()[0]; }
+  if (win.isMinimized()) win.restore();
+  win.show();
+  win.focus();
+  return win;
+}
+
+function refreshTray(): void {
+  try {
+    updateTray(!!settings.load().trayIcon, {
+      sessions: () => sessions.load().root,
+      openSession: (id) => { showWindow(); deliverLaunch({ requests: [{ kind: 'session-id', id }], errors: [], source: 'command-line' }); },
+      menuAction: (action) => {
+        const win = showWindow();
+        const go = () => win.webContents.send('menu', action);
+        if (win.webContents.isLoading()) win.webContents.once('did-finish-load', go); else go();
+      },
+      show: () => void showWindow(),
+      quit: () => app.quit(),
+    });
+  } catch (err) {
+    console.error('Tray icon:', (err as Error).message); // some Linux desktops have no tray
+  }
+}
+
 // ---------- command line and links ----------
 
 /** Launch requests waiting for the window to load, or to pass on from another launch. */
@@ -1003,10 +1036,12 @@ app.whenReady().then(() => {
   registerIpc();
   buildMenu();
   createWindow();
+  refreshTray();
   launchFromArgv(process.argv, 'command-line');
   app.on('activate', () => BrowserWindow.getAllWindows().length === 0 && createWindow());
 });
 
 app.on('window-all-closed', () => {
-  if (process.platform !== 'darwin') app.quit();
+  // With the tray icon on, the app stays there until Quit is chosen from its menu.
+  if (process.platform !== 'darwin' && !settings?.load().trayIcon) app.quit();
 });

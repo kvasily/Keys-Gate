@@ -4,7 +4,7 @@ import { validateForward } from '../shared/forwarding';
 import { DEFAULT_LOG, type LogOptions } from '../shared/productivity';
 import { ENCODINGS } from '../shared/encodings';
 import { SCHEMES } from '../shared/themes';
-import { DEFAULT_PORTS, DEFAULT_RECONNECT, DEFAULT_SERIAL, PROTOCOL_LABELS, PROXY_DEFAULT_PORTS, isNetworkProtocol, newSession } from '../shared/types';
+import { DEFAULT_PORTS, DEFAULT_RECONNECT, DEFAULT_SERIAL, PROTOCOL_LABELS, PROXY_DEFAULT_PORTS, hasHostPort, isNetworkProtocol, newSession } from '../shared/types';
 import { h, uid } from './dom';
 import { algorithmEditor } from './sshAlgoUi';
 
@@ -376,6 +376,13 @@ export function sessionDialog(
       });
     });
     const localRows = [row('Shell', h('div', {}, shellPath, shellList)), row('Arguments', shellArgs), row('Start in', shellCwd)];
+    const rdpFull = el('input', { type: 'checkbox', checked: !!s.rdp?.fullScreen });
+    const rdpCmd = el('input', { type: 'text', value: s.rdp?.command ?? '', spellcheck: 'false', placeholder: 'Empty: the system client (mstsc, FreeRDP, Remmina)' });
+    const rdpRows = [
+      row('Full screen', h('div', { class: 'inline' }, rdpFull, h('span', {}, 'Start the remote desktop full screen'))),
+      row('Client command', rdpCmd),
+      row('', h('span', { class: 'muted small' }, 'Opens the remote desktop in its own window. %h is the host, %p the port, %u the username. The password is asked for by the client, never passed to it.')),
+    ];
 
     // Proxy / jump host
     const px: ProxyConfig = { type: 'none', ...s.proxy };
@@ -455,24 +462,26 @@ export function sessionDialog(
       const pr = protocol.value as Protocol;
       if (Number(port.value) === DEFAULT_PORTS[currentProtocol] || !port.value) port.value = String(DEFAULT_PORTS[pr]);
       currentProtocol = pr;
-      for (const r of netRows) r.hidden = !isNetworkProtocol(pr);
-      userRow.hidden = !isNetworkProtocol(pr) || pr === 'telnet' || pr === 'raw';
+      for (const r of netRows) r.hidden = !hasHostPort(pr);
+      userRow.hidden = !hasHostPort(pr) || pr === 'telnet' || pr === 'raw';
+      for (const r of rdpRows) r.hidden = pr !== 'rdp';
       syncTls();
       for (const r of serialRows) r.hidden = pr !== 'serial';
       for (const r of localRows) r.hidden = pr !== 'local';
       for (const b of tabs.children) {
         const t = b.textContent;
         if (t === 'Authentication' || t === 'Port Forwarding' || t === 'SSH') (b as HTMLElement).hidden = pr !== 'ssh2';
+        if (t === 'Logging' || t === 'Terminal') (b as HTMLElement).hidden = pr === 'rdp';
         if (t === 'Proxy') (b as HTMLElement).hidden = !isNetworkProtocol(pr);
       }
-      reconnectRow.forEach((x) => (x.hidden = pr === 'local'));
+      reconnectRow.forEach((x) => (x.hidden = pr === 'local' || pr === 'rdp'));
     };
     protocol.onchange = applyProtocol;
 
     const pages: Record<string, HTMLElement> = {
       Connection: h('div', { class: 'form-grid' },
         h('label', {}, 'Protocol'), protocol,
-        ...netRows, userRow, ...tlsRows, ...serialRows, ...localRows,
+        ...netRows, userRow, ...tlsRows, ...serialRows, ...localRows, ...rdpRows,
         mode === 'edit' || mode === 'new' ? h('label', {}, 'Session name') : null, mode === 'edit' || mode === 'new' ? name : null,
         mode === 'edit' || mode === 'new' ? h('label', {}, 'Description') : null, mode === 'edit' || mode === 'new' ? description : null,
         mode === 'default' ? h('span', { class: 'full muted small' }, 'New sessions and Quick Connect start from these settings. Host, name, serial port, local shell, saved password and port forwards are set per session.') : null,
@@ -552,7 +561,7 @@ export function sessionDialog(
     const collect = async (): Promise<SessionConfig | null> => {
       const pr = protocol.value as Protocol;
       const isSerial = pr === 'serial';
-      const isNet = isNetworkProtocol(pr);
+      const isNet = hasHostPort(pr);
       const hostname = isNet ? host.value.trim() : '';
       const p = isNet ? Number(port.value) : 0;
       const serial: SerialOptions | undefined = isSerial
@@ -573,7 +582,7 @@ export function sessionDialog(
       if (isNet && (!Number.isInteger(p) || p < 1 || p > 65535)) { show('Connection'); error.textContent = 'Port must be 1 to 65535.'; return null; }
       let proxy: ProxyConfig | undefined;
       const pt = proxyType.value as ProxyType;
-      if (isNet && pt !== 'none') {
+      if (isNetworkProtocol(pr) && pt !== 'none') {
         proxy = { type: pt };
         if (pt === 'jump') {
           if (!jumpSel.value) { show('Proxy'); error.textContent = 'Choose the session to use as a jump host.'; return null; }
@@ -635,7 +644,8 @@ export function sessionDialog(
         serial,
         local,
         proxy,
-        reconnect: pr !== 'local' && reconnectOn.checked ? { enabled: true, maxAttempts: Math.max(1, Number(reconnectMax.value) || DEFAULT_RECONNECT.maxAttempts) } : undefined,
+        rdp: pr === 'rdp' && (rdpFull.checked || rdpCmd.value.trim()) ? { fullScreen: rdpFull.checked || undefined, command: rdpCmd.value.trim() || undefined } : undefined,
+        reconnect: pr !== 'local' && pr !== 'rdp' && reconnectOn.checked ? { enabled: true, maxAttempts: Math.max(1, Number(reconnectMax.value) || DEFAULT_RECONNECT.maxAttempts) } : undefined,
         description: description.value.trim() || undefined,
         authMethods: methods.length ? methods : s.authMethods,
         agentForwarding: pr === 'ssh2' ? agentFwd.checked : undefined,

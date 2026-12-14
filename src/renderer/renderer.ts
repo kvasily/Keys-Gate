@@ -144,6 +144,7 @@ function terminalMenu(t: TerminalTab, e: MouseEvent): void {
     { label: 'Paste', run: () => void t.paste() },
     { label: 'Select All', run: () => t.term.selectAll() },
     'sep',
+    { label: 'Search the Web', disabled: !t.term.hasSelection(), run: () => void t.searchWeb() },
     { label: 'Find...', run: () => void run('find') },
     { label: 'Clear Scrollback', run: () => t.term.clear() },
   ]);
@@ -370,6 +371,11 @@ api.onLaunch(async (p) => {
   const problems = [...p.errors];
   for (const r of p.requests) {
     if (r.kind === 'local') { openLocalShell(); continue; }
+    if (r.kind === 'session-id') {
+      const s = sessions.allSessions().find((x) => x.id === r.id);
+      if (s) openTab(s); else problems.push('That saved session no longer exists.');
+      continue;
+    }
     if (r.kind === 'session') {
       const s = sessionForTarget(r.name);
       if (typeof s === 'string' || !sessions.allSessions().some((x) => x.id === s.id)) { problems.push(`No saved session named "${r.name}".`); continue; }
@@ -655,6 +661,17 @@ async function run(action: MenuAction): Promise<void> {
     case 'zoom-reset': return termTab()?.setZoom('reset');
     case 'tftp-server': return tftpDialog();
     case 'smart-card-keys': return smartCardDialog();
+    case 'search-web': {
+      const t = termTab();
+      if (!t?.searchWeb()) setStatusText('Select some text in a terminal first.');
+      return;
+    }
+    case 'toggle-132-columns': {
+      const t = termTab();
+      if (!t) return setStatusText('Open a terminal tab first.');
+      t.setColumns(t.columns === 132 ? null : 132);
+      return setStatusText(t.columns === 132 ? '132 columns.' : 'Columns follow the window size.');
+    }
     case 'toggle-screen-reader': {
       const on = await productivity.toggleScreenReader();
       return setStatusText(on ? 'Screen reader mode on: terminal output is readable by screen readers.' : 'Screen reader mode off.');
