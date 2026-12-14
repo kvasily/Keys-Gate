@@ -17,7 +17,8 @@ export type MenuAction =
   | 'toggle-logging' | 'open-log-folder' | 'toggle-button-bar' | 'toggle-command-window' | 'keywords' | 'add-button'
   | 'appearance' | 'export-settings' | 'import-settings' | 'import-ssh-config' | 'run-script' | 'stop-script'
   | 'layout-tabs' | 'layout-tile-v' | 'layout-tile-h' | 'layout-grid' | 'layout-cycle'
-  | TransferAction | 'cancel-transfer' | 'send-break' | 'transfer-options' | 'toggle-hex-view';
+  | TransferAction | 'cancel-transfer' | 'send-break' | 'transfer-options' | 'toggle-hex-view'
+  | 'default-session' | 'bulk-edit' | 'command-manager' | 'command-picker' | 'active-sessions' | 'focus-connect-bar';
 
 export type TransferAction =
   | 'zmodem-send' | 'xmodem-send' | 'xmodem-1k-send' | 'ymodem-send'
