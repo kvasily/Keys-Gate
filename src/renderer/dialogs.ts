@@ -6,6 +6,8 @@ import { EMULATION_TERMS } from '../shared/emulation';
 import { validateForward } from '../shared/forwarding';
 import { DEFAULT_LOG, type LogOptions } from '../shared/productivity';
 import { ENCODINGS } from '../shared/encodings';
+import { spacingValue } from '../shared/terminalPrefs';
+import { indFileCommand, validateHostFile, type IndFileDirection, type IndFileHost, type IndFileOptions } from '../shared/indFile';
 import { SCHEMES } from '../shared/themes';
 import { DEFAULT_PORTS, DEFAULT_RECONNECT, DEFAULT_SERIAL, PROTOCOL_LABELS, PROXY_DEFAULT_PORTS, hasHostPort, isNetworkProtocol, newSession } from '../shared/types';
 import { h, uid } from './dom';
@@ -120,7 +122,7 @@ export function credentialDialog(p: CredentialPrompt): Promise<string[] | null> 
       h('button', { type: 'submit', hidden: true }));
     return [
       h('div', { class: 'dlg-title' }, p.title),
-      h('div', { class: 'dlg-body' }, p.instructions ? h('p', {}, p.instructions) : null, form),
+      h('div', { class: 'dlg-body' }, p.instructions ? h(/[\u2580-\u259f]|\n.*\n/.test(p.instructions) ? 'pre' : 'p', { class: 'prompt-instructions' }, p.instructions) : null, form),
       h('div', { class: 'dlg-foot' },
         h('button', { class: 'btn', onclick: () => done(null) }, 'Cancel'),
         h('button', { class: 'btn primary', onclick: submit }, 'OK')),
@@ -262,6 +264,9 @@ export function sessionDialog(
     const scheme = el('select');
     scheme.append(h('option', { value: '', selected: !s.terminal.scheme }, 'App default'), ...SCHEMES.map((c) => h('option', { value: c.id, selected: c.id === s.terminal.scheme }, c.name)));
     const fontSize = el('input', { type: 'number', value: s.terminal.fontSize, min: 6, max: 48 });
+    const lineHeight = el('input', { type: 'number', value: s.terminal.lineHeight ?? 1, min: 1, max: 2, step: 0.05 });
+    const letterSpacing = el('input', { type: 'number', value: s.terminal.letterSpacing ?? 0, min: 0, max: 10, step: 1 });
+    const promptsInTerminal = el('input', { type: 'checkbox', checked: !!s.terminal.promptsInTerminal });
     const scrollback = el('input', { type: 'number', value: s.terminal.scrollback, min: 0, max: 1000000, step: 1000 });
     const keepAlive = el('input', { type: 'number', value: s.keepAliveSeconds, min: 0, max: 3600 });
     const logonScript = el('input', { type: 'text', value: s.logonScript ?? '', spellcheck: 'false', placeholder: 'Full path to a .js or .py file (optional)' });
@@ -559,11 +564,14 @@ export function sessionDialog(
         h('label', {}, 'Colors'), scheme,
         h('label', {}, 'Font'), fontFamily,
         h('label', {}, 'Font size'), fontSize,
+        h('label', {}, 'Line spacing'), lineHeight,
+        h('label', {}, 'Letter spacing (px)'), letterSpacing,
         h('label', {}, 'Scrollback lines'), scrollback,
         h('label', {}, 'Character encoding'), encoding,
         h('span', {}), h('span', { class: 'muted small' }, 'For hosts that don\'t send UTF-8, such as older Unix systems and network equipment. File transfers are not affected.'),
         h('label', {}, 'Answerback'), answerback,
-        h('span', {}), h('span', { class: 'muted small' }, 'Text sent when the host asks for the terminal\'s identity (ENQ). \\r and \\n work.')),
+        h('span', {}), h('span', { class: 'muted small' }, 'Text sent when the host asks for the terminal\'s identity (ENQ). \\r and \\n work.'),
+        h('label', {}, 'Sign-in prompts'), h('div', { class: 'inline' }, promptsInTerminal, h('span', {}, 'Ask for passwords, passphrases and codes in the terminal instead of a dialog (shows MFA QR codes as sent)'))),
       Advanced: h('div', { class: 'form-grid' },
         h('label', {}, 'Keepalive (sec)'), keepAlive,
         h('span', { class: 'full', style: 'color: var(--muted)' }, '0 turns keepalive off.'),
@@ -714,6 +722,9 @@ export function sessionDialog(
           fontSize: Math.min(48, Math.max(6, Number(fontSize.value) || 14)),
           scrollback: Math.max(0, Number(scrollback.value) || 0),
           answerback: answerback.value || undefined,
+          lineHeight: spacingValue(lineHeight.value, 1, 2, 1),
+          letterSpacing: spacingValue(letterSpacing.value, 0, 10, 0),
+          promptsInTerminal: promptsInTerminal.checked || undefined,
           encoding: encoding.value === 'utf-8' ? undefined : encoding.value,
         },
       });
@@ -751,3 +762,62 @@ export function sessionDialog(
 }
 
 export { newSession };
+
+let lastIndFile: IndFileOptions = { direction: 'get', host: 'tso', hostFile: '', ascii: true };
+
+/** Asks what to transfer with IND$FILE. The local file is chosen next, in a file dialog. */
+export function indFileDialog(): Promise<IndFileOptions | null> {
+  return modal<IndFileOptions | null>((done) => {
+    const o = lastIndFile;
+    const direction = h('select', {},
+      h('option', { value: 'get', selected: o.direction === 'get' }, 'Receive from host (GET)'),
+      h('option', { value: 'put', selected: o.direction === 'put' }, 'Send to host (PUT)'));
+    const host = h('select', {},
+      h('option', { value: 'tso', selected: o.host === 'tso' }, 'TSO (z/OS)'),
+      h('option', { value: 'cms', selected: o.host === 'cms' }, 'CMS (z/VM)'),
+      h('option', { value: 'cics', selected: o.host === 'cics' }, 'CICS'));
+    const hostFile = h('input', { type: 'text', value: o.hostFile, autofocus: true, spellcheck: 'false' });
+    const mode = h('select', {},
+      h('option', { value: 'ascii', selected: o.ascii }, 'Text (ASCII, CR LF)'),
+      h('option', { value: 'binary', selected: !o.ascii }, 'Binary'));
+    const append = h('input', { type: 'checkbox', checked: !!o.append });
+    const extra = h('input', { type: 'text', value: o.extra ?? '', spellcheck: 'false', placeholder: 'e.g. RECFM(V) LRECL(132)' });
+    const hint = h('span', { class: 'muted small' });
+    const err = h('div', { class: 'error', hidden: true });
+    const read = (): IndFileOptions => ({
+      direction: direction.value as IndFileDirection, host: host.value as IndFileHost, hostFile: hostFile.value.trim(),
+      ascii: mode.value === 'ascii', append: append.checked || undefined, extra: extra.value.trim() || undefined,
+    });
+    const update = () => {
+      const v = read();
+      hint.textContent = v.hostFile ? `Types: ${indFileCommand(v)}` : (v.host === 'cms' ? 'File name, type and mode, such as PROFILE EXEC A' : v.host === 'tso' ? "Data set, such as MY.DATA or 'USER.MY.DATA'" : 'Queue or file name');
+    };
+    [direction, host, hostFile, mode, append, extra].forEach((x) => { x.addEventListener('input', update); x.addEventListener('change', update); });
+    update();
+    const submit = () => {
+      const v = read();
+      const problem = validateHostFile(v.host, v.hostFile);
+      if (problem) { err.textContent = problem; err.hidden = false; return; }
+      lastIndFile = v;
+      done(v);
+    };
+    const form = h('form', { class: 'form-grid', onsubmit: (e: Event) => { e.preventDefault(); submit(); } },
+      h('label', {}, 'Direction'), direction,
+      h('label', {}, 'Host system'), host,
+      h('label', {}, 'Host file'), hostFile,
+      h('span', {}), hint,
+      h('label', {}, 'Format'), mode,
+      h('label', {}, 'Append'), h('div', { class: 'inline' }, append, h('span', {}, 'Add to the end of the destination file')),
+      h('label', {}, 'Host options'), extra,
+      h('button', { type: 'submit', hidden: true }));
+    return [
+      h('div', { class: 'dlg-title' }, 'Mainframe File Transfer'),
+      h('div', { class: 'dlg-body' },
+        h('p', {}, 'Go to the host\'s command line first (TSO READY, the CMS Ready prompt, or a clear CICS screen). The command is typed at the cursor.'),
+        form, err),
+      h('div', { class: 'dlg-foot' },
+        h('button', { class: 'btn', onclick: () => done(null) }, 'Cancel'),
+        h('button', { class: 'btn primary', onclick: submit }, 'Continue')),
+    ];
+  }, null);
+}

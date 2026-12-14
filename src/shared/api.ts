@@ -2,6 +2,7 @@
 import type { GenerateKeyRequest, KeyInfo } from './types';
 import type { Listing, TransferProgress, TransferRequest } from './sftp';
 import type { AppSettings } from './productivity';
+import type { IndFileOptions } from './indFile';
 import type { LaunchParse } from './launchArgs';
 
 export type Result<T> = { ok: true; value: T } | { ok: false; error: string };
@@ -18,7 +19,7 @@ export type MenuAction =
   | 'toggle-logging' | 'open-log-folder' | 'toggle-button-bar' | 'toggle-command-window' | 'keywords' | 'add-button'
   | 'appearance' | 'export-settings' | 'import-settings' | 'import-ssh-config' | 'run-script' | 'stop-script'
   | 'layout-tabs' | 'layout-tile-v' | 'layout-tile-h' | 'layout-grid' | 'layout-cycle'
-  | TransferAction | 'cancel-transfer' | 'send-break' | 'transfer-options' | 'toggle-hex-view'
+  | TransferAction | 'ind-file' | 'cancel-transfer' | 'send-break' | 'transfer-options' | 'toggle-hex-view'
   | 'default-session' | 'bulk-edit' | 'command-manager' | 'command-picker' | 'active-sessions' | 'focus-connect-bar'
   | 'quick-highlight' | 'clear-highlights' | 'lock-tab' | 'lock-all' | 'master-password' | 'lock-vault' | 'pause-logging' | 'record-script' | 'register-links';
 
@@ -167,6 +168,8 @@ export interface SkrtApi {
   openDownloadFolder(): void;
   /** Sends a break. Returns an error message, or null when sent. */
   sendBreak(id: string): Promise<string | null>;
+  /** Starts an IND$FILE transfer in a TN3270 tab (asks for the local file). False if cancelled. */
+  indFileTransfer(id: string, options: IndFileOptions): Promise<Result<boolean>>;
 
   onData(cb: (id: string, data: Uint8Array) => void): void;
   onStatus(cb: (id: string, status: ConnectionStatus, message?: string) => void): void;
