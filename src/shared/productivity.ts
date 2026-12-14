@@ -1,4 +1,5 @@
 // Pure logic for logging, keyword highlighting and button bar text.
+import { larpSpeed } from './larp';
 import { normaliseCommands } from './sessionTools';
 import { DEFAULT_CUSTOMIZATION, normaliseCustomization } from './customMenu';
 import { normaliseSchemes, type ColorScheme } from './themes';
@@ -142,6 +143,8 @@ export interface AppSettings {
   custom: import('./customMenu').Customization;
   /** Color schemes the user made or customized. */
   customSchemes: ColorScheme[];
+  /** How fast LARP Mode streams its made-up logs. */
+  larpSpeed?: import('./larp').LarpSpeed;
 }
 
 export interface AgentSettings {
@@ -206,6 +209,7 @@ export function normaliseSettings(raw: unknown): AppSettings {
     agent: normaliseAgent(r.agent),
     custom: normaliseCustomization(r.custom),
     customSchemes: normaliseSchemes(r.customSchemes),
+    larpSpeed: larpSpeed(r.larpSpeed),
     // Older settings only had "send to all" on or off.
     commandTarget: typeof r.commandTarget === 'string' ? r.commandTarget : r.commandSendToAll ? 'all' : 'current',
   };

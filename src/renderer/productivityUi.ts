@@ -1,4 +1,5 @@
 // Button bar, command window, and the dialogs that edit buttons and keyword rules.
+import { larpSpeed, type LarpSpeed } from '../shared/larp';
 import { commandKeymaps, type SavedCommand } from '../shared/sessionTools';
 import type { SessionConfig } from '../shared/types';
 import type { AppSettings, ButtonDef, KeywordRule } from '../shared/productivity';
@@ -111,6 +112,15 @@ export class ProductivityUi {
   async setDefaultSession(s: SessionConfig): Promise<void> {
     this.settings.defaultSession = s;
     await this.save();
+  }
+
+  get larpSpeed(): LarpSpeed {
+    return larpSpeed(this.settings?.larpSpeed);
+  }
+
+  async setLarpSpeed(speed: LarpSpeed): Promise<void> {
+    this.settings.larpSpeed = speed;
+    await this.save(); // main rebuilds the menu, so the right speed is ticked
   }
 
   get autoLockMinutes(): number {

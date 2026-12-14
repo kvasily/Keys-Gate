@@ -227,8 +227,9 @@ export const ja: Record<string, string> = {
 
   // ----- LARP mode -----
   'LARP Mode': 'LARP モード', 'Start LARP Mode': 'LARP モードを開始',
+  'Speed': '速度', 'Slow': '遅い', 'Normal': '標準', 'Fast': '速い',
   'Simulated output for fun. Nothing here is real. Press Esc to exit.': 'お遊び用の模擬出力です。表示内容はすべて架空です。Esc で終了します。',
   'LARP mode': 'LARP モード',
-  'Choose the LARP color scheme in Appearance and a LARP Mode menu appears next to Help. It fills the window with made-up logs for fun; nothing it shows is real. Press Esc to leave.':
-    '[外観] で LARP 配色を選ぶと、[ヘルプ] の隣に [LARP モード] メニューが表示されます。ウィンドウいっぱいに架空のログを流すお遊び機能で、表示内容はすべて実在しません。Esc で終了します。',
+  'Choose the LARP color scheme in Appearance and a LARP Mode menu appears next to Help. It fills the window with made-up logs for fun; nothing it shows is real. Pick Slow, Normal or Fast under LARP Mode > Speed, or press 1, 2 or 3 while it runs; the choice is remembered. Press Esc to leave.':
+    '[外観] で LARP 配色を選ぶと、[ヘルプ] の隣に [LARP モード] メニューが表示されます。ウィンドウいっぱいに架空のログを流すお遊び機能で、表示内容はすべて実在しません。[LARP モード] > [速度] で [遅い]・[標準]・[速い] を選ぶか、実行中に 1、2、3 キーを押すと速度を変えられます (設定は保存されます)。Esc で終了します。',
 };

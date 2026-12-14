@@ -40,6 +40,7 @@ import { checkForUpdates } from './updater';
 import { chooseDataDir } from '../shared/portable';
 import { cleanMenuLabel, type HelpCommand } from '../shared/helpSearch';
 import { LARP_SCHEME_ID } from '../shared/themes';
+import { LARP_SPEEDS, larpSpeed } from '../shared/larp';
 import { runSftpOp, type ScriptSftpOp } from './scriptSftp';
 import { ScriptRecorder } from '../shared/scriptRecorder';
 import { LoginStore, SettingsStore, WorkspaceStore } from './settingsStore';
@@ -1023,7 +1024,16 @@ function buildMenu(): void {
     // Shown only while the LARP color scheme is the app's terminal scheme.
     ...(!kiosk && settings.load().terminalScheme === LARP_SCHEME_ID ? [{
       label: 'LARP Mode',
-      submenu: [{ label: 'Start LARP Mode', click: act('larp-mode') }],
+      submenu: [
+        { label: 'Start LARP Mode', click: act('larp-mode') },
+        { type: 'separator' as const },
+        { label: 'Speed', submenu: LARP_SPEEDS.map((sp) => ({
+          label: sp === 'slow' ? 'Slow' : sp === 'fast' ? 'Fast' : 'Normal',
+          type: 'radio' as const,
+          checked: larpSpeed(settings.load().larpSpeed) === sp,
+          click: act(`larp-speed-${sp}` as MenuAction),
+        })) },
+      ],
     }] : []),
   ];
   const customItems = custom.items.filter((i) => itemAllowed(i, kiosk, !!policy.disableScripts));

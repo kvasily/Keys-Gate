@@ -72,8 +72,8 @@ export const HELP_TOPICS: HelpTopic[] = [
     body: 'The keysgate command lists sessions, runs a command or script over SSH and copies files with SFTP, using your saved sessions, without opening a window.' },
   { id: 'portable', title: 'Portable mode', keywords: 'portable usb stick settings folder data',
     body: 'Put a file named "portable" next to the program to keep settings in a "data" folder beside it. Open Settings Folder shows where settings are kept.' },
-  { id: 'larp', title: 'LARP mode', keywords: 'larp hacker matrix fun green screen movie',
-    body: 'Choose the LARP color scheme in Appearance and a LARP Mode menu appears next to Help. It fills the window with made-up logs for fun; nothing it shows is real. Press Esc to leave.', action: 'appearance' },
+  { id: 'larp', title: 'LARP mode', keywords: 'larp hacker matrix fun green screen movie speed slow fast',
+    body: 'Choose the LARP color scheme in Appearance and a LARP Mode menu appears next to Help. It fills the window with made-up logs for fun; nothing it shows is real. Pick Slow, Normal or Fast under LARP Mode > Speed, or press 1, 2 or 3 while it runs; the choice is remembered. Press Esc to leave.', action: 'appearance' },
   { id: 'updates', title: 'Updates', keywords: 'update upgrade new version download release',
     body: 'Check for Updates looks for a newer release and asks before downloading it.' },
 ];

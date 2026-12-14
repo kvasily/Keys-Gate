@@ -19,7 +19,8 @@ import { smartCardDialog } from './smartCardUi';
 import { hostKeysDialog, sshAgentDialog } from './agentUi';
 import { customizeDialog } from './customizeUi';
 import { helpSearchDialog } from './helpSearchUi';
-import { startLarpMode } from './larpUi';
+import { setLarpSpeed, startLarpMode } from './larpUi';
+import type { LarpSpeed } from '../shared/larp';
 import { KIOSK_ACTIONS, itemAllowed, toolbarVisible, type CustomMenuItem, type Customization } from '../shared/customMenu';
 import { POLICY_KEYS, type Policy } from '../shared/policy';
 import { parseConnectTarget, searchSessions, sessionFromTemplate } from '../shared/sessionTools';
@@ -893,7 +894,14 @@ async function runAction(action: MenuAction): Promise<void> {
       const order: Layout[] = ['tabs', 'tile-v', 'tile-h', 'grid'];
       return applyLayout(order[(order.indexOf(layout) + 1) % order.length]);
     }
-    case 'larp-mode': return startLarpMode();
+    case 'larp-mode': return startLarpMode(productivity.larpSpeed, (sp) => void productivity.setLarpSpeed(sp));
+    case 'larp-speed-slow':
+    case 'larp-speed-normal':
+    case 'larp-speed-fast': {
+      const speed = action.slice('larp-speed-'.length) as LarpSpeed;
+      setLarpSpeed(speed); // takes effect at once if the screen is up
+      return productivity.setLarpSpeed(speed);
+    }
     case 'search-help': {
       const [commands, info] = await Promise.all([api.helpCommands(), api.appInfo()]);
       const pick = await helpSearchDialog(commands, info.platform);
