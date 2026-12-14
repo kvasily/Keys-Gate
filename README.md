@@ -4,7 +4,7 @@ A free, open-source, cross-platform SSH and terminal client with a session manag
 
 ![SecureKeyRT connected to a session](docs/screenshot.png)
 
-> **Status:** phases 1 to 17 are implemented. Expect rough edges. Expect breaking changes.
+> **Status:** phases 1 to 18 are implemented. Expect rough edges. Expect breaking changes.
 
 ## Features
 
@@ -15,7 +15,7 @@ Available now:
 - **Protocols**: SSH2, Telnet (with terminal type and window size negotiation), RLogin, Raw TCP (bytes passed through untouched, for terminal servers and device ports), and Serial (baud rate, data bits, parity, stop bits, flow control, port discovery)
 - **TLS for Telnet and Raw TCP** (session Connection page): encrypts the session; certificates from a trusted authority are accepted silently, and self-signed ones can be checked by fingerprint and remembered like SSH host keys (off unless turned on per session)
 - **Local shell tabs** (File > New Local Shell, Ctrl+Shift+L, or the Local button): PowerShell, Command Prompt, WSL, Git Bash, bash, zsh and others, side by side with remote sessions
-- **Jump hosts and proxies** (session Properties > Proxy): go through another saved SSH session (chains of several hops work), a SOCKS4/4a, SOCKS5 or HTTP CONNECT proxy with optional login, or a proxy command; `ProxyJump` and `ProxyCommand` are picked up from `~/.ssh/config`
+- **Jump hosts and proxies** (session Properties > Proxy): go through another saved SSH session (chains of several hops work), a SOCKS4/4a, SOCKS5 or HTTP CONNECT proxy with optional login (Basic, or NTLM for corporate proxies, as `DOMAIN\\user`; the password is only sent once the proxy asks for it), or a proxy command; `ProxyJump` and `ProxyCommand` are picked up from `~/.ssh/config`
 - **Auto reconnect** (session Properties > Advanced): when a connection drops, reconnect with growing waits (2, 4, 8, 16, then 30 seconds); Enter retries now, Esc cancels
 - **Connect bar** (in the toolbar, Ctrl+Shift+O): type `user@host`, `host:port`, `telnet://host`, `telnets://host` (Telnet over TLS, port 992), `raw://host:port`, `ssh -p 2222 admin@box` or the name of a saved session (suggestions appear as you type) and press Enter
 - **Default session** (Tools > Default Session): the settings every new session and Quick Connect starts from, such as username, authentication, terminal, logging, keepalive and reconnect
@@ -31,6 +31,8 @@ Available now:
 - **Tabbed sessions** with reconnect, clone session, drag-to-reorder tabs and status indicators
 - **Tiled layouts**: show every open session at once side by side, stacked, or in a grid (Alt+1 to Alt+4)
 - **Terminal emulation** via xterm.js: xterm/VT100/VT220/ANSI, 256 and true color, mouse reporting, scrollback search, clickable links, zoom
+- **Character encodings** (session Terminal page): UTF-8 by default, or ISO-8859 and Windows code pages, KOI8-R/U, DOS code pages, Shift JIS, EUC-JP, EUC-KR, GBK, GB18030 and Big5 for hosts that don't speak UTF-8. File transfers are not converted
+- **Connection trace** (session Advanced page): prints the SSH handshake, chosen algorithms and each login step, or the Telnet option negotiation, in the terminal to troubleshoot a failed connection. Passwords are never shown
 - **Authentication**: public key (with passphrase prompt), keyboard-interactive, password, SSH agent (Pageant on Windows), in a per-session order
 - **OpenSSH certificates**: a key's `-cert.pub` file is used automatically (or pick one in session Properties > Authentication); certificates held by your SSH agent work too. The Key Manager shows each certificate's ID, principals and expiry
 - **Hardware security keys** (FIDO2 / U2F, such as YubiKey `sk-ssh-ed25519` and `sk-ecdsa` keys) through your SSH agent: add them with `ssh-add` and use the SSH agent method
@@ -56,7 +58,7 @@ Available now:
 - **Session logging** (Alt+L or the Log button, or automatic per session): plain text with escape codes removed and optional timestamps, or raw bytes; file names can include the session, host and date. Per session you can append or overwrite, write a header and footer line (with `%S` session, `%H` host, `%Y-%M-%D %h:%m:%s`), put your own prefix before each line, and start a new file each day. Tools > Pause or Resume Logging stops writing for a while without closing the log
 - **Keyword highlighting** (Tools > Keyword Highlighting): color matching words or regular expressions in output; errors, warnings and successes are set up by default
 - **Quick highlight** (the Highlight box in the toolbar, Ctrl+Shift+K): color a word in every session as you type it; Enter keeps it on screen, ★ saves it as a keyword
-- **Scripting** (Tools > Run Script, Alt+S, a button, or a per-session logon script): JavaScript or Python (your own Python 3) with `send`, `waitFor`, `prompt`, other tabs (`tabs`, `connect`), SFTP file transfers, the clipboard and text files; see [docs/scripting.md](docs/scripting.md)
+- **Scripting** (Tools > Run Script, Alt+S, a button, or a per-session logon script): JavaScript or Python (your own Python 3) with arguments, message boxes, yes/no questions, file pickers, `send`, `waitFor`, `prompt`, other tabs (`tabs`, `connect`), SFTP file transfers, the clipboard and text files; see [docs/scripting.md](docs/scripting.md)
 - **Script recorder** (Tools > Start or Stop Recording Script): type in a session as usual and save it as a script that waits for each prompt and sends the same lines; answers to password prompts are never saved
 - **Status bar**: protocol, terminal type, the negotiated SSH cipher (hover for MAC, key exchange and host key type), cursor line and column, size, and time connected
 - **Command line and links**: `securekeyrt -s "Core switch"`, `securekeyrt admin@10.0.0.1:2222`, `--telnet host:23`, `--local`, `-l user`, `-p port`. A second launch opens its tabs in the running window. Tools > Open ssh:// and telnet:// Links with This App makes it the handler for those links; it asks before each connection a link starts
@@ -88,8 +90,10 @@ Available now:
 | 13 | SSH algorithm choice and compression, OpenSSH certificates, hardware security keys, quick highlight *(done)* |
 | 14 | Tab lock, updates, portable mode, SFTP from scripts *(done)* |
 | 15 | Raw TCP, Telnet over TLS, Kermit, TFTP server, printing *(done)* |
-| 16 | Screen reader mode, answerback, break over SSH, smart cards (PKCS#11) |
-| 17 | Kerberos (GSSAPI) login, Python scripting *(this release)* |
+| 16 | Screen reader mode, answerback, break over SSH, smart cards (PKCS#11) *(done)* |
+| 17 | Kerberos (GSSAPI) login, Python scripting *(done)* |
+| 18 | Character encodings, connection trace, script dialogs and arguments, NTLM proxy login *(this release)* |
+| 19 | Windows domain Kerberos tickets, tray launcher, web search for selected text, 132-column mode, remote desktop launcher |
 
 RLogin servers usually only accept clients from a reserved source port (below 1024). SecureKeyRT tries one first, which works on Windows or with elevated rights, and falls back to a normal port otherwise.
 

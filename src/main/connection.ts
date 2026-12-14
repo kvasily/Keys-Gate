@@ -2,6 +2,7 @@
 // Electron-free so connections can be tested in plain Node.
 import type { ConnectionInfo } from '../shared/api';
 import type { KnownHosts } from '../shared/knownHosts';
+import { textEncoder } from './encoding';
 import type { ConnectionStatus, CredentialPrompt, HostKeyDecision, HostKeyPrompt, SessionConfig } from '../shared/types';
 
 export interface ConnectionHost {
@@ -54,6 +55,14 @@ export abstract class BaseConnection implements Connection {
     this.rows = size?.rows ?? session.terminal.rows;
   }
 
+  private encoder?: (text: string) => Buffer;
+
+  /** Text from the user in the session's character encoding (UTF-8 unless set). */
+  protected encodeText(text: string): Buffer {
+    this.encoder ??= textEncoder(this.session.terminal?.encoding);
+    return this.encoder(text);
+  }
+
   abstract connect(): void;
   abstract write(data: string): void;
   abstract writeBytes(data: Uint8Array): void;
@@ -71,6 +80,11 @@ export abstract class BaseConnection implements Connection {
   protected connected(message: string): void {
     this.opened = true;
     this.host.onStatus(this.id, 'connected', message);
+  }
+
+  /** A trace line (session option "Trace connection"), shown dimmed in the terminal. */
+  protected trace(line: string): void {
+    this.host.onData(this.id, Buffer.from(`\x1b[2m[trace] ${line.replace(/\r?\n/g, ' ')}\x1b[0m\r\n`));
   }
 
   /** A grey progress line in the terminal, e.g. while going through a proxy. */

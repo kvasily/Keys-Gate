@@ -56,10 +56,10 @@ const productivity = new ProductivityUi(
       return n;
     },
     groups: () => knownGroups(),
-    runScript: (path) => void (async () => {
+    runScript: (path, args) => void (async () => {
       const t = termTab();
       if (!t || !t.connectionId || t.status !== 'connected') return alertDialog('Run Script', 'Connect a terminal session first. The script runs in the active session.');
-      const r = await api.runScriptFile(t.connectionId, path);
+      const r = await api.runScriptFile(t.connectionId, path, args);
       if (!r.ok) await alertDialog('Run Script', r.error);
     })(),
   },

@@ -1,7 +1,9 @@
-// Client side of the SOCKS4/4a, SOCKS5 and HTTP CONNECT proxy handshakes.
+// Client side of the SOCKS4/4a, SOCKS5 and HTTP CONNECT (with Basic or NTLM login) proxy handshakes.
 // Electron-free; each function takes a connected socket to the proxy and resolves once the
 // proxy has opened the tunnel, leaving the socket ready to carry the real protocol.
 import { isIP } from 'node:net';
+import { hostname } from 'node:os';
+import { authenticateMessage, negotiateMessage } from './ntlm';
 import type { Duplex } from 'node:stream';
 
 /** Reads exact byte counts from a stream during a handshake, then hands the stream back untouched. */
@@ -121,18 +123,104 @@ export async function socks4Connect(sock: Duplex, t: ProxyTarget): Promise<void>
   }
 }
 
-export async function httpConnect(sock: Duplex, t: ProxyTarget): Promise<void> {
-  const r = new HandshakeReader(sock);
+interface HttpReply {
+  status: number;
+  reason: string;
+  headers: [string, string][];
+  /** The proxy will close this connection, so another request needs a new one. */
+  closing: boolean;
+}
+
+async function readHttpReply(r: HandshakeReader): Promise<HttpReply> {
+  const head = (await r.readUntil('\r\n\r\n')).toString('latin1');
+  const [first, ...rest] = head.split('\r\n');
+  const status = /^HTTP\/1\.([01]) (\d{3}) ?(.*)/.exec(first);
+  if (!status) throw new Error('The proxy sent an invalid reply.');
+  const headers = rest.filter(Boolean).map((l): [string, string] => {
+    const i = l.indexOf(':');
+    return [l.slice(0, i).trim().toLowerCase(), l.slice(i + 1).trim()];
+  });
+  const get = (n: string) => headers.filter(([k]) => k === n).map(([, v]) => v);
+  const conn = [...get('connection'), ...get('proxy-connection')].join(',').toLowerCase();
+  let closing = status[1] === '0' ? !conn.includes('keep-alive') : conn.includes('close');
+  const code = Number(status[2]);
+  if (code >= 300) {
+    // Skip the error page so the next request starts cleanly on the same connection.
+    const len = get('content-length')[0];
+    if (len !== undefined && /^\d+$/.test(len)) {
+      if (Number(len) > 0) await r.read(Number(len));
+    } else closing = true;
+  }
+  return { status: code, reason: status[3], headers, closing };
+}
+
+/** Authentication schemes a 407 reply offers, by lowercase name, with any token that follows. */
+function offeredSchemes(reply: HttpReply): Map<string, string> {
+  const out = new Map<string, string>();
+  for (const [k, v] of reply.headers) {
+    if (k !== 'proxy-authenticate') continue;
+    // Headers may list several challenges separated by commas; scheme names never contain '='.
+    for (const part of v.split(/,(?=\s*[A-Za-z0-9-]+(?:\s|$))/)) {
+      const m = /^\s*([A-Za-z0-9-]+)\s*(.*)$/.exec(part);
+      if (m) out.set(m[1].toLowerCase(), m[2].trim());
+    }
+  }
+  return out;
+}
+
+/**
+ * HTTP CONNECT. Logs in with NTLM (also offered as Negotiate) or Basic when the proxy asks,
+ * never sending the password before it does. reconnect opens a new connection to the proxy when
+ * it closes one between requests. Resolves with the socket that carries the tunnel.
+ */
+export async function httpConnect(sock: Duplex, t: ProxyTarget, reconnect?: () => Promise<Duplex>): Promise<Duplex> {
+  const authority = `${isIP(t.host) === 6 ? `[${t.host}]` : t.host}:${t.port}`;
+  let cur = sock;
+  let r = new HandshakeReader(cur);
+  const request = (auth?: string) => {
+    const lines = [`CONNECT ${authority} HTTP/1.1`, `Host: ${authority}`, 'Proxy-Connection: Keep-Alive'];
+    if (auth) lines.push(`Proxy-Authorization: ${auth}`);
+    cur.write(lines.join('\r\n') + '\r\n\r\n');
+  };
+  const fresh = async () => {
+    r.release();
+    if (!reconnect) throw new Error('The proxy closed the connection while asking for a login.');
+    cur.destroy();
+    cur = await reconnect();
+    r = new HandshakeReader(cur);
+  };
   try {
-    const authority = `${isIP(t.host) === 6 ? `[${t.host}]` : t.host}:${t.port}`;
-    const lines = [`CONNECT ${authority} HTTP/1.1`, `Host: ${authority}`];
-    if (t.username) lines.push(`Proxy-Authorization: Basic ${Buffer.from(`${t.username}:${t.password ?? ''}`).toString('base64')}`);
-    sock.write(lines.join('\r\n') + '\r\n\r\n');
-    const head = (await r.readUntil('\r\n\r\n')).toString('latin1');
-    const status = /^HTTP\/1\.[01] (\d{3})(.*)/.exec(head);
-    if (!status) throw new Error('The proxy sent an invalid reply.');
-    if (status[1] === '407') throw new Error('The proxy requires a username and password, or rejected them.');
-    if (status[1][0] !== '2') throw new Error(`The proxy refused the connection: ${status[1]}${status[2]}`);
+    request();
+    let reply = await readHttpReply(r);
+    if (reply.status === 407) {
+      if (!t.username) throw new Error('The proxy requires a username and password.');
+      const schemes = offeredSchemes(reply);
+      const ntlmName = schemes.has('ntlm') ? 'NTLM' : schemes.has('negotiate') ? 'Negotiate' : null;
+      if (ntlmName) {
+        if (reply.closing) await fresh();
+        request(`${ntlmName} ${negotiateMessage()}`);
+        reply = await readHttpReply(r);
+        if (reply.status === 407) {
+          const token = offeredSchemes(reply).get(ntlmName.toLowerCase());
+          if (!token) throw new Error('The proxy rejected the NTLM login.');
+          if (reply.closing) throw new Error('The proxy closed the connection during the NTLM login.');
+          request(`${ntlmName} ${authenticateMessage(token, t.username, t.password ?? '', hostname())}`);
+          reply = await readHttpReply(r);
+        }
+      } else if (schemes.has('basic')) {
+        if (reply.closing) await fresh();
+        request(`Basic ${Buffer.from(`${t.username}:${t.password ?? ''}`).toString('base64')}`);
+        reply = await readHttpReply(r);
+      } else {
+        throw new Error(`The proxy asks for a login method that isn't supported: ${[...schemes.keys()].join(', ') || 'none named'}.`);
+      }
+      if (reply.status === 407) throw new Error('The proxy rejected the username or password.');
+    }
+    if (reply.status < 200 || reply.status > 299) throw new Error(`The proxy refused the connection: ${reply.status} ${reply.reason}`.trim());
+    return cur;
+  } catch (err) {
+    if (cur !== sock) cur.destroy();
+    throw err;
   } finally {
     r.release();
   }

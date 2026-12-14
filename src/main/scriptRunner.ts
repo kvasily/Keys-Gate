@@ -22,6 +22,23 @@ export interface ScriptHost {
   sftp?(op: string, args: string[], connectionId?: string): Promise<unknown>;
   clipboardRead?(): string | Promise<string>;
   clipboardWrite?(text: string): void;
+  /** Shows a message with an OK button; resolves when it is closed. */
+  messageBox?(message: string, title: string): Promise<void>;
+  /** Asks a yes/no question. */
+  confirm?(message: string, title: string): Promise<boolean>;
+  /** Asks for a file or folder to open, or a file to save. Null when cancelled. */
+  chooseFile?(options: ScriptFileOptions): Promise<string | null>;
+}
+
+export interface ScriptFileOptions {
+  title?: string;
+  /** Ask for a path to save to instead of an existing file. */
+  save?: boolean;
+  /** Ask for a folder. */
+  folder?: boolean;
+  defaultPath?: string;
+  /** File extensions to offer, without dots, e.g. ['txt', 'csv']. */
+  extensions?: string[];
 }
 
 export interface ScriptTabInfo {
@@ -87,6 +104,16 @@ const skrt = Object.freeze({
     read: () => call('clipboardRead', []),
     write: (text) => call('clipboardWrite', [String(text)]),
   }),
+  args: Object.freeze([...workerData.args]),
+  messageBox: (message, options) => call('messageBox', [String(message), String((options && options.title) || '')]),
+  confirm: (message, options) => call('confirm', [String(message), String((options && options.title) || '')]),
+  chooseFile: (options) => call('chooseFile', [{
+    title: options && options.title ? String(options.title) : undefined,
+    save: !!(options && options.save),
+    folder: !!(options && options.folder),
+    defaultPath: options && options.defaultPath ? String(options.defaultPath) : undefined,
+    extensions: options && Array.isArray(options.extensions) ? options.extensions.map(String) : undefined,
+  }]),
   readFile: (path) => fs.readFile(String(path), 'utf8'),
   writeFile: (path, text) => fs.writeFile(String(path), String(text)),
   appendFile: (path, text) => fs.appendFile(String(path), String(text)),
@@ -163,15 +190,15 @@ export function pythonCandidates(env: NodeJS.ProcessEnv = process.env, platform 
   return platform === 'win32' ? ['py', 'python', 'python3'] : ['python3', 'python'];
 }
 
-function workerRuntime(code: string, session: object, onMessage: (m: ScriptMessage) => void, onExit: (error?: string) => void): Runtime {
-  const worker = new Worker(WORKER_SOURCE, { eval: true, workerData: { code, session } });
+function workerRuntime(code: string, session: object, args: string[], onMessage: (m: ScriptMessage) => void, onExit: (error?: string) => void): Runtime {
+  const worker = new Worker(WORKER_SOURCE, { eval: true, workerData: { code, session, args } });
   worker.on('message', onMessage);
   worker.on('error', (err: Error) => onExit(err.message));
   worker.on('exit', () => onExit('Script stopped.'));
   return { post: (msg) => worker.postMessage(msg), terminate: () => void worker.terminate() };
 }
 
-function pythonRuntime(code: string, name: string, path: string | undefined, session: object, onMessage: (m: ScriptMessage) => void, onExit: (error?: string) => void): Runtime {
+function pythonRuntime(code: string, name: string, path: string | undefined, session: object, args: string[], onMessage: (m: ScriptMessage) => void, onExit: (error?: string) => void): Runtime {
   const candidates = pythonCandidates();
   let child: ReturnType<typeof spawn> | null = null;
   let stopped = false;
@@ -182,13 +209,13 @@ function pythonRuntime(code: string, name: string, path: string | undefined, ses
       onExit('Python was not found. Install Python 3, or set SKRT_PYTHON to the interpreter to use.');
       return;
     }
-    const args = candidates[i] === 'py' ? ['-3', '-u', '-c', PYTHON_BOOT] : ['-u', '-c', PYTHON_BOOT];
-    const c = spawn(candidates[i], args, { stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true, env: { ...process.env, PYTHONIOENCODING: 'utf-8' } });
+    const argv = candidates[i] === 'py' ? ['-3', '-u', '-c', PYTHON_BOOT] : ['-u', '-c', PYTHON_BOOT];
+    const c = spawn(candidates[i], argv, { stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true, env: { ...process.env, PYTHONIOENCODING: 'utf-8' } });
     let started = false;
     c.once('spawn', () => {
       started = true;
       child = c;
-      c.stdin!.write(JSON.stringify({ code, name, dir: path ? dirname(path) : '', session }) + '\n');
+      c.stdin!.write(JSON.stringify({ code, name, dir: path ? dirname(path) : '', session, args }) + '\n');
       if (stopped) c.kill();
     });
     c.once('error', (err: NodeJS.ErrnoException) => {
@@ -235,15 +262,16 @@ export class ScriptRun {
   /**
    * homeId: the connection the script was started in; output fed without an id goes there.
    * A name ending in .py runs as Python; path, when given, is added to Python's import path.
+   * args are the script's arguments (skrt.args).
    */
-  constructor(readonly name: string, code: string, session: ScriptSessionInfo, private readonly host: ScriptHost, readonly homeId = '', path?: string) {
+  constructor(readonly name: string, code: string, session: ScriptSessionInfo, private readonly host: ScriptHost, readonly homeId = '', path?: string, args: string[] = []) {
     this.channels.set(homeId, new Channel());
     const info = { ...session, id: homeId };
     const onMessage = (m: ScriptMessage) => void this.onMessage(m);
     const onExit = (error?: string) => this.finish(this.finished ? undefined : error);
     this.runtime = isPythonScript(name)
-      ? pythonRuntime(code, name, path, info, onMessage, onExit)
-      : workerRuntime(code, info, onMessage, onExit);
+      ? pythonRuntime(code, name, path, info, args, onMessage, onExit)
+      : workerRuntime(code, info, args, onMessage, onExit);
   }
 
   private channel(id: string): Channel {
@@ -323,6 +351,24 @@ export class ScriptRun {
         }
         case 'clipboardRead':
           return this.reply(m.id, (await this.host.clipboardRead?.()) ?? '');
+        case 'messageBox':
+          if (!this.host.messageBox) throw new Error('Message boxes are not available here.');
+          await this.host.messageBox(String(args[0]), String(args[1] || '') || this.name);
+          return this.reply(m.id, true);
+        case 'confirm':
+          if (!this.host.confirm) throw new Error('Questions are not available here.');
+          return this.reply(m.id, await this.host.confirm(String(args[0]), String(args[1] || '') || this.name));
+        case 'chooseFile': {
+          if (!this.host.chooseFile) throw new Error('File pickers are not available here.');
+          const o = (args[0] ?? {}) as ScriptFileOptions;
+          return this.reply(m.id, await this.host.chooseFile({
+            title: typeof o.title === 'string' ? o.title : undefined,
+            save: !!o.save,
+            folder: !!o.folder,
+            defaultPath: typeof o.defaultPath === 'string' ? o.defaultPath : undefined,
+            extensions: Array.isArray(o.extensions) ? o.extensions.map(String).map((e) => e.replace(/^\./, '')) : undefined,
+          }));
+        }
         case 'clipboardWrite':
           await this.host.clipboardWrite?.(String(args[0]));
           return this.reply(m.id, true);
