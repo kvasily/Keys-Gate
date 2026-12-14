@@ -7,7 +7,7 @@ import type { ConnectionStatus, CredentialPrompt, HostKeyDecision, HostKeyPrompt
 
 export interface ConnectionHost {
   knownHosts(): KnownHosts;
-  trustHostKey(host: string, port: number, keyType: string, fingerprint: string): void;
+  trustHostKey(host: string, port: number, keyType: string, fingerprint: string, key?: Buffer): void;
   askHostKey(prompt: HostKeyPrompt): Promise<HostKeyDecision>;
   /** Resolves with one answer per prompt, or null if the user cancelled. */
   askCredentials(prompt: CredentialPrompt): Promise<string[] | null>;
@@ -19,11 +19,19 @@ export interface ConnectionHost {
   resolveSession?(id: string): SessionConfig | undefined;
   onData(connectionId: string, data: Uint8Array): void;
   onStatus(connectionId: string, status: ConnectionStatus, message?: string): void;
+  /** The app's own SSH agent, when there is one (see builtinAgent.ts). */
+  builtinAgent?(): import('./builtinAgent').BuiltinAgent | undefined;
+  /** Which agent the "SSH agent" method and agent forwarding use. */
+  agentMode?(): AgentMode;
+  /** A private key was used to log in (for "add keys to the agent"). */
+  keyUsed?(key: import('ssh2').ParsedKey, path: string): void;
   /** Details for the status bar, such as the negotiated cipher. */
   onInfo?(connectionId: string, info: ConnectionInfo): void;
 }
 
 export type { ConnectionInfo } from '../shared/api';
+/** auto: the built-in agent when it holds keys, otherwise the system agent. */
+export type AgentMode = 'auto' | 'builtin' | 'system';
 
 export interface Connection {
   readonly id: string;

@@ -44,7 +44,7 @@ export function keyManagerDialog(opts: { pick?: boolean; onInstall?: (k: KeyInfo
         status.textContent = n ? `Forgot ${n} cached passphrase${n === 1 ? '' : 's'}.` : 'No passphrases were cached.';
       } }, 'Forget now');
       body.replaceChildren(
-        h('p', { class: 'muted' }, `Keys found in ${dirs.join(' and ')}. PuTTY .ppk files are converted to OpenSSH format when imported.`),
+        h('p', { class: 'muted' }, `Keys found in ${dirs.join(' and ')}. PuTTY .ppk and PKCS#12 .pfx/.p12 files are converted to OpenSSH format when imported.`),
         keys.length ? h('div', { class: 'key-list' }, ...rows) : h('p', {}, 'No keys yet. Generate one to get started.'),
         h('div', { class: 'inline cache-row' }, h('span', {}, 'Remember key passphrases'), cache, forget),
         h('p', { class: 'muted small' }, 'Passphrases are kept in memory only, never written to disk.'),
@@ -80,13 +80,13 @@ export function keyManagerDialog(opts: { pick?: boolean; onInstall?: (k: KeyInfo
       const r = await api.importKey();
       if (!r) return;
       if (r.error) { status.style.color = ''; status.textContent = r.error; return; }
-      if (r.ppk) return askPpkPassphrase(r.ppk.token, r.ppk.name);
+      if (r.ppk) return askPpkPassphrase(r.ppk.token, r.ppk.name, r.ppk.kind === 'p12');
       await showList(r.key?.path);
     };
 
     // A protected PuTTY key: ask for its passphrase here (a second dialog cannot open on top).
-    const askPpkPassphrase = (token: string, name: string) => {
-      title.textContent = 'Import PuTTY Key';
+    const askPpkPassphrase = (token: string, name: string, p12 = false) => {
+      title.textContent = p12 ? 'Import PKCS#12 Key' : 'Import PuTTY Key';
       const pass = h('input', { type: 'password', autocomplete: 'off', autofocus: true });
       const err = h('div', { class: 'field-error' });
       const convert = async () => {
@@ -100,8 +100,10 @@ export function keyManagerDialog(opts: { pick?: boolean; onInstall?: (k: KeyInfo
       };
       pass.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); void convert(); } });
       body.replaceChildren(
-        h('p', {}, `${name} is protected by a passphrase. Enter it to convert the key to OpenSSH format. The converted key keeps the same passphrase.`),
-        h('div', { class: 'form-grid' }, h('label', {}, 'Passphrase'), pass),
+        h('p', {}, p12
+          ? `${name} is protected by a password. Enter it to take out the private key and save it in OpenSSH format. The saved key uses the same password as its passphrase.`
+          : `${name} is protected by a passphrase. Enter it to convert the key to OpenSSH format. The converted key keeps the same passphrase.`),
+        h('div', { class: 'form-grid' }, h('label', {}, p12 ? 'Password' : 'Passphrase'), pass),
         err);
       foot.replaceChildren(
         h('button', { class: 'btn', onclick: () => void showList() }, 'Cancel'),
