@@ -98,6 +98,7 @@ const api: SkrtApi = {
   onTransferDone: (cb) => void ipcRenderer.on('transfer:done', (_e, id, s) => cb(id, s)),
   openDownloadFolder: () => ipcRenderer.send('transfer:open-folder'),
   sendBreak: (id) => ipcRenderer.invoke('conn:break', id),
+  indFileTransfer: (id, options) => ipcRenderer.invoke('tn3270:transfer', id, options),
 
   onData: (cb) => void ipcRenderer.on('conn:data', (_e, id, data) => cb(id, data)),
   onInfo: (cb) => void ipcRenderer.on('conn:info', (_e, id, info) => cb(id, info)),

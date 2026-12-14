@@ -240,3 +240,11 @@ export function parseWorkspaces(raw: unknown): Workspace[] {
   if (!Array.isArray(raw)) return [];
   return raw.filter((w): w is Workspace => !!w && typeof w === 'object' && typeof w.id === 'string' && typeof w.name === 'string' && Array.isArray(w.tabs));
 }
+
+/** Reads a line or letter spacing field: clamped to [min, max]; undefined when it is the default. */
+export function spacingValue(text: string, min: number, max: number, dflt: number): number | undefined {
+  const n = Number(text);
+  if (!text.trim() || !Number.isFinite(n)) return undefined;
+  const v = Math.round(Math.min(max, Math.max(min, n)) * 100) / 100;
+  return v === dflt ? undefined : v;
+}
