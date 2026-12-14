@@ -126,7 +126,7 @@ export interface SkrtApi {
   importSshConfig(): Promise<Result<{ sessions: number; path: string } | null>>;
   runScript(id: string): Promise<Result<string> | null>;
   /** Runs a known script file (from a button) in a tab. */
-  runScriptFile(id: string, path: string): Promise<Result<string>>;
+  runScriptFile(id: string, path: string, args?: string[]): Promise<Result<string>>;
   chooseScriptFile(): Promise<string | null>;
   /** Starts or stops recording what is typed in a tab as a script. Stopping asks where to save it. */
   startRecording(id: string): Promise<boolean>;

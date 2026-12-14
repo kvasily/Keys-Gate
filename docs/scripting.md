@@ -24,6 +24,15 @@ The script body runs as an `async` function, so you can use `await` at the top l
 | `await skrt.screen()` | Returns the last few KB of output as plain text. |
 | `skrt.log(...values)` | Writes a line to the script panel. `console.log` does the same. |
 | `skrt.session` | `{ id, name, host, protocol, username }` of the session the script was started in. |
+| `skrt.args` | The script's arguments, as an array of strings. Set them on a button (Arguments) or next to the logon script in Session Properties > Advanced. Quotes group words: `backup "Site A"` gives `['backup', 'Site A']`. |
+
+### Dialogs
+
+| Call | What it does |
+| --- | --- |
+| `await skrt.messageBox(message, { title })` | Shows a message with an OK button and waits until it is closed. |
+| `await skrt.confirm(message, { title })` | Asks a yes/no question; returns `true` for Yes. |
+| `await skrt.chooseFile({ title, save, folder, defaultPath, extensions })` | Asks for a file to open (default), a file to save to (`save: true`) or a folder (`folder: true`). `extensions` such as `['txt', 'csv']` filter the list. Returns the path, or `null` if you cancel. |
 
 ### Other tabs
 
@@ -98,6 +107,9 @@ Python scripts get a `skrt` module, already imported, with the same calls as Jav
 | `skrt.tabs()`, `skrt.tab(id)`, `skrt.connect(target, timeout_ms=30000)` | return `skrt.Tab` objects with `send`, `send_line`, `wait_for`, `screen`, `disconnect` and `sftp` |
 | `skrt.sftp.list(path)` and the other SFTP calls | `skrt.sftp` |
 | `skrt.clipboard.read()`, `skrt.clipboard.write(text)` | `skrt.clipboard` |
+| `skrt.args` | a `list` of strings |
+| `skrt.message_box(message, title=None)`, `skrt.confirm(message, title=None)` | `messageBox`, `confirm` |
+| `skrt.choose_file(title=None, save=False, folder=False, default_path=None, extensions=None)` | `chooseFile` |
 
 `print()` and anything written to `sys.stderr` go to the script panel. Use Python's own `open()` for files. Modules next to the script file can be imported. An error from the app, such as a `wait_for` timeout, raises `skrt.SkrtError`, which you can catch; an uncaught exception stops the script and its traceback is shown in the script panel.
 

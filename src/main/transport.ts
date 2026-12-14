@@ -69,20 +69,25 @@ export async function openTransport(session: SessionConfig, host: ConnectionHost
       if (!p.host) throw new Error('No proxy server is set for this session.');
       const proxyPort = p.port || PROXY_DEFAULT_PORTS[p.type]!;
       opts.progress(`Connecting to ${p.type.toUpperCase()} proxy ${p.host}:${proxyPort}...`);
-      const sock = await directConnect(p.host, proxyPort);
+      const open = async () => {
+        const s = await directConnect(p.host!, proxyPort);
+        s.setTimeout(CONNECT_TIMEOUT_MS, () => s.destroy(new Error('The proxy did not answer in time.')));
+        return s;
+      };
+      let sock = await open();
       const password = p.encryptedPassword ? host.decryptPassword(p.encryptedPassword) ?? undefined : undefined;
       const t = { ...target, username: p.username || undefined, password };
       try {
-        sock.setTimeout(CONNECT_TIMEOUT_MS, () => sock.destroy(new Error('The proxy did not answer in time.')));
         if (p.type === 'socks5') await socks5Connect(sock, t);
         else if (p.type === 'socks4') await socks4Connect(sock, t);
-        else await httpConnect(sock, t);
+        else sock = (await httpConnect(sock, t, open)) as typeof sock;
         sock.setTimeout(0);
       } catch (err) {
         sock.destroy();
         throw err;
       }
-      return { sock, close: () => sock.destroy() };
+      const final = sock;
+      return { sock: final, close: () => final.destroy() };
     }
     case 'command':
       return commandTransport(expandProxyCommand(p.command ?? '', target.host, target.port, session.username), opts);

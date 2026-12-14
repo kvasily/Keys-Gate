@@ -63,9 +63,9 @@ export class SerialConnection extends BaseConnection {
     if (!this.port?.isOpen) return;
     const opts = { ...DEFAULT_SERIAL, ...this.session.serial };
     const text = translateNewline(data, opts.newline);
-    this.port.write(Buffer.from(text, 'utf8'));
+    this.port.write(this.encodeText(text));
     // Local echo: show what was typed, with Enter as a new line.
-    if (opts.localEcho) this.data(Buffer.from(data.replace(/\r\n?/g, '\r\n'), 'utf8'));
+    if (opts.localEcho) this.data(this.encodeText(data.replace(/\r\n?/g, '\r\n')));
   }
 
   writeBytes(data: Uint8Array): void {

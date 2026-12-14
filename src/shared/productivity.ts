@@ -79,6 +79,29 @@ export interface ButtonDef {
   target: ButtonTarget;
   /** When set, the button runs this script file in the active tab instead of sending text. */
   script?: string;
+  /** Arguments for the script, split like a command line ("quoted words" stay together). */
+  scriptArgs?: string;
+}
+
+/** Splits a command-line style string into words; double or single quotes group words. */
+export function splitArgs(line: string | undefined): string[] {
+  const out: string[] = [];
+  if (!line) return out;
+  let cur = '';
+  let quote: string | null = null;
+  let has = false;
+  for (let i = 0; i < line.length; i++) {
+    const c = line[i];
+    if (quote) {
+      if (c === quote) quote = null;
+      else if (c === '\\' && quote === '"' && (line[i + 1] === '"' || line[i + 1] === '\\')) cur += line[++i];
+      else cur += c;
+    } else if (c === '"' || c === "'") { quote = c; has = true; }
+    else if (/\s/.test(c)) { if (cur || has) out.push(cur); cur = ''; has = false; }
+    else { cur += c; has = true; }
+  }
+  if (cur || has) out.push(cur);
+  return out;
 }
 
 export interface AppSettings {

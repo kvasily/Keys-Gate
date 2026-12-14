@@ -8,6 +8,7 @@ import { Client, utils, type ParsedKey, type AuthenticationType, type ClientChan
 import { checkHostKey, keyTypeFromBlob } from '../shared/knownHosts';
 import type { AuthMethod, HostKeyDecision, SessionConfig } from '../shared/types';
 import type { Connection, ConnectionHost } from './connection';
+import { textEncoder } from './encoding';
 import { PortForwarder } from './portForwarder';
 import { openTransport, usesProxy, type Transport } from './transport';
 import type { Duplex } from 'node:stream';
@@ -93,6 +94,7 @@ export class SshConnection implements Connection {
 
   private start(sock?: Duplex): void {
     const s = this.session;
+    this.tracing = !!s.trace && this.mode === 'shell';
 
     this.client
       .on('ready', () => void this.onReady())
@@ -115,6 +117,7 @@ export class SshConnection implements Connection {
       ...(resolveAlgorithms(s.sshAlgorithms, sshCatalog()) ? { algorithms: resolveAlgorithms(s.sshAlgorithms, sshCatalog()) } : {}),
       ...(s.agentForwarding && agentPath() && this.mode !== 'tunnel' ? { agent: agentPath(), agentForward: true } : {}),
       ...(sock ? { sock } : {}),
+      ...(this.tracing ? { debug: (line: string) => this.trace(line) } : {}),
     } as unknown as ConnectConfig;
 
     this.client.connect(config);
@@ -124,8 +127,21 @@ export class SshConnection implements Connection {
     this.stream?.write(Buffer.from(data));
   }
 
+  /** Session option "Trace connection": print ssh2's protocol trace until the shell opens. */
+  private tracing = false;
+  private encoder?: (text: string) => Buffer;
+  private trace(line: string): void {
+    if (!this.tracing || /CHANNEL_(DATA|WINDOW_ADJUST)|Sending ignore/.test(line)) return;
+    this.host.onData(this.id, Buffer.from(`\x1b[2m[trace] ${line.replace(/\r?\n/g, ' ')}\x1b[0m\r\n`));
+  }
+
+  private encodeText(text: string): Buffer {
+    this.encoder ??= textEncoder(this.session.terminal?.encoding);
+    return this.encoder(text);
+  }
+
   write(data: string): void {
-    this.stream?.write(data);
+    this.stream?.write(this.encodeText(data));
   }
 
   resize(cols: number, rows: number): void {
@@ -460,6 +476,8 @@ export class SshConnection implements Connection {
       if (err) return this.fail(err.message);
       this.stream = stream;
       this.shellOpened = true;
+      if (this.tracing) this.trace('Shell open; trace ends here.');
+      this.tracing = false;
       const via = x11 ? ' (X11 forwarding on)' : '';
       this.host.onStatus(this.id, 'connected', `Connected to ${this.session.host}${via}`);
       stream.on('data', (d: Buffer) => this.host.onData(this.id, d));

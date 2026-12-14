@@ -40,7 +40,7 @@ export class RawConnection extends BaseConnection {
   }
 
   write(data: string): void {
-    this.socket?.write(Buffer.from(data, 'utf8'));
+    this.socket?.write(this.encodeText(data));
   }
 
   writeBytes(data: Uint8Array): void {
