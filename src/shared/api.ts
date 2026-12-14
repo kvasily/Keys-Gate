@@ -2,6 +2,7 @@
 import type { GenerateKeyRequest, KeyInfo } from './types';
 import type { Listing, TransferProgress, TransferRequest } from './sftp';
 import type { AppSettings } from './productivity';
+import type { LaunchParse } from './launchArgs';
 
 export type Result<T> = { ok: true; value: T } | { ok: false; error: string };
 import type { ConnectionStatus, CredentialPrompt, HostKeyDecision, HostKeyPrompt, SessionConfig, SessionTree } from './types';
@@ -18,11 +19,23 @@ export type MenuAction =
   | 'appearance' | 'export-settings' | 'import-settings' | 'import-ssh-config' | 'run-script' | 'stop-script'
   | 'layout-tabs' | 'layout-tile-v' | 'layout-tile-h' | 'layout-grid' | 'layout-cycle'
   | TransferAction | 'cancel-transfer' | 'send-break' | 'transfer-options' | 'toggle-hex-view'
-  | 'default-session' | 'bulk-edit' | 'command-manager' | 'command-picker' | 'active-sessions' | 'focus-connect-bar';
+  | 'default-session' | 'bulk-edit' | 'command-manager' | 'command-picker' | 'active-sessions' | 'focus-connect-bar'
+  | 'master-password' | 'lock-vault' | 'pause-logging' | 'record-script' | 'register-links';
 
 export type TransferAction =
   | 'zmodem-send' | 'xmodem-send' | 'xmodem-1k-send' | 'ymodem-send'
   | 'xmodem-receive' | 'ymodem-receive';
+
+export interface ConnectionInfo { cipher?: string; mac?: string; kex?: string; hostKey?: string }
+
+export interface ScriptConnectRequest { requestId: string; target: string; timeoutMs: number }
+
+export interface LaunchPayload extends LaunchParse {
+  /** 'link': a clicked ssh:// or telnet:// link; ask before connecting. */
+  source: 'command-line' | 'link';
+}
+
+export interface VaultStatus { hasMaster: boolean; locked: boolean; keychain: boolean }
 
 export interface TransferSummary { protocol: string; ok: boolean; files: string[]; error?: string }
 
@@ -30,6 +43,11 @@ export interface SkrtApi {
   loadSessions(): Promise<SessionTree>;
   saveSessions(tree: SessionTree): Promise<void>;
   encryptSecret(plain: string): Promise<string | null>;
+  vaultStatus(): Promise<VaultStatus>;
+  unlockVault(password: string): Promise<boolean>;
+  lockVault(): Promise<void>;
+  /** Sets, changes or (next = null) removes the master password. */
+  setMasterPassword(current: string | null, next: string | null): Promise<Result<{ dropped: number }>>;
   chooseKeyFile(): Promise<string | null>;
   listSerialPorts(): Promise<{ path: string; description: string }[]>;
   listShells(): Promise<import('./types').ShellInfo[]>;
@@ -75,13 +93,24 @@ export interface SkrtApi {
   importSettings(): Promise<Result<{ sessions: number } | null>>;
   importSshConfig(): Promise<Result<{ sessions: number; path: string } | null>>;
   runScript(id: string): Promise<Result<string> | null>;
+  /** Runs a known script file (from a button) in a tab. */
+  runScriptFile(id: string, path: string): Promise<Result<string>>;
+  chooseScriptFile(): Promise<string | null>;
+  /** Starts or stops recording what is typed in a tab as a script. Stopping asks where to save it. */
+  startRecording(id: string): Promise<boolean>;
+  stopRecording(id: string): Promise<Result<string | null>>;
   stopScript(id: string): void;
   onScriptLog(cb: (id: string, line: string) => void): void;
+  /** A script asked to open a tab; answer with its connection id once connected, or an error. */
+  onScriptConnect(cb: (req: ScriptConnectRequest) => void): void;
+  answerScriptConnect(requestId: string, result: { id?: string; error?: string }): void;
   onScriptStatus(cb: (id: string, name: string, state: 'running' | 'done' | 'error', error?: string) => void): void;
   loadSettings(): Promise<AppSettings>;
   saveSettings(settings: AppSettings): Promise<void>;
   startLog(id: string): Promise<Result<string> | null>;
   stopLog(id: string): Promise<void>;
+  /** Pauses or resumes writing an open log. false when the tab isn't logging. */
+  pauseLog(id: string, paused: boolean): Promise<boolean>;
   onLogStatus(cb: (id: string, path: string | null, error?: string) => void): void;
 
   answerHostKey(requestId: string, decision: HostKeyDecision): void;
@@ -97,9 +126,13 @@ export interface SkrtApi {
 
   onData(cb: (id: string, data: Uint8Array) => void): void;
   onStatus(cb: (id: string, status: ConnectionStatus, message?: string) => void): void;
+  onInfo(cb: (id: string, info: ConnectionInfo) => void): void;
   onHostKeyPrompt(cb: (p: HostKeyPrompt) => void): void;
   onCredentialPrompt(cb: (p: CredentialPrompt) => void): void;
   onMenu(cb: (action: MenuAction) => void): void;
+  onLaunch(cb: (p: LaunchPayload) => void): void;
+  /** Makes this app open ssh:// and telnet:// links. Returns the schemes registered. */
+  registerLinkHandler(): Promise<Result<string[]>>;
 }
 
 declare global {

@@ -1,6 +1,6 @@
 // Renderer entry: wires the toolbar, session manager, tabs, status bar and prompts together.
 import type { MenuAction } from '../shared/api';
-import { PROTOCOL_LABELS, newSession, type KeyInfo, type SessionConfig } from '../shared/types';
+import { DEFAULT_PORTS, PROTOCOL_LABELS, newSession, type KeyInfo, type SessionConfig } from '../shared/types';
 import { alertDialog, chooseDialog, confirmDialog, credentialDialog, hostKeyDialog, sessionDialog, textDialog, type SessionDialogDeps } from './dialogs';
 import { savedLoginsDialog } from './loginsUi';
 import { h, icon, uid } from './dom';
@@ -11,9 +11,10 @@ import { SftpTab } from './sftpTab';
 import { TerminalTab } from './terminalTab';
 import { groupColor, resolveTargets, stripSecrets, workspaceSession, type WorkspaceTab } from '../shared/terminalPrefs';
 import { workspaceDialog } from './workspaceUi';
-import { activeSessionsDialog, bulkEditDialog, commandManagerDialog, commandPicker, type ActiveSessionAction, type ActiveSessionRow } from './sessionToolsUi';
+import { activeSessionsDialog, bulkEditDialog, commandManagerDialog, commandPicker, formatDuration, type ActiveSessionAction, type ActiveSessionRow } from './sessionToolsUi';
 import { parseConnectTarget, searchSessions, sessionFromTemplate } from '../shared/sessionTools';
 import { unescapeSendText } from '../shared/productivity';
+import { lockVault, masterPasswordDialog, resetUnlockSkip, unlockPrompt } from './vaultUi';
 
 type Tab = TerminalTab | SftpTab;
 
@@ -44,6 +45,12 @@ const productivity = new ProductivityUi(
       return n;
     },
     groups: () => knownGroups(),
+    runScript: (path) => void (async () => {
+      const t = termTab();
+      if (!t || !t.connectionId || t.status !== 'connected') return alertDialog('Run Script', 'Connect a terminal session first. The script runs in the active session.');
+      const r = await api.runScriptFile(t.connectionId, path);
+      if (!r.ok) await alertDialog('Run Script', r.error);
+    })(),
   },
   (compiled) => {
     currentKeywords = compiled;
@@ -241,6 +248,10 @@ function wireTabDrag(tab: Tab): void {
 
 api.onData((id, data) => byConnection.get(id)?.handleData(data));
 api.onStatus((id, status, message) => byConnection.get(id)?.setStatus(status, message));
+api.onInfo((id, info) => {
+  const t = byConnection.get(id);
+  if (t instanceof TerminalTab) { t.info = info; if (t === active) updateStatusBar(); }
+});
 api.onLogStatus((id, path, error) => {
   const t = byConnection.get(id);
   if (t instanceof TerminalTab) t.setLogPath(path);
@@ -310,6 +321,59 @@ async function editDefaultSession(): Promise<void> {
   if (r) await productivity.setDefaultSession({ ...r.session, id: 'default', name: 'Default session', host: '' });
 }
 
+/** A saved session by name, or a new one from user@host, ssh://, telnet://... A string is an error message. */
+function sessionForTarget(text: string): SessionConfig | string {
+  const all = sessions.allSessions();
+  const saved = all.find((s) => s.name === text) ?? all.find((s) => s.name.toLowerCase() === text.toLowerCase());
+  if (saved) return saved;
+  const target = parseConnectTarget(text);
+  if (!target) {
+    const matches = searchSessions(all, text);
+    return matches.length ? `No session named "${text}". Did you mean ${matches[0].name}?` : `"${text}" is not a host or a saved session name.`;
+  }
+  const username = target.username || productivity.defaultSession?.username || '';
+  return fromDefaults({ ...target, username, name: target.protocol === 'telnet' || !username ? target.host : `${username}@${target.host}` });
+}
+
+// A script asked for a new tab: open it and answer once it is connected.
+api.onScriptConnect(async ({ requestId, target, timeoutMs }) => {
+  const r = sessionForTarget(target);
+  if (typeof r === 'string') return api.answerScriptConnect(requestId, { error: r });
+  const tab = openTab(r);
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    if (tab.status === 'connected' && tab.connectionId) return api.answerScriptConnect(requestId, { id: tab.connectionId });
+    if (tab.status === 'error' || (tab.status === 'disconnected' && tab.connectionId)) return api.answerScriptConnect(requestId, { error: `${target}: ${tab.statusMessage || 'could not connect.'}` });
+    await new Promise((res) => setTimeout(res, 150));
+  }
+  api.answerScriptConnect(requestId, { error: `Timed out after ${timeoutMs} ms connecting to ${target}.` });
+});
+
+// ---------- command line and links ----------
+
+let sessionsReady: Promise<unknown> = Promise.resolve();
+
+api.onLaunch(async (p) => {
+  await sessionsReady;
+  const problems = [...p.errors];
+  for (const r of p.requests) {
+    if (r.kind === 'local') { openLocalShell(); continue; }
+    if (r.kind === 'session') {
+      const s = sessionForTarget(r.name);
+      if (typeof s === 'string' || !sessions.allSessions().some((x) => x.id === s.id)) { problems.push(`No saved session named "${r.name}".`); continue; }
+      openTab(s);
+      continue;
+    }
+    const t = r.target;
+    const label = `${t.username ? t.username + '@' : ''}${t.host}${t.port && t.port !== DEFAULT_PORTS[t.protocol] ? ':' + t.port : ''}`;
+    // A link can come from any web page: ask before connecting anywhere.
+    if (p.source === 'link' && !(await confirmDialog('Open Link', `A link asks to connect to ${label} with ${PROTOCOL_LABELS[t.protocol]}. Connect?`, 'Connect'))) continue;
+    const username = t.username || productivity.defaultSession?.username || '';
+    openTab(fromDefaults({ ...t, username, name: t.protocol === 'telnet' || !username ? t.host : `${username}@${t.host}` }));
+  }
+  if (problems.length) await alertDialog('Open', problems.join('\n'));
+});
+
 // ---------- active sessions ----------
 
 function activeRows(): ActiveSessionRow[] {
@@ -346,17 +410,9 @@ function buildConnectBar(): HTMLInputElement {
     e.preventDefault();
     const text = input.value.trim();
     if (!text) return;
-    const all = sessions.allSessions();
-    const saved = all.find((s) => s.name === text) ?? all.find((s) => s.name.toLowerCase() === text.toLowerCase());
-    if (saved) { openTab(saved); input.value = ''; return; }
-    const target = parseConnectTarget(text);
-    if (!target) {
-      const matches = searchSessions(all, text);
-      setStatusText(matches.length ? `No session named "${text}". Did you mean ${matches[0].name}?` : `"${text}" is not a host or a saved session name.`);
-      return;
-    }
-    const username = target.username || productivity.defaultSession?.username || '';
-    openTab(fromDefaults({ ...target, username, name: target.protocol === 'telnet' || !username ? target.host : `${username}@${target.host}` }));
+    const r = sessionForTarget(text);
+    if (typeof r === 'string') { setStatusText(r); return; }
+    openTab(r);
     input.value = '';
   });
   return h('div', { class: 'connect-bar' }, input, list) as unknown as HTMLInputElement;
@@ -458,10 +514,25 @@ function updateStatusBar(): void {
   $('st-protocol').textContent = t ? (t instanceof SftpTab ? 'SFTP' : PROTOCOL_LABELS[t.session.protocol]) : '';
   $('st-layout').textContent = tabs.length > 1 && layout !== 'tabs' ? LAYOUT_LABELS[layout] : '';
   $('st-term').textContent = t instanceof TerminalTab ? t.session.terminal.terminalType : '';
-  $('st-log').textContent = t instanceof TerminalTab && t.logPath ? 'Logging' : '';
+  $('st-log').textContent = t instanceof TerminalTab && t.logPath ? (t.logPaused ? 'Log paused' : 'Logging') : '';
   $('st-log').title = t instanceof TerminalTab && t.logPath ? t.logPath : '';
   $('st-size').textContent = t instanceof TerminalTab ? `${t.term.cols} × ${t.term.rows}` : '';
+  const info = t instanceof TerminalTab && t.status === 'connected' ? t.info : null;
+  $('st-cipher').textContent = info?.cipher ?? '';
+  $('st-cipher').title = info ? [`Cipher: ${info.cipher}`, info.mac ? `MAC: ${info.mac}` : '', `Key exchange: ${info.kex}`, `Host key: ${info.hostKey}`].filter(Boolean).join('\n') : '';
+  updateLiveStatus();
 }
+
+/** The parts of the status bar that change without an event: cursor position and time connected. */
+function updateLiveStatus(): void {
+  const t = active;
+  const term = t instanceof TerminalTab ? t : null;
+  const buf = term?.term.buffer.active;
+  $('st-cursor').textContent = buf && term.status === 'connected' ? `Ln ${buf.cursorY + 1}, Col ${buf.cursorX + 1}` : '';
+  $('st-time').textContent = t && t.status === 'connected' && t.connectedAt ? formatDuration(Date.now() - t.connectedAt) : '';
+  $('st-time').title = t?.connectedAt && t.status === 'connected' ? `Connected since ${new Date(t.connectedAt).toLocaleTimeString()}` : '';
+}
+setInterval(updateLiveStatus, 1000);
 
 // ---------- find bar ----------
 
@@ -568,6 +639,13 @@ async function run(action: MenuAction): Promise<void> {
       else if (r) await alertDialog('Logging', `Could not start the log: ${r.error}`);
       return;
     }
+    case 'pause-logging': {
+      const t = termTab();
+      if (!t?.connectionId || !t.logPath) return alertDialog('Logging', 'This tab is not logging. Start logging first (Alt+L).');
+      const paused = !t.logPaused;
+      if (await api.pauseLog(t.connectionId, paused)) t.setLogPaused(paused);
+      return;
+    }
     case 'toggle-button-bar': return productivity.toggleButtonBar();
     case 'toggle-command-window': return productivity.toggleCommandWindow();
     case 'keywords': return productivity.editKeywords();
@@ -578,6 +656,23 @@ async function run(action: MenuAction): Promise<void> {
       if (!t || !t.connectionId || t.status !== 'connected') return alertDialog('Run Script', 'Connect a terminal session first. The script runs in the active session.');
       const r = await api.runScript(t.connectionId);
       if (r && !r.ok) await alertDialog('Run Script', r.error);
+      return;
+    }
+    case 'record-script': {
+      const t = termTab();
+      if (t?.recording) {
+        const id = t.recording;
+        t.setRecording(null);
+        const r = await api.stopRecording(id);
+        if (!r.ok) return alertDialog('Record Script', `Could not save the script: ${r.error}`);
+        if (r.value) setStatusText(`Recorded script saved to ${r.value}`);
+        return;
+      }
+      if (!t || !t.connectionId || t.status !== 'connected') return alertDialog('Record Script', 'Connect a terminal session first. What you type there is recorded.');
+      if (await api.startRecording(t.connectionId)) {
+        t.setRecording(t.connectionId);
+        setStatusText('Recording a script. Type as usual; choose Start or Stop Recording Script again to save it.');
+      }
       return;
     }
     case 'stop-script': if (scriptConnection) api.stopScript(scriptConnection); return;
@@ -648,6 +743,13 @@ async function run(action: MenuAction): Promise<void> {
     }
     case 'active-sessions': return activeSessionsDialog(activeRows, actOnTabs);
     case 'focus-connect-bar': { const el = document.getElementById('connect-bar') as HTMLInputElement | null; el?.focus(); el?.select(); return; }
+    case 'register-links': {
+      if (!(await confirmDialog('Open Links', 'Make this app open ssh:// and telnet:// links, for example from a web page or an inventory tool? You will be asked before each connection.', 'Use This App'))) return;
+      const r = await api.registerLinkHandler();
+      return alertDialog('Open Links', r.ok ? `This app now opens ${r.value.map((x) => x + '://').join(' and ')} links.` : `Could not register: ${r.error}`);
+    }
+    case 'master-password': return masterPasswordDialog();
+    case 'lock-vault': return lockVault();
     case 'toggle-hex-view': return termTab()?.toggleHex();
     case 'layout-tabs': return applyLayout('tabs');
     case 'layout-tile-v': return applyLayout('tile-v');
@@ -714,7 +816,10 @@ window.addEventListener('beforeunload', () => {
 
 buildToolbar();
 wireSplitter();
-void Promise.all([sessions.load(), productivity.load()]).then(() => {
+sessionsReady = Promise.all([sessions.load(), productivity.load()]);
+void sessionsReady.then(async () => {
+  // Ask for the master password once at start-up, before restored tabs need it.
+  if (!(await unlockPrompt())) resetUnlockSkip(true);
   if (!productivity.restoreTabs) return;
   try {
     const last = JSON.parse(localStorage.getItem('last-tabs') ?? 'null') as { layout: Layout; activeIndex: number; tabs: WorkspaceTab[] } | null;

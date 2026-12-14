@@ -74,7 +74,7 @@ import { SettingsStore } from '../src/main/settingsStore';
 describe('SessionLogger', () => {
   it('writes plain text with escapes removed, and raw bytes', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'skrt-log-'));
-    const plain = new SessionLogger(join(dir, 'sub', 'plain.log'), { mode: 'plain', timestamps: false }, '# start\n');
+    const plain = new SessionLogger(join(dir, 'sub', 'plain.log'), { mode: 'plain', timestamps: false, header: '# start\\n' });
     const euro = Buffer.from('\x1b[31m€uro\x1b[0m\r\n');
     plain.write(euro.subarray(0, 7)); // splits the multi-byte character
     plain.write(euro.subarray(7));
@@ -85,6 +85,33 @@ describe('SessionLogger', () => {
     raw.write(euro);
     await raw.close();
     expect(readFileSync(join(dir, 'raw.log')).equals(euro)).toBe(true);
+  });
+
+  it('adds header, footer and line prefixes, overwrites or appends, pauses, and rolls over at midnight', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'skrt-log2-'));
+    let now = new Date(2026, 11, 13, 23, 59, 58);
+    const opts = { mode: 'plain' as const, timestamps: false, header: '>> %S %H %Y-%M-%D\\n', footer: '<< %h:%m\\n', linePrefix: '[%h:%m:%s] ', newFileDaily: true, sessionName: 'web', host: 'w1' };
+    const pathFor = (d: Date) => join(dir, `web-${d.getDate()}.log`);
+    const log = new SessionLogger(pathFor, opts, () => now);
+    log.write(Buffer.from('one\ntw'));
+    log.paused = true;
+    log.write(Buffer.from('hidden\n'));
+    log.paused = false;
+    log.write(Buffer.from('o\n'));
+    now = new Date(2026, 11, 14, 0, 0, 1);
+    log.write(Buffer.from('three\n'));
+    await log.close();
+    await new Promise((r) => setTimeout(r, 50));
+    expect(readFileSync(join(dir, 'web-13.log'), 'utf8')).toBe('>> web w1 2026-12-13\n[23:59:58] one\n[23:59:58] two\n<< 00:00\n');
+    expect(readFileSync(join(dir, 'web-14.log'), 'utf8')).toBe('>> web w1 2026-12-14\n[00:00:01] three\n<< 00:00\n');
+
+    const fixed = join(dir, 'fixed.log');
+    for (const append of [true, true, false]) {
+      const l = new SessionLogger(fixed, { mode: 'plain', timestamps: false, append });
+      l.write(Buffer.from(`${append}\n`));
+      await l.close();
+    }
+    expect(readFileSync(fixed, 'utf8')).toBe('false\n');
   });
 });
 

@@ -1,3 +1,6 @@
+import { mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { ScriptRun, type ScriptHost } from '../src/main/scriptRunner';
 
@@ -60,5 +63,49 @@ describe('ScriptRun', () => {
     const r = run(`await skrt.waitFor('#'); const second = await skrt.waitFor('#', 200); skrt.log(second);`);
     setTimeout(() => r.run.feed(enc('a# b')), 20);
     expect(await r.finished).toMatch(/Timed out/);
+  });
+});
+
+describe('ScriptRun across tabs', () => {
+  it('lists tabs, connects, talks to another tab and uses clipboard and files', async () => {
+    const sent: [string, string | undefined][] = [];
+    const logs: string[] = [];
+    let clip = 'from clipboard';
+    const file = join(mkdtempSync(join(tmpdir(), 'skrt-')), 'out.txt');
+    let runRef: ScriptRun;
+    const finished = new Promise<string | undefined>((resolve) => {
+      runRef = new ScriptRun('multi.js', `
+        const list = await skrt.tabs();
+        skrt.log(list.map((t) => t.name).join(','));
+        const other = await skrt.connect('router1');
+        await other.sendLine('show version');
+        const v = await other.waitFor(/Version [0-9.]+/, 2000);
+        await skrt.sendLine('echo ' + v);
+        await skrt.clipboard.write(v + ' / ' + (await skrt.clipboard.read()));
+        await skrt.writeFile(${JSON.stringify(file)}, 'a');
+        await skrt.appendFile(${JSON.stringify(file)}, 'b');
+        skrt.log(await skrt.readFile(${JSON.stringify(file)}), await skrt.fileExists(${JSON.stringify(file)}));
+        await other.disconnect();
+        await other.waitFor('never');
+      `, { name: 'home', host: 'h', protocol: 'ssh2', username: 'u' }, {
+        send: (t, id) => {
+          sent.push([t, id]);
+          if (id === 'c2' && t === 'show version\r') setTimeout(() => runRef.feed(enc('Router OS Version 15.2\r\n'), 'c2'), 5);
+          return true;
+        },
+        prompt: async () => null,
+        log: (l) => logs.push(l),
+        done: (e) => resolve(e),
+        tabs: () => [{ id: 'c1', name: 'home', host: 'h', protocol: 'ssh2', connected: true }],
+        connect: async (target) => { expect(target).toBe('router1'); return 'c2'; },
+        disconnect: (id) => setTimeout(() => runRef.connectionClosed(id), 5),
+        clipboardRead: () => clip,
+        clipboardWrite: (t) => { clip = t; },
+      }, 'c1');
+    });
+    expect(await finished).toBe('The session disconnected.');
+    expect(sent).toEqual([['show version\r', 'c2'], ['echo Version 15.2\r', undefined]]);
+    expect(clip).toBe('Version 15.2 / from clipboard');
+    expect(logs).toEqual(['home', 'ab true']);
   });
 });

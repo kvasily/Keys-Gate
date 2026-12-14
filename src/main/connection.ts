@@ -1,5 +1,6 @@
 // The common shape of every connection type, and the host callbacks they report through.
 // Electron-free so connections can be tested in plain Node.
+import type { ConnectionInfo } from '../shared/api';
 import type { KnownHosts } from '../shared/knownHosts';
 import type { ConnectionStatus, CredentialPrompt, HostKeyDecision, HostKeyPrompt, SessionConfig } from '../shared/types';
 
@@ -17,7 +18,11 @@ export interface ConnectionHost {
   resolveSession?(id: string): SessionConfig | undefined;
   onData(connectionId: string, data: Uint8Array): void;
   onStatus(connectionId: string, status: ConnectionStatus, message?: string): void;
+  /** Details for the status bar, such as the negotiated cipher. */
+  onInfo?(connectionId: string, info: ConnectionInfo): void;
 }
+
+export type { ConnectionInfo } from '../shared/api';
 
 export interface Connection {
   readonly id: string;
