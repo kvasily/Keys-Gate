@@ -1,4 +1,5 @@
 // Settings export/import and OpenSSH config import. Pure functions.
+import { stripSecrets } from './terminalPrefs';
 import type { AppSettings } from './productivity';
 import { normaliseSettings } from './productivity';
 import { parseTree } from './tree';
@@ -26,7 +27,7 @@ export function buildExport(tree: SessionTree, settings: AppSettings, now = new 
     version: 1,
     exportedAt: now.toISOString(),
     sessions: { ...tree, root: strip(tree.root) as FolderNode },
-    settings,
+    settings: { ...settings, defaultSession: settings.defaultSession && withoutSecrets(settings.defaultSession) },
     logins: logins.map((l) => ({ ...l, encryptedPassword: undefined })),
   };
 }
@@ -37,9 +38,7 @@ export function parseExport(raw: unknown): ExportFile {
   return { ...f, sessions: parseTree(f.sessions), settings: normaliseSettings(f.settings), logins: parseLogins(f.logins ?? []) };
 }
 
-function withoutSecrets(s: SessionConfig): SessionConfig {
-  return { ...s, encryptedPassword: undefined, proxy: s.proxy ? { ...s.proxy, encryptedPassword: undefined } : undefined };
-}
+const withoutSecrets = stripSecrets;
 
 /**
  * Copies a folder's contents with fresh ids so imports never collide with existing nodes.
@@ -69,7 +68,9 @@ export function mergeSettings(current: AppSettings, incoming: AppSettings): AppS
   for (const b of incoming.buttons) if (!buttons.some((x) => x.label === b.label && x.text === b.text)) buttons.push(b);
   const keywords = [...current.keywords];
   for (const k of incoming.keywords) if (!keywords.some((x) => x.pattern === k.pattern && x.regex === k.regex)) keywords.push(k);
-  return { ...current, buttons, keywords };
+  const commands = [...(current.commands ?? [])];
+  for (const c of incoming.commands ?? []) if (!commands.some((x) => x.name === c.name && x.text === c.text)) commands.push(c);
+  return { ...current, buttons, keywords, commands, defaultSession: current.defaultSession ?? incoming.defaultSession };
 }
 
 // ---------- OpenSSH client config ----------

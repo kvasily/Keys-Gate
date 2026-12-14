@@ -229,6 +229,8 @@ export class SftpTab {
   connectionId: string | null = null;
   status: ConnectionStatus = 'disconnected';
   statusMessage = '';
+  /** When the current connection came up (ms since 1970), for the Active Sessions list. */
+  connectedAt: number | null = null;
   readonly kind = 'sftp' as const;
   private readonly dot: HTMLSpanElement;
   private readonly paneDot: HTMLSpanElement;
@@ -290,6 +292,8 @@ export class SftpTab {
   }
 
   setStatus(status: ConnectionStatus, message = ''): void {
+    if (status === 'connected' && this.status !== 'connected') this.connectedAt = Date.now();
+    else if (status !== 'connected') this.connectedAt = null;
     this.status = status;
     this.statusMessage = message;
     this.dot.className = `dot ${status}`;

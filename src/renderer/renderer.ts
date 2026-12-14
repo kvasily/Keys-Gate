@@ -11,6 +11,9 @@ import { SftpTab } from './sftpTab';
 import { TerminalTab } from './terminalTab';
 import { groupColor, resolveTargets, stripSecrets, workspaceSession, type WorkspaceTab } from '../shared/terminalPrefs';
 import { workspaceDialog } from './workspaceUi';
+import { activeSessionsDialog, bulkEditDialog, commandManagerDialog, commandPicker, type ActiveSessionAction, type ActiveSessionRow } from './sessionToolsUi';
+import { parseConnectTarget, searchSessions, sessionFromTemplate } from '../shared/sessionTools';
+import { unescapeSendText } from '../shared/productivity';
 
 type Tab = TerminalTab | SftpTab;
 
@@ -170,7 +173,7 @@ function openTab(session: SessionConfig, kind: 'terminal' | 'sftp' = 'terminal')
   if (tab instanceof TerminalTab) {
     tab.keywords.setRules(currentKeywords);
     tab.applyScheme(defaultScheme);
-    tab.applyBehavior(productivity.behavior, productivity.keymap);
+    tab.applyBehavior(productivity.behavior, productivity.effectiveKeymap);
   }
   activate(tab);
   applyLayout();
@@ -283,7 +286,81 @@ const sessions = new SessionManager({
   sftp: (s) => openSftpTab(s),
   edit: (s) => void editSession(s),
   create: (folderId) => void createSession(folderId),
+  bulkEdit: (list) => void bulkEdit(list),
 });
+
+async function bulkEdit(list: SessionConfig[]): Promise<void> {
+  if (!list.length) { await alertDialog('Edit Sessions', 'There are no saved sessions yet.'); return; }
+  const logins = (await api.loadLogins()).map((l) => ({ id: l.id, name: l.name }));
+  const jumpHosts = sessions.allSessions().filter((s) => s.protocol === 'ssh2');
+  const changed = await bulkEditDialog(list, { logins, jumpHosts });
+  if (!changed) return;
+  await sessions.saveSessions(changed);
+  setStatusText(`Updated ${changed.length} session${changed.length === 1 ? '' : 's'}.`);
+}
+
+/** A new session that starts from the default session. */
+function fromDefaults(partial: Partial<SessionConfig> = {}): SessionConfig {
+  return sessionFromTemplate(productivity.defaultSession, { id: uid('s'), name: '', ...partial });
+}
+
+async function editDefaultSession(): Promise<void> {
+  const current = productivity.defaultSession ?? newSession({ id: 'default', name: 'Default session' });
+  const r = await sessionDialog({ ...current, id: 'default', name: 'Default session', host: '' }, 'default', await dialogDeps());
+  if (r) await productivity.setDefaultSession({ ...r.session, id: 'default', name: 'Default session', host: '' });
+}
+
+// ---------- active sessions ----------
+
+function activeRows(): ActiveSessionRow[] {
+  return tabs.map((t, i) => ({
+    id: i, title: t instanceof TerminalTab ? t.displayTitle : `${t.session.name} (SFTP)`, kind: t instanceof SftpTab ? 'sftp' : 'terminal',
+    session: t.session, status: t.status, connectedAt: t.connectedAt, active: t === active,
+  }));
+}
+
+function actOnTabs(action: ActiveSessionAction, ids: number[]): void {
+  const picked = ids.map((i) => tabs[i]).filter((t): t is Tab => !!t);
+  for (const t of picked) {
+    if (action === 'activate') { activate(t); break; }
+    if (action === 'reconnect' && (t.status === 'disconnected' || t.status === 'error')) void t.connect();
+    if (action === 'disconnect') t.disconnect();
+    if (action === 'close') closeTab(t);
+  }
+}
+
+// ---------- connect bar ----------
+
+function buildConnectBar(): HTMLInputElement {
+  const list = h('datalist', { id: 'connect-bar-list' });
+  const input = h('input', {
+    id: 'connect-bar', type: 'text', list: 'connect-bar-list', spellcheck: 'false', autocomplete: 'off',
+    placeholder: 'user@host or session name', title: 'Type user@host[:port], telnet://host, or a saved session name, then press Enter (Ctrl+Shift+O)',
+  });
+  input.addEventListener('input', () => {
+    list.replaceChildren(...searchSessions(sessions.allSessions(), input.value).map((s) => h('option', { value: s.name }, `${PROTOCOL_LABELS[s.protocol]} ${s.username ? s.username + '@' : ''}${s.host}`)));
+  });
+  input.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') { input.value = ''; termTab()?.term.focus(); return; }
+    if (e.key !== 'Enter') return;
+    e.preventDefault();
+    const text = input.value.trim();
+    if (!text) return;
+    const all = sessions.allSessions();
+    const saved = all.find((s) => s.name === text) ?? all.find((s) => s.name.toLowerCase() === text.toLowerCase());
+    if (saved) { openTab(saved); input.value = ''; return; }
+    const target = parseConnectTarget(text);
+    if (!target) {
+      const matches = searchSessions(all, text);
+      setStatusText(matches.length ? `No session named "${text}". Did you mean ${matches[0].name}?` : `"${text}" is not a host or a saved session name.`);
+      return;
+    }
+    const username = target.username || productivity.defaultSession?.username || '';
+    openTab(fromDefaults({ ...target, username, name: target.protocol === 'telnet' || !username ? target.host : `${username}@${target.host}` }));
+    input.value = '';
+  });
+  return h('div', { class: 'connect-bar' }, input, list) as unknown as HTMLInputElement;
+}
 
 async function dialogDeps(): Promise<SessionDialogDeps> {
   return { encrypt: api.encryptSecret, chooseKey: api.chooseKeyFile, listSerial: api.listSerialPorts, listShells: api.listShells, savedSessions: sessions.allSessions(), savedLogins: await api.loadLogins() };
@@ -312,14 +389,14 @@ function openLocalShell(): void {
 }
 
 async function quickConnect(): Promise<void> {
-  const r = await sessionDialog(newSession({ id: uid('s'), name: '' }), 'quick', await dialogDeps());
+  const r = await sessionDialog(fromDefaults(), 'quick', await dialogDeps());
   if (!r) return;
   if (r.save) await sessions.saveSession(r.session);
   openTab(r.session);
 }
 
 async function createSession(folderId: string): Promise<void> {
-  const r = await sessionDialog(newSession({ id: uid('s'), name: '' }), 'new', await dialogDeps());
+  const r = await sessionDialog(fromDefaults(), 'new', await dialogDeps());
   if (!r) return;
   await sessions.saveSession(r.session, folderId);
   if (r.connect) openTab(r.session);
@@ -345,6 +422,7 @@ function buildToolbar(): void {
   btn('quick', 'quick', 'Quick Connect', 'Connect to a host without saving it (Alt+Q)', () => run('quick-connect'));
   btn('connect', 'connect', 'Connect', 'Connect the selected session', () => run('connect-selected'));
   btn('local', 'shell', 'Local', 'Open a local shell tab (Ctrl+Shift+L)', () => run('new-local-shell'));
+  tb.append(buildConnectBar());
   sep();
   btn('reconnect', 'reconnect', 'Reconnect', 'Reconnect the current tab (Alt+R)', () => run('reconnect'));
   btn('disconnect', 'disconnect', 'Disconnect', 'Disconnect the current tab', () => active?.disconnect());
@@ -553,6 +631,23 @@ async function run(action: MenuAction): Promise<void> {
       return;
     }
     case 'transfer-options': return productivity.editTransferOptions();
+    case 'default-session': return editDefaultSession();
+    case 'bulk-edit': return bulkEdit(sessions.allSessions());
+    case 'command-manager': {
+      const list = await commandManagerDialog(productivity.commands);
+      if (list) await productivity.setCommands(list);
+      return;
+    }
+    case 'command-picker': {
+      const t = termTab();
+      const c = await commandPicker(productivity.commands);
+      if (!c) return;
+      if (!t?.send(unescapeSendText(c.text))) setStatusText('Connect a terminal tab first.');
+      t?.term.focus();
+      return;
+    }
+    case 'active-sessions': return activeSessionsDialog(activeRows, actOnTabs);
+    case 'focus-connect-bar': { const el = document.getElementById('connect-bar') as HTMLInputElement | null; el?.focus(); el?.select(); return; }
     case 'toggle-hex-view': return termTab()?.toggleHex();
     case 'layout-tabs': return applyLayout('tabs');
     case 'layout-tile-v': return applyLayout('tile-v');
@@ -609,7 +704,7 @@ function openWorkspaceTabs(list: WorkspaceTab[], nextLayout: Layout, activeIndex
 }
 
 productivity.onBehaviorChange = () => {
-  for (const t of tabs) if (t instanceof TerminalTab) t.applyBehavior(productivity.behavior, productivity.keymap);
+  for (const t of tabs) if (t instanceof TerminalTab) t.applyBehavior(productivity.behavior, productivity.effectiveKeymap);
 };
 
 window.addEventListener('beforeunload', () => {

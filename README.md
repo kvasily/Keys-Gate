@@ -16,6 +16,12 @@ Available now:
 - **Local shell tabs** (File > New Local Shell, Ctrl+Shift+L, or the Local button): PowerShell, Command Prompt, WSL, Git Bash, bash, zsh and others, side by side with remote sessions
 - **Jump hosts and proxies** (session Properties > Proxy): go through another saved SSH session (chains of several hops work), a SOCKS4/4a, SOCKS5 or HTTP CONNECT proxy with optional login, or a proxy command; `ProxyJump` and `ProxyCommand` are picked up from `~/.ssh/config`
 - **Auto reconnect** (session Properties > Advanced): when a connection drops, reconnect with growing waits (2, 4, 8, 16, then 30 seconds); Enter retries now, Esc cancels
+- **Connect bar** (in the toolbar, Ctrl+Shift+O): type `user@host`, `host:port`, `telnet://host`, `ssh -p 2222 admin@box` or the name of a saved session (suggestions appear as you type) and press Enter
+- **Default session** (Tools > Default Session): the settings every new session and Quick Connect starts from, such as username, authentication, terminal, logging, keepalive and reconnect
+- **Bulk edit** (Tools > Edit Several Sessions, or right-click a folder > Edit All Sessions): change the username, saved login, key, jump host, forwarding, reconnect, logging, terminal type, font or colors on many sessions at once; only the settings you tick change
+- **Logon actions** (session Properties > Advanced): wait for a prompt such as `login:`, then send a reply, step by step, with no scripting. A step can send a secret (encrypted with the OS keychain and never exported)
+- **Command manager** (Tools > Command Manager): a library of saved commands in folders, each with an optional shortcut key. Tools > Send Saved Command (Ctrl+Shift+Space) finds one as you type
+- **Active sessions** (Window > Active Sessions, Ctrl+Shift+S): every open tab with its status and how long it has been connected; jump to, reconnect, disconnect or close several at once
 - **Tab names and groups**: double-click or right-click a tab to rename it or put it in a colored group
 - **Send to many**: buttons and the command window can send to the active session, all sessions, the visible (tiled) ones, or one tab group
 - **Workspaces** (File > Save Workspace / Open Workspace): save the open tabs with their names, groups and layout, and reopen them in one step; optionally reopen the last tabs at startup. Right-click a folder and choose Connect All to open every session in it
@@ -58,8 +64,8 @@ Available now:
 | 7 | Jump hosts and proxies, auto reconnect, local shell tabs *(done)* |
 | 8 | Saved logins, key passphrase cache, install public key on a server, PuTTY key import *(done)* |
 | 9 | Key mapping, Alt as Meta, mouse and clipboard options, tab rename and groups, send to a group, saved workspaces *(done)* |
-| 10 | Zmodem/Xmodem/Ymodem transfers, X11 forwarding, serial break, hex view *(this release)* |
-| 11 | Default session, bulk edit, logon actions, command manager, connect bar, active sessions list |
+| 10 | Zmodem/Xmodem/Ymodem transfers, X11 forwarding, serial break, hex view *(done)* |
+| 11 | Default session, bulk edit, logon actions, command manager, connect bar, active sessions list *(this release)* |
 | 12 | Script API depth, logging extras, status bar details, master password, command line and URL launching |
 
 RLogin servers usually only accept clients from a reserved source port (below 1024). SecureKeyRT tries one first, which works on Windows or with elevated rights, and falls back to a normal port otherwise.
@@ -103,6 +109,9 @@ node scripts/dev-ssh-server.mjs
 | Run script | Alt+S |
 | Tabbed / side by side / stacked / grid | Alt+1 / Alt+2 / Alt+3 / Alt+4 |
 | Upload with ZMODEM | Alt+Z |
+| Go to the connect bar | Ctrl+Shift+O |
+| Send saved command | Ctrl+Shift+Space |
+| Active sessions | Ctrl+Shift+S |
 | Hex view | Ctrl+Shift+H |
 | Send break | Ctrl+Shift+B |
 
