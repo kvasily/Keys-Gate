@@ -23,8 +23,98 @@ index 0120779..6e9ddb2 100644
    exit(statusOrSignal, coreDumped, msg) {
      if (!this.server)
        throw new Error('Server-only method called in client mode');
+diff --git a/node_modules/ssh2/lib/client.js b/node_modules/ssh2/lib/client.js
+index 7291c2c..b54ce21 100644
+--- a/node_modules/ssh2/lib/client.js
++++ b/node_modules/ssh2/lib/client.js
+@@ -474,6 +474,56 @@ class Client extends EventEmitter {
+             });
+           }
+         },
++        // SecureKeyRT patch: GSSAPI exchange (RFC 4462)
++        USERAUTH_GSSAPI: (p, type, data) => {
++          if (!curAuth || curAuth.type !== 'gssapi-with-mic')
++            return;
++          const g = curAuth.gssapi;
++          const auth = curAuth;
++          if (type === 64 || type === 65) {
++            if (type === 64 && g.onError)
++              g.onError(data);
++            return;
++          }
++          const sendMic = () => {
++            const user = Buffer.from(auth.username);
++            const sid = proto.sessionID;
++            const str = (b) => {
++              const l = Buffer.allocUnsafe(4);
++              l.writeUInt32BE(b.length, 0);
++              return Buffer.concat([l, b]);
++            };
++            const micData = Buffer.concat([
++              str(sid), Buffer.from([50]), str(user),
++              str(Buffer.from('ssh-connection')),
++              str(Buffer.from('gssapi-with-mic')),
++            ]);
++            proto.gssapiMessage(66, g.getMic(micData));
++          };
++          Promise.resolve()
++            .then(() => g.step(type === 60 ? null : data))
++            .then((out) => {
++              if (curAuth !== auth)
++                return;
++              if (out && out.length)
++                proto.gssapiMessage(61, out);
++              if (g.complete)
++                sendMic();
++            })
++            .catch((err) => {
++              if (curAuth !== auth)
++                return;
++              err.level = 'client-authentication';
++              if (g.onError)
++                g.onError(err.message);
++              debug && debug(`Client: gssapi-with-mic failed: ${err.message}`);
++              // A new USERAUTH_REQUEST abandons the exchange; the server
++              // sends no failure for it (RFC 4462 section 3.4).
++              if (proto._authsQueue[0] === 'gssapi-with-mic')
++                proto._authsQueue.shift();
++              tryNextAuth();
++            });
++        },
+         USERAUTH_INFO_REQUEST: (p, name, instructions, prompts) => {
+           if (curAuth.type === 'keyboard-interactive') {
+             const nprompts = (Array.isArray(prompts) ? prompts.length : 0);
+@@ -979,6 +1029,17 @@ class Client extends EventEmitter {
+             nextAuth = { type, username, prompt };
+             break;
+           }
++          case 'gssapi-with-mic': {
++            // SecureKeyRT patch: { gssapi: { mechOid, step(token), complete,
++            // getMic(data) } }
++            const { gssapi } = nextAuth;
++            if (!gssapi || typeof gssapi.step !== 'function'
++                || !Buffer.isBuffer(gssapi.mechOid)) {
++              return skipAuth('Skipping invalid gssapi-with-mic auth attempt');
++            }
++            nextAuth = { type, username, gssapi };
++            break;
++          }
+           case 'none':
+             nextAuth = { type, username };
+             break;
+@@ -1058,6 +1119,10 @@ class Client extends EventEmitter {
+           case 'keyboard-interactive':
+             proto.authKeyboard(username);
+             break;
++          case 'gssapi-with-mic':
++            proto.authGSSAPI(username, curAuth.gssapi.mechOid);
++            break;
++
+           case 'none':
+             proto.authNone(username);
+             break;
 diff --git a/node_modules/ssh2/lib/protocol/Protocol.js b/node_modules/ssh2/lib/protocol/Protocol.js
-index 7302488..f532656 100644
+index 7302488..d69df6c 100644
 --- a/node_modules/ssh2/lib/protocol/Protocol.js
 +++ b/node_modules/ssh2/lib/protocol/Protocol.js
 @@ -697,15 +697,26 @@ class Protocol {
@@ -82,7 +172,57 @@ index 7302488..f532656 100644
  
        // Servers shouldn't send packet type 60 in response to signed publickey
        // attempts, but if they do, interpret as type 60.
-@@ -1330,6 +1345,23 @@ class Protocol {
+@@ -889,6 +904,49 @@ class Protocol {
+     this._debug && this._debug('Outbound: Sending USERAUTH_REQUEST (none)');
+     sendPacket(this, this._packetRW.write.finalize(packet));
+   }
++  // SecureKeyRT patch: GSSAPI user authentication (RFC 4462). The client
++  // drives the security context; these only frame the messages.
++  authGSSAPI(username, mechOid) {
++    if (this._server)
++      throw new Error('Client-only method called in server mode');
++    const userLen = Buffer.byteLength(username);
++    let p = this._packetRW.write.allocStart;
++    const packet = this._packetRW.write.alloc(
++      1 + 4 + userLen + 4 + 14 + 4 + 15 + 4 + 4 + mechOid.length
++    );
++    packet[p] = MESSAGE.USERAUTH_REQUEST;
++    writeUInt32BE(packet, userLen, ++p);
++    packet.utf8Write(username, p += 4, userLen);
++    writeUInt32BE(packet, 14, p += userLen);
++    packet.utf8Write('ssh-connection', p += 4, 14);
++    writeUInt32BE(packet, 15, p += 14);
++    packet.utf8Write('gssapi-with-mic', p += 4, 15);
++    writeUInt32BE(packet, 1, p += 15);
++    writeUInt32BE(packet, mechOid.length, p += 4);
++    packet.set(mechOid, p += 4);
++    this._authsQueue.push('gssapi-with-mic');
++    this._debug
++      && this._debug('Outbound: Sending USERAUTH_REQUEST (gssapi-with-mic)');
++    sendPacket(this, this._packetRW.write.finalize(packet));
++  }
++  // type 61 (token), 63 (exchange complete, no data), 65 (error token)
++  // or 66 (MIC).
++  gssapiMessage(type, data) {
++    if (this._server)
++      throw new Error('Client-only method called in server mode');
++    let p = this._packetRW.write.allocStart;
++    const packet = this._packetRW.write.alloc(1 + (data ? 4 + data.length : 0));
++    packet[p] = type;
++    if (data) {
++      writeUInt32BE(packet, data.length, ++p);
++      packet.set(data, p += 4);
++    }
++    this._debug && this._debug(`Outbound: Sending GSSAPI message ${type}`);
++    sendPacket(this, this._packetRW.write.finalize(packet));
++  }
++  get sessionID() {
++    return this._kex && this._kex.sessionID;
++  }
+   authInfoRes(responses) {
+     if (this._server)
+       throw new Error('Client-only method called in server mode');
+@@ -1330,6 +1388,23 @@ class Protocol {
      );
      sendPacket(this, this._packetRW.write.finalize(packet));
    }
@@ -106,3 +246,63 @@ index 7302488..f532656 100644
    env(chan, key, val, wantReply) {
      if (this._server)
        throw new Error('Client-only method called in server mode');
+diff --git a/node_modules/ssh2/lib/protocol/handlers.misc.js b/node_modules/ssh2/lib/protocol/handlers.misc.js
+index 24580be..5e3392b 100644
+--- a/node_modules/ssh2/lib/protocol/handlers.misc.js
++++ b/node_modules/ssh2/lib/protocol/handlers.misc.js
+@@ -504,6 +504,15 @@ module.exports = {
+         handler && handler(self, keyAlgo, key);
+         break;
+       }
++      case 'gssapi-with-mic': {
++        // SecureKeyRT patch: SSH_MSG_USERAUTH_GSSAPI_RESPONSE (string oid)
++        bufferParser.init(payload, 1);
++        const oid = bufferParser.readString();
++        bufferParser.clear();
++        const handler = self._handlers.USERAUTH_GSSAPI;
++        handler && handler(self, 60, oid);
++        break;
++      }
+       case 'keyboard-interactive': {
+         // S->C
+         /*
+@@ -570,6 +579,15 @@ module.exports = {
+       ...
+       string    response[num-responses] (ISO-10646 UTF-8)
+     */
++    if (self._authsQueue[0] === 'gssapi-with-mic') {
++      // SecureKeyRT patch: SSH_MSG_USERAUTH_GSSAPI_TOKEN (string token)
++      bufferParser.init(payload, 1);
++      const token = bufferParser.readString();
++      bufferParser.clear();
++      const handler = self._handlers.USERAUTH_GSSAPI;
++      handler && handler(self, 61, token);
++      return;
++    }
+     if (self._authsQueue[0] !== 'keyboard-interactive') {
+       return doFatalError(
+         self,
+@@ -607,6 +625,23 @@ module.exports = {
+   },
+ 
+   // Connection protocol -- generic ============================================
++  // SecureKeyRT patch: SSH_MSG_USERAUTH_GSSAPI_ERROR and _ERRTOK
++  64: (self, payload) => {
++    bufferParser.init(payload, 1);
++    bufferParser.readUInt32BE();
++    bufferParser.readUInt32BE();
++    const message = bufferParser.readString(true);
++    bufferParser.clear();
++    const handler = self._handlers.USERAUTH_GSSAPI;
++    handler && handler(self, 64, message);
++  },
++  65: (self, payload) => {
++    bufferParser.init(payload, 1);
++    const token = bufferParser.readString();
++    bufferParser.clear();
++    const handler = self._handlers.USERAUTH_GSSAPI;
++    handler && handler(self, 65, token);
++  },
+   [MESSAGE.GLOBAL_REQUEST]: (self, payload) => {
+     /*
+       byte      SSH_MSG_GLOBAL_REQUEST

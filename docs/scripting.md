@@ -1,14 +1,14 @@
 # Scripting
 
-SecureKeyRT runs JavaScript scripts against a connected terminal session. Use them to log in to devices, run a series of commands, or collect output.
+SecureKeyRT runs JavaScript and Python scripts against a connected terminal session. Use them to log in to devices, run a series of commands, or collect output.
 
-- **Run a script:** Tools > Run Script... (Alt+S) runs a `.js` file in the active session.
+- **Run a script:** Tools > Run Script... (Alt+S) runs a `.js` or `.py` file in the active session.
 - **Logon script:** in Session Properties > Advanced, set a script that runs every time the session connects.
 - **Stop:** use the Stop button in the script panel, or Tools > Stop Script.
 - **Button:** a button bar button can run a script file instead of sending text (Add Button > Action: Run a script).
 - **Record:** Tools > Start or Stop Recording Script records what you type in a session. When you stop, it saves a script that waits for each prompt and sends the same lines. Answers typed at password prompts are not saved; the script asks for them when it runs.
 
-Scripts run on your computer with your user's permissions, in a separate worker thread. Only run scripts you trust.
+Scripts run on your computer with your user's permissions: JavaScript in a separate worker thread, Python in your own Python interpreter. Only run scripts you trust.
 
 ## API
 
@@ -81,3 +81,33 @@ skrt.log(`${skrt.session.name}: ${line}`);
 ```
 
 More examples are in [`examples/scripts`](../examples/scripts).
+
+## Python
+
+A file ending in `.py` runs with Python 3 installed on your computer. SecureKeyRT looks for `py` (Windows), `python3` and `python`, in that order; set the `SKRT_PYTHON` environment variable to the full path of an interpreter to use a specific one, such as a virtual environment's. Python is not bundled.
+
+Python scripts get a `skrt` module, already imported, with the same calls as JavaScript. The calls block until they finish, so there is no `await`. Names use snake_case, and the camelCase names also work.
+
+| Python | Same as |
+| --- | --- |
+| `skrt.send(text)`, `skrt.send_line(text)` | `send`, `sendLine` |
+| `skrt.wait_for(pattern, timeout_ms=0)` | `waitFor`. `pattern` is a string or a compiled `re` pattern; the `re.I`, `re.M` and `re.S` flags are kept. The pattern is matched by the app, so stick to syntax both languages share. |
+| `skrt.screen()`, `skrt.log(*values)`, `skrt.sleep(ms)` | `screen`, `log`, `sleep` |
+| `skrt.prompt(message, secret=False)` | `prompt` |
+| `skrt.session` | a `dict` with `name`, `host`, `protocol`, `username` and `id` |
+| `skrt.tabs()`, `skrt.tab(id)`, `skrt.connect(target, timeout_ms=30000)` | return `skrt.Tab` objects with `send`, `send_line`, `wait_for`, `screen`, `disconnect` and `sftp` |
+| `skrt.sftp.list(path)` and the other SFTP calls | `skrt.sftp` |
+| `skrt.clipboard.read()`, `skrt.clipboard.write(text)` | `skrt.clipboard` |
+
+`print()` and anything written to `sys.stderr` go to the script panel. Use Python's own `open()` for files. Modules next to the script file can be imported. An error from the app, such as a `wait_for` timeout, raises `skrt.SkrtError`, which you can catch; an uncaught exception stops the script and its traceback is shown in the script panel.
+
+```python
+import re
+import skrt
+
+prompt = re.compile(r"[$#>] $")
+skrt.wait_for(prompt, 15000)
+skrt.send_line("uptime")
+line = skrt.wait_for(re.compile(r"up .*"), 10000)
+print(skrt.session["name"], line)
+```
