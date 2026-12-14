@@ -272,6 +272,8 @@ export class SftpTab {
     this.host.addEventListener('mousedown', () => { if (!this.host.classList.contains('active')) events.onActivate(this); });
   }
 
+  locked = false;
+
   mount(parent: HTMLElement): void {
     parent.append(this.host);
     void this.local.load('');

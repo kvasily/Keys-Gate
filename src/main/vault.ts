@@ -78,6 +78,15 @@ export class SecretVault {
     return true;
   }
 
+  /** Checks the master password without changing whether the vault is unlocked. */
+  verify(password: string): boolean {
+    if (!this.file) return false;
+    const key = deriveKey(password, Buffer.from(this.file.salt, 'base64'), this.file.N);
+    const check = openWithKey(key, this.file.check);
+    key.fill(0);
+    return check !== null && timingSafeEqual(Buffer.from(check), Buffer.from(CHECK_TEXT));
+  }
+
   lock(): void {
     this.key?.fill(0);
     this.key = null;
