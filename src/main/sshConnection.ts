@@ -16,9 +16,10 @@ import { resolveAlgorithms } from '../shared/sshAlgorithms';
 import { FullAgent } from './sshAgent';
 import { CardAgent, CardSession, findLibrary } from './pkcs11';
 import {
-  KerberosContext, cacheSource, defaultCachePath, getTgtWithPassword, kdcSender, loadConfig, memoryTgt, parsePrincipalName,
+  KRB5_MECH_OID, KerberosContext, cacheSource, defaultCachePath, getTgtWithPassword, kdcSender, loadConfig, memoryTgt, parsePrincipalName,
   principalString, rememberTgt, serviceCredential, type Credential, type TicketSource,
 } from './kerberos';
+import { SspiContext } from './sspi';
 import { sshCatalog } from './sshCatalog';
 import { certificateProblem, certifiedKey, parseCertificateLine } from './sshKeys';
 import { COOKIE_NAME, bridgeX11, defaultDisplay, fakeCookie, parseDisplay, readLocalCookie, type DisplayTarget } from './x11';
@@ -302,8 +303,13 @@ export class SshConnection implements Connection {
     if (cachePath && existsSync(cachePath)) {
       try { source = cacheSource(cachePath); } catch (err) { this.notice(`\x1b[90mKerberos: could not read ${cachePath}: ${(err as Error).message}\x1b[0m`); }
     }
-    const realm = cfg.defaultRealm ?? source?.client.realm;
     const wanted = s.kerberos?.principal?.trim();
+    // Windows: use the domain logon's ticket through SSPI, unless a ticket cache or another user was chosen.
+    if (process.platform === 'win32' && !source && !wanted) {
+      const viaSspi = await this.sspiMethod();
+      if (viaSspi) return viaSspi;
+    }
+    const realm = cfg.defaultRealm ?? source?.client.realm;
     if (!wanted && !source && !realm) throw new Error('Kerberos: no ticket and no default realm. Run kinit, set default_realm in krb5.conf, or enter your principal (user@REALM) in the session.');
     const user = wanted ? parsePrincipalName(wanted, realm ?? '') : source?.client ?? parsePrincipalName(s.username, realm!);
     if (source && principalString(source.client).toLowerCase() !== principalString(user).toLowerCase()) source = undefined;
@@ -330,9 +336,39 @@ export class SshConnection implements Connection {
     };
   }
 
+  /** Kerberos through Windows SSPI; null (after a note) when there is no usable domain logon. */
+  private async sspiMethod(): Promise<Record<string, unknown> | null> {
+    const s = this.session;
+    const target = s.kerberos?.servicePrincipal?.trim() || `host/${s.host}`;
+    let ctx: SspiContext;
+    try {
+      ctx = await SspiContext.start(target);
+    } catch (err) {
+      this.notice(`\x1b[90mKerberos: Windows sign-in ticket not usable (${(err as Error).message}); asking for a password instead.\x1b[0m`);
+      return null;
+    }
+    this.sspi = ctx;
+    this.notice(`\x1b[90mKerberos: logging in with your Windows sign-in to ${target}\x1b[0m`);
+    return {
+      type: 'gssapi-with-mic',
+      username: s.username || process.env.USERNAME || '',
+      gssapi: {
+        mechOid: KRB5_MECH_OID,
+        step: (t: Buffer | null) => ctx.step(t),
+        get complete() { return ctx.complete; },
+        getMic: (d: Buffer) => ctx.getMic(d),
+        onError: (m: string) => this.notice(`\x1b[33mKerberos: ${m}\x1b[0m`),
+      },
+    };
+  }
+
+  private sspi: SspiContext | null = null;
+
   private cards: CardSession[] = [];
 
   private closeCards(): void {
+    this.sspi?.close();
+    this.sspi = null;
     for (const c of this.cards) c.close();
     this.cards = [];
   }

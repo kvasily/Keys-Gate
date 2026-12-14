@@ -9,7 +9,7 @@ Free, open-source SSH/terminal client. Electron + TypeScript + xterm.js + ssh2.
 - `serialport`, `node-pty` and `pkcs11js` (optional dependency) are native modules loaded lazily; the app must still run when any fails to load.
 - Network connections get their socket from `openTransport` (`src/main/transport.ts`) so proxies and jump hosts work for every TCP protocol.
 
-- `ssh2` carries a small patch (`patches/`, applied by `patch-package` on install) so certificates, FIDO keys and smart cards can send their own signature blob, so channels can send an RFC 4335 break, and so the client can log in with `gssapi-with-mic` (Kerberos, RFC 4462; the Kerberos protocol itself is in `src/main/kerberos.ts`). Keep it working when upgrading `ssh2`.
+- `ssh2` carries a small patch (`patches/`, applied by `patch-package` on install) so certificates, FIDO keys and smart cards can send their own signature blob, so channels can send an RFC 4335 break, and so the client can log in with `gssapi-with-mic` (Kerberos, RFC 4462; the Kerberos protocol itself is in `src/main/kerberos.ts`, and Windows sign-in tickets go through the PowerShell SSPI helper in `src/main/sspi.ts`). Keep it working when upgrading `ssh2`.
 - Scripts run in a worker thread (`src/main/scriptRunner.ts`); keep the documented `skrt` API in `docs/scripting.md` in sync with it. Python scripts (`.py`) run in the user's interpreter with the bootstrap in `src/main/pythonBoot.ts`; keep it in step with the JavaScript API.
 
 ## Commands

@@ -7,7 +7,7 @@ import { WebLinksAddon } from '@xterm/addon-web-links';
 import { Terminal } from '@xterm/xterm';
 import { schemeById, toXtermTheme } from '../shared/themes';
 import { PROTOCOL_LABELS, reconnectDelay, sessionTarget, type ConnectionStatus, type SessionConfig } from '../shared/types';
-import { DEFAULT_BEHAVIOR, findMapping, type KeyMapping, type TerminalBehavior } from '../shared/terminalPrefs';
+import { DEFAULT_BEHAVIOR, findMapping, fontForColumns, webSearchLink, type KeyMapping, type TerminalBehavior } from '../shared/terminalPrefs';
 import { unescapeSendText } from '../shared/productivity';
 import { PrintCapture, printableText } from '../shared/printCapture';
 import type { MenuAction } from '../shared/api';
@@ -80,6 +80,14 @@ export class TerminalTab {
       theme: toXtermTheme(schemeById(session.terminal.scheme)),
       rightClickSelectsWord: false,
     });
+    // DECCOLM (CSI ? 3 h / l): the host asks for 132 or 80 columns. Handled here instead of by
+    // xterm.js, which would reset the whole terminal; other modes in the same sequence still apply.
+    const deccolm = (cols: 80 | 132) => (params: (number | number[])[]) => {
+      if (params.includes(3) && this.behavior.hostColumnSwitch) this.setColumns(cols === 132 ? 132 : null, true);
+      return false;
+    };
+    this.term.parser.registerCsiHandler({ prefix: '?', final: 'h' }, deccolm(132));
+    this.term.parser.registerCsiHandler({ prefix: '?', final: 'l' }, deccolm(80));
     this.term.loadAddon(this.fit);
     this.term.loadAddon(this.search);
     this.term.loadAddon(new WebLinksAddon((_e, uri) => window.open(uri)));
@@ -153,10 +161,46 @@ export class TerminalTab {
     this.resizeObserver.observe(this.termEl);
   }
 
+  /** Fixed column count (132 mode), or null to fit the window. */
+  columns: number | null = null;
+
+  /**
+   * Switches to a fixed number of columns (null: back to fitting the window). The screen is not
+   * cleared, so a host that redraws right after switching keeps its output.
+   */
+  setColumns(cols: number | null, _fromHost = false): void {
+    if (this.columns === cols) return;
+    this.columns = cols;
+    this.refit();
+    this.events.onChange(this);
+  }
+
   refit(): void {
-    if (this.termEl.clientWidth > 0 && this.termEl.clientHeight > 0) {
-      try { this.fit.fit(); } catch { /* not laid out yet */ }
-    }
+    if (!(this.termEl.clientWidth > 0 && this.termEl.clientHeight > 0)) return;
+    const base = Math.max(6, this.session.terminal.fontSize + this.zoom);
+    try {
+      if (this.columns === null) {
+        if (this.term.options.fontSize !== base) this.term.options.fontSize = base;
+        this.fit.fit();
+        return;
+      }
+      if (this.term.options.fontSize !== base) this.term.options.fontSize = base;
+      const at = this.fit.proposeDimensions();
+      if (!at) return;
+      const font = fontForColumns(base, at.cols, this.columns);
+      if (font !== base) this.term.options.fontSize = font;
+      const dims = this.fit.proposeDimensions();
+      if (dims && (dims.rows !== this.term.rows || this.term.cols !== this.columns)) this.term.resize(this.columns, dims.rows);
+    } catch { /* not laid out yet */ }
+  }
+
+  /** Opens a web search for the selected text in the browser. */
+  searchWeb(): boolean {
+    const text = this.term.getSelection();
+    if (!text.trim()) return false;
+    const url = webSearchLink(this.behavior.webSearchUrl, text);
+    if (url) window.open(url);
+    return !!url;
   }
 
   async connect(): Promise<void> {
@@ -402,7 +446,6 @@ export class TerminalTab {
 
   setZoom(delta: number | 'reset'): void {
     this.zoom = delta === 'reset' ? 0 : Math.max(-8, Math.min(24, this.zoom + delta));
-    this.term.options.fontSize = Math.max(6, this.session.terminal.fontSize + this.zoom);
     this.refit();
   }
 

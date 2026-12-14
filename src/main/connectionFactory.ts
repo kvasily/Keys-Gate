@@ -2,6 +2,7 @@ import type { SessionConfig } from '../shared/types';
 import type { Connection, ConnectionHost } from './connection';
 import { LocalConnection } from './localConnection';
 import { RawConnection } from './rawConnection';
+import { RdpConnection } from './rdpConnection';
 import { RloginConnection } from './rloginConnection';
 import { SerialConnection } from './serialConnection';
 import { SshConnection } from './sshConnection';
@@ -19,6 +20,7 @@ export function createConnection(
     case 'rlogin': return new RloginConnection(id, session, host, size);
     case 'serial': return new SerialConnection(id, session, host, size);
     case 'local': return new LocalConnection(id, session, host, size);
+    case 'rdp': return new RdpConnection(id, session, host, size);
     default: return new SshConnection(id, session, host, size);
   }
 }
