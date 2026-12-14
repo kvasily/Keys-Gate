@@ -87,7 +87,8 @@ export class SshConnection implements Connection {
       .on('ready', () => void this.onReady())
       .on('error', (err) => this.fail(err.message))
       .on('close', () => { this.forwarder?.stop(); this.transport?.close(); this.finish('Connection closed.'); })
-      .on('banner', (msg) => this.host.onData(this.id, Buffer.from(msg.replace(/\r?\n/g, '\r\n'))));
+      .on('banner', (msg) => this.host.onData(this.id, Buffer.from(msg.replace(/\r?\n/g, '\r\n'))))
+      .on('handshake', (n) => this.host.onInfo?.(this.id, { cipher: n.cs.cipher, mac: n.cs.mac, kex: n.kex, hostKey: n.serverHostKey }));
 
     const config: ConnectConfig = {
       host: s.host,

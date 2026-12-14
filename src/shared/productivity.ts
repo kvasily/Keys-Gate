@@ -7,6 +7,45 @@ export interface LogOptions {
   pathTemplate: string; // supports %S %H %Y %M %D %h %m %s
   mode: 'plain' | 'raw'; // plain strips escape sequences
   timestamps: boolean; // plain mode only: prefix each line with the time
+  /** Add to an existing file (true) or start it afresh (false). */
+  append?: boolean;
+  /** Written when logging starts / stops. Supports %S %H %Y %M %D %h %m %s, \n for new lines. */
+  header?: string;
+  footer?: string;
+  /** Plain mode: text put before every line, with the same codes. Replaces the plain timestamp. */
+  linePrefix?: string;
+  /** Start a new file at midnight (the file name should include the date). */
+  newFileDaily?: boolean;
+}
+
+export const DEFAULT_LOG_HEADER = '===== %S (%H) log started %Y-%M-%D %h:%m:%s =====\\n';
+export const DEFAULT_LOG_FOOTER = '===== log stopped %Y-%M-%D %h:%m:%s =====\\n';
+
+/** Expands log header, footer and line prefix codes: %S session, %H host, %Y %M %D date, %h %m %s time, %% and \n. */
+export function expandLogText(template: string, sessionName: string, host: string, now = new Date()): string {
+  const pad = (n: number) => String(n).padStart(2, '0');
+  const map: Record<string, string> = {
+    S: sessionName, H: host, Y: String(now.getFullYear()), M: pad(now.getMonth() + 1), D: pad(now.getDate()),
+    h: pad(now.getHours()), m: pad(now.getMinutes()), s: pad(now.getSeconds()), '%': '%',
+  };
+  return template.replace(/%([SHYMDhms%])/g, (_m, k: string) => map[k]).replace(/\\n/g, '\n');
+}
+
+/** Puts a prefix (made fresh for each line, so times are current) at the start of every line. */
+export class LinePrefixer {
+  private atLineStart = true;
+
+  constructor(private readonly prefix: () => string) {}
+
+  push(text: string): string {
+    let out = '';
+    for (const ch of text) {
+      if (this.atLineStart) { out += this.prefix(); this.atLineStart = false; }
+      out += ch;
+      if (ch === '\n') this.atLineStart = true;
+    }
+    return out;
+  }
 }
 
 export const DEFAULT_LOG: LogOptions = {
@@ -14,6 +53,11 @@ export const DEFAULT_LOG: LogOptions = {
   pathTemplate: '%S-%Y%M%D-%h%m%s.log',
   mode: 'plain',
   timestamps: false,
+  append: true,
+  header: DEFAULT_LOG_HEADER,
+  footer: '',
+  linePrefix: '',
+  newFileDaily: false,
 };
 
 export interface KeywordRule {
@@ -33,6 +77,8 @@ export interface ButtonDef {
   label: string;
   text: string; // with escapes: \r \n \t \e \\ \xHH
   target: ButtonTarget;
+  /** When set, the button runs this script file in the active tab instead of sending text. */
+  script?: string;
 }
 
 export interface AppSettings {

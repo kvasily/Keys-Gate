@@ -351,3 +351,5 @@ dialog:has(.be-body), dialog:has(.cm-table), dialog:has(.as-table) { max-width: 
 }
 .cm-row input[type='text'], .cp-body input[type='text'] { width: 100%; }
 .be-grid input:focus, .be-grid select:focus, .cm-row input:focus, .cp-body input:focus { outline: 1px solid var(--accent); }
+.tab .rec.paused { background: var(--muted); }
+.tab .rec.script { background: var(--warn); }

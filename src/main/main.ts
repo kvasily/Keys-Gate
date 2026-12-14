@@ -1,7 +1,7 @@
-import { app, BrowserWindow, dialog, ipcMain, Menu, safeStorage, shell, type MenuItemConstructorOptions, type WebContents } from 'electron';
+import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, safeStorage, shell, type MenuItemConstructorOptions, type WebContents } from 'electron';
 import { randomUUID } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { basename, dirname, isAbsolute, join } from 'node:path';
+import { existsSync, mkdirSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs';
+import { basename, dirname, isAbsolute, join, resolve } from 'node:path';
 import type { MenuAction } from '../shared/api';
 import type { GenerateKeyRequest, HostKeyDecision, SessionConfig, SessionTree } from '../shared/types';
 import { KnownHostsStore } from './knownHostsStore';
@@ -14,9 +14,11 @@ import { generateKey, importKey, listKeys } from './keyStore';
 import { RemoteFs, TransferQueue, listLocal, localMkdir, localRemove, localRename, localRoots } from './fileOps';
 import { SshConnection } from './sshConnection';
 import { isSafeName, type TransferRequest } from '../shared/sftp';
-import type { Result } from '../shared/api';
+import type { LaunchPayload, Result, ScriptConnectRequest } from '../shared/api';
+import { LAUNCH_HELP, parseLaunchArgs } from '../shared/launchArgs';
 import { SessionLogger } from './sessionLogger';
 import { ScriptRun } from './scriptRunner';
+import { ScriptRecorder } from '../shared/scriptRecorder';
 import { LoginStore, SettingsStore, WorkspaceStore } from './settingsStore';
 import { stripSecrets, type Workspace } from '../shared/terminalPrefs';
 import { PassphraseCache } from './keyAgent';
@@ -28,6 +30,7 @@ import { buildExport, mergeLogins, mergeSettings, parseExport, parseSshConfig, r
 import { addFolder, listSessions } from '../shared/tree';
 import { TransferController, type TransferAction } from './transfers';
 import { LogonRunner } from '../shared/sessionTools';
+import { SecretVault, mapSecrets, type VaultFile } from './vault';
 
 const APP_NAME = 'SecureKeyRT';
 app.setName(APP_NAME);
@@ -42,6 +45,9 @@ const passphrases = new PassphraseCache();
 const pendingPpk = new Map<string, string>();
 const loggers = new Map<string, SessionLogger>();
 const scripts = new Map<string, ScriptRun>();
+const recorders = new Map<string, ScriptRecorder>();
+/** The window each running script belongs to; it sees output from every tab there. */
+const scriptOwners = new WeakMap<ScriptRun, WebContents>();
 const connections = new Map<string, { conn: Connection; owner: WebContents; session: SessionConfig }>();
 const pending = new Map<string, (answer: unknown) => void>();
 const sftpState = new Map<string, { fs: RemoteFs; queue: TransferQueue }>();
@@ -90,7 +96,7 @@ function sftpFor(id: string): { fs: RemoteFs; queue: TransferQueue } {
   return state;
 }
 
-function ask<T>(owner: WebContents, channel: string, payload: { requestId: string }): Promise<T> {
+function ask<T, P extends { requestId: string } = { requestId: string }>(owner: WebContents, channel: string, payload: P): Promise<T> {
   return new Promise((resolve) => {
     pending.set(payload.requestId, resolve as (a: unknown) => void);
     owner.send(channel, payload);
@@ -98,11 +104,44 @@ function ask<T>(owner: WebContents, channel: string, payload: { requestId: strin
 }
 
 function decryptSecret(enc: string): string | null {
+  return vault.decrypt(enc); // null: locked, saved on another computer, or damaged
+}
+
+// ---------- master password ----------
+
+let vault: SecretVault;
+let vaultPath: string;
+
+function loadVault(): SecretVault {
+  let file: VaultFile | null = null;
   try {
-    return safeStorage.isEncryptionAvailable() ? safeStorage.decryptString(Buffer.from(enc, 'base64')) : null;
-  } catch {
-    return null; // saved on another machine or user account
-  }
+    if (existsSync(vaultPath)) file = JSON.parse(readFileSync(vaultPath, 'utf8')) as VaultFile;
+  } catch { /* unreadable: treat as none */ }
+  return new SecretVault({
+    available: () => safeStorage.isEncryptionAvailable(),
+    encrypt: (s) => safeStorage.encryptString(s),
+    decrypt: (b) => safeStorage.decryptString(b),
+  }, file);
+}
+
+/** Sets, changes or removes the master password and re-encrypts every saved secret. */
+function setMasterPassword(current: string | null, next: string | null): { dropped: number } {
+  if (vault.locked && !(current !== null && vault.unlock(current))) throw new Error('The current master password is wrong.');
+  const tree = sessions.load();
+  const loginList = logins.load();
+  const appSettings = settings.load();
+  let newTree = tree, newLogins = loginList, newSettings = appSettings;
+  const r = vault.setMaster(next, (convert) => {
+    newTree = mapSecrets(tree, convert);
+    newLogins = mapSecrets(loginList, convert);
+    newSettings = mapSecrets(appSettings, convert);
+  });
+  sessions.save(newTree);
+  logins.save(newLogins);
+  settings.save(newSettings);
+  if (r.file) writeFileSync(vaultPath, JSON.stringify(r.file, null, 2), { mode: 0o600 });
+  else if (existsSync(vaultPath)) unlinkSync(vaultPath);
+  return { dropped: r.dropped };
 }
 
 const hostDelivery = new WeakMap<WebContents, (id: string, data: Uint8Array) => void>();
@@ -114,8 +153,9 @@ function hostFor(owner: WebContents): ConnectionHost {
   const deliver = (id: string, data: Uint8Array) => {
     send('conn:data', id, data);
     loggers.get(id)?.write(data);
-    scripts.get(id)?.feed(data);
+    for (const run of scripts.values()) if (scriptOwners.get(run) === owner) run.feed(data, id);
     logons.get(id)?.feed(data);
+    recorders.get(id)?.onOutput(data);
   };
   hostDelivery.set(owner, deliver);
   return {
@@ -135,13 +175,13 @@ function hostFor(owner: WebContents): ConnectionHost {
       if (t) t.incoming(data);
       else deliver(id, data);
     },
+    onInfo: (id, info) => send('conn:info', id, info),
     onStatus: (id, status, message) => {
       send('conn:status', id, status, message);
       const session = connections.get(id)?.session;
       if (status === 'connected' && session?.logging?.auto && !(connections.get(id)?.conn instanceof SshConnection && (connections.get(id)!.conn as SshConnection).sftp)) {
-        const path = defaultLogPath(session);
-        const r = startLogger(id, session, path);
-        send('log:status', id, r.ok ? path : null, r.ok ? undefined : r.error);
+        const r = startLogger(id, session, (now) => defaultLogPath(session, now));
+        send('log:status', id, r.ok ? r.value : null, r.ok ? undefined : r.error);
       }
       if (status === 'connected' && session?.logonActions?.length && !(connections.get(id)?.conn as SshConnection | undefined)?.sftp) {
         logons.get(id)?.stop();
@@ -162,10 +202,11 @@ function hostFor(owner: WebContents): ConnectionHost {
       }
       if (status === 'disconnected' || status === 'error') {
         scripts.get(id)?.stop('The session disconnected.');
+        for (const run of scripts.values()) run.connectionClosed(id);
         if (loggers.has(id)) { stopLogger(id); send('log:status', id, null); }
         connections.delete(id);
         logons.get(id)?.stop();
-        logons.delete(id);
+        logons.delete(id); // a recording stays until saved, so typing `exit` doesn't lose it
         transfers.get(id)?.dispose();
         transfers.delete(id);
         sftpState.get(id)?.queue.cancelAll();
@@ -207,19 +248,20 @@ function logDir(): string {
   return join(app.getPath('documents'), 'SecureKeyRT Logs');
 }
 
-function defaultLogPath(session: SessionConfig): string {
+function defaultLogPath(session: SessionConfig, now = new Date()): string {
   const template = session.logging?.pathTemplate || DEFAULT_LOG.pathTemplate;
-  const expanded = expandLogPath(template, session.name, session.host || session.serial?.path || '');
+  const expanded = expandLogPath(template, session.name, session.host || session.serial?.path || '', now);
   return isAbsolute(expanded) ? expanded : join(logDir(), expanded);
 }
 
-function startLogger(id: string, session: SessionConfig, path: string): Result<string> {
+function startLogger(id: string, session: SessionConfig, path: string | ((now: Date) => string)): Result<string> {
   try {
     stopLogger(id);
     const opts = { ...DEFAULT_LOG, ...session.logging };
-    const header = opts.mode === 'plain' ? `\n===== ${session.name} (${session.host || session.serial?.path || ''}) log started ${new Date().toString()} =====\n` : undefined;
-    loggers.set(id, new SessionLogger(path, opts, header));
-    return { ok: true, value: path };
+    // A file picked in the dialog stays fixed; the session's file name pattern can move on at midnight.
+    const logger = new SessionLogger(path, { ...opts, sessionName: session.name, host: session.host || session.serial?.path || '' });
+    loggers.set(id, logger);
+    return { ok: true, value: logger.path };
   } catch (err) {
     return { ok: false, error: (err as Error).message };
   }
@@ -239,8 +281,18 @@ function startScript(id: string, path: string): Result<string> {
   const owner = entry.owner;
   const send = (channel: string, ...args: unknown[]) => { if (!owner.isDestroyed()) owner.send(channel, ...args); };
   const s = entry.session;
+  const inWindow = (cid: string) => { const c = connections.get(cid); return c && c.owner === owner && !(c.conn instanceof SshConnection && c.conn.sftp) ? c : undefined; };
   const run = new ScriptRun(name, code, { name: s.name, host: s.host, protocol: s.protocol, username: s.username }, {
-    send: (text) => { const c = connections.get(id); if (!c) return false; c.conn.write(text); return true; },
+    send: (text, cid = id) => { const c = inWindow(cid); if (!c) return false; c.conn.write(text); return true; },
+    tabs: () => [...connections.entries()].filter(([cid]) => inWindow(cid)).map(([cid, c]) => ({ id: cid, name: c.session.name, host: c.session.host, protocol: c.session.protocol, connected: true })),
+    connect: async (target, timeoutMs) => {
+      const r = await ask<{ id?: string; error?: string }, ScriptConnectRequest>(owner, 'script:connect', { requestId: randomUUID(), target, timeoutMs });
+      if (!r.id) throw new Error(r.error || `Could not connect to ${target}.`);
+      return r.id;
+    },
+    disconnect: (cid) => inWindow(cid)?.conn.close(),
+    clipboardRead: () => clipboard.readText(),
+    clipboardWrite: (text) => clipboard.writeText(text),
     prompt: async (message, secret) => {
       const answers = await hostFor(owner).askCredentials({ requestId: randomUUID(), connectionId: id, title: `Script: ${name}`, instructions: message, prompts: [{ prompt: 'Answer', echo: !secret }] });
       return answers ? answers[0] : null;
@@ -250,7 +302,8 @@ function startScript(id: string, path: string): Result<string> {
       scripts.delete(id);
       send('script:status', id, name, error ? 'error' : 'done', error);
     },
-  });
+  }, id);
+  scriptOwners.set(run, owner);
   scripts.set(id, run);
   send('script:status', id, name, 'running');
   return { ok: true, value: name };
@@ -363,13 +416,45 @@ function registerIpc(): void {
     return startScript(id, r.filePaths[0]);
   });
   ipcMain.on('script:stop', (_e, id: string) => scripts.get(id)?.stop());
+  ipcMain.handle('script:run-file', (_e, id: string, path: string) => startScript(id, path));
+  ipcMain.handle('dialog:script-file', async (e) => {
+    const win = BrowserWindow.fromWebContents(e.sender)!;
+    const r = await dialog.showOpenDialog(win, { title: 'Choose a script', filters: [{ name: 'JavaScript', extensions: ['js', 'mjs'] }, { name: 'All files', extensions: ['*'] }], properties: ['openFile'] });
+    return r.canceled ? null : r.filePaths[0];
+  });
+  ipcMain.handle('record:start', (_e, id: string) => {
+    const entry = connections.get(id);
+    if (!entry) return false;
+    recorders.set(id, new ScriptRecorder(entry.session.name || entry.session.host));
+    return true;
+  });
+  ipcMain.handle('record:stop', (e, id: string) => wrap(async () => {
+    const rec = recorders.get(id);
+    recorders.delete(id);
+    if (!rec) return null;
+    const win = BrowserWindow.fromWebContents(e.sender)!;
+    const safe = rec.sessionName.replace(/[^\w.-]+/g, '_') || 'session';
+    const r = await dialog.showSaveDialog(win, { title: 'Save recorded script', defaultPath: join(app.getPath('documents'), `${safe}-recorded.js`), filters: [{ name: 'JavaScript', extensions: ['js'] }] });
+    if (r.canceled || !r.filePath) return null;
+    writeFileSync(r.filePath, rec.toScript());
+    return r.filePath;
+  }));
   ipcMain.handle('log:stop', (_e, id: string) => stopLogger(id));
+  ipcMain.handle('log:pause', (_e, id: string, paused: boolean) => {
+    const l = loggers.get(id);
+    if (!l) return false;
+    l.paused = paused;
+    return true;
+  });
 
   ipcMain.handle('sessions:load', () => sessions.load());
   ipcMain.handle('sessions:save', (_e, tree: SessionTree) => sessions.save(tree));
-  ipcMain.handle('secret:encrypt', (_e, plain: string) =>
-    safeStorage.isEncryptionAvailable() ? safeStorage.encryptString(plain).toString('base64') : null,
-  );
+  ipcMain.handle('secret:encrypt', (_e, plain: string) => vault.encrypt(plain));
+  ipcMain.handle('links:register', () => registerLinkHandler());
+  ipcMain.handle('vault:status', () => ({ hasMaster: vault.hasMaster, locked: vault.locked, keychain: safeStorage.isEncryptionAvailable() }));
+  ipcMain.handle('vault:unlock', (_e, password: string) => vault.unlock(password));
+  ipcMain.handle('vault:lock', () => { vault.lock(); });
+  ipcMain.handle('vault:set', (_e, current: string | null, next: string | null) => wrap(() => setMasterPassword(current, next)));
   ipcMain.handle('dialog:key-file', async (e) => {
     const win = BrowserWindow.fromWebContents(e.sender)!;
     const r = await dialog.showOpenDialog(win, {
@@ -468,6 +553,7 @@ function registerIpc(): void {
 
   ipcMain.on('conn:write', (_e, id: string, data: string) => {
     if (transfers.get(id)?.userInput(data)) return;
+    recorders.get(id)?.onInput(data);
     connections.get(id)?.conn.write(data);
   });
   ipcMain.handle('conn:break', (_e, id: string) => {
@@ -487,6 +573,7 @@ function registerIpc(): void {
   };
   ipcMain.on('prompt:host-key-answer', answer);
   ipcMain.on('prompt:credentials-answer', answer);
+  ipcMain.on('script:connect-answer', answer);
 }
 
 /** Asks for the files involved, then starts the transfer. Returns false if the user cancelled. */
@@ -581,9 +668,12 @@ function buildMenu(): void {
         { label: 'Default Session...', click: act('default-session') },
         { label: 'Edit Several Sessions...', click: act('bulk-edit') },
         { label: 'Forget Cached Key Passphrases', click: act('forget-passphrases') },
+        { label: 'Master Password...', click: act('master-password') },
+        { label: 'Lock Saved Passwords', click: act('lock-vault') },
         { label: 'Open SFTP Tab', accelerator: 'Alt+P', click: act('open-sftp') },
         { type: 'separator' },
         { label: 'Start or Stop Logging...', accelerator: 'Alt+L', click: act('toggle-logging') },
+        { label: 'Pause or Resume Logging', click: act('pause-logging') },
         { label: 'Open Log Folder', click: () => { mkdirSync(logDir(), { recursive: true }); void shell.openPath(logDir()); } },
         { type: 'separator' },
         { label: 'Command Manager...', click: act('command-manager') },
@@ -591,12 +681,15 @@ function buildMenu(): void {
         { type: 'separator' },
         { label: 'Run Script...', accelerator: 'Alt+S', click: act('run-script') },
         { label: 'Stop Script', click: act('stop-script') },
+        { label: 'Start or Stop Recording Script', click: act('record-script') },
         { type: 'separator' },
         { label: 'Terminal Options...', click: act('terminal-options') },
         { label: 'Key Mapping...', click: act('key-mapping') },
         { label: 'Keyword Highlighting...', click: act('keywords') },
         { label: 'Appearance...', click: act('appearance') },
         { label: 'Add Button to Button Bar...', click: act('add-button') },
+        { type: 'separator' },
+        { label: 'Open ssh:// and telnet:// Links with This App...', click: act('register-links') },
       ],
     },
     {
@@ -670,19 +763,81 @@ function createWindow(): void {
     for (const [, c] of connections) if (c.owner === wc) c.conn.close();
   });
   void win.loadFile(join(__dirname, '../renderer/index.html'));
+  wc.on('did-finish-load', () => {
+    const p = pendingLaunch;
+    pendingLaunch = null;
+    // Give the renderer a moment to load sessions before opening tabs by name.
+    if (p) setTimeout(() => deliverLaunch(p), 300);
+  });
 }
 
+// ---------- command line and links ----------
+
+/** Launch requests waiting for the window to load, or to pass on from another launch. */
+let pendingLaunch: LaunchPayload | null = null;
+
+function launchArgv(argv: string[]): string[] {
+  // Drop the executable. In development the app folder follows; parseLaunchArgs skips paths.
+  // Chromium may reorder or add switches in a second instance's argv, so don't count positions.
+  return argv.slice(1);
+}
+
+function deliverLaunch(payload: LaunchPayload): void {
+  if (!payload.requests.length && !payload.errors.length) return;
+  const win = BrowserWindow.getAllWindows()[0];
+  if (!win || win.webContents.isLoading()) { pendingLaunch = payload; return; }
+  if (win.isMinimized()) win.restore();
+  win.focus();
+  win.webContents.send('launch', payload);
+}
+
+function launchFromArgv(argv: string[], source: LaunchPayload['source']): void {
+  const args = launchArgv(argv);
+  if (args.some((a) => a === '--help' || a === '-h')) {
+    process.stdout.write(LAUNCH_HELP + '\n');
+  }
+  // A link arrives as one argument; treat it as a link so the user confirms before connecting.
+  const isLink = (a: string) => /^(ssh|telnet|rlogin):\/\//i.test(a);
+  const words = args.filter((a) => !a.startsWith('-') && (isLink(a) || !(a === '.' || /[\\/]/.test(a))));
+  const fromLink = words.length > 0 && words.every(isLink);
+  deliverLaunch({ ...parseLaunchArgs(args), source: fromLink ? 'link' : source });
+}
+
+const LINK_SCHEMES = ['ssh', 'telnet'];
+
+function registerLinkHandler(): Result<string[]> {
+  const extra = app.isPackaged ? [] : [resolve(process.argv[1] ?? '.')];
+  const done = LINK_SCHEMES.filter((scheme) => app.setAsDefaultProtocolClient(scheme, process.execPath, extra));
+  return done.length ? { ok: true, value: done } : { ok: false, error: 'The system did not accept the change.' };
+}
+
+const primaryInstance = app.requestSingleInstanceLock();
+if (!primaryInstance) {
+  app.quit(); // the running instance gets our arguments through 'second-instance'
+} else {
+  app.on('second-instance', (_e, argv) => launchFromArgv(argv, 'command-line'));
+}
+// macOS delivers clicked links here instead of on the command line.
+app.on('open-url', (e, url) => {
+  e.preventDefault();
+  deliverLaunch({ ...parseLaunchArgs([url]), source: 'link' });
+});
+
 app.whenReady().then(() => {
+  if (!primaryInstance) return;
   const data = app.getPath('userData');
   sessions = new SessionStore(join(data, 'sessions.json'));
   knownHosts = new KnownHostsStore(join(data, 'known_hosts.json'));
   settings = new SettingsStore(join(data, 'settings.json'));
   logins = new LoginStore(join(data, 'logins.json'));
   workspaces = new WorkspaceStore(join(data, 'workspaces.json'));
+  vaultPath = join(data, 'vault.json');
+  vault = loadVault();
   passphrases.setLifetime(settings.load().passphraseCacheMinutes);
   registerIpc();
   buildMenu();
   createWindow();
+  launchFromArgv(process.argv, 'command-line');
   app.on('activate', () => BrowserWindow.getAllWindows().length === 0 && createWindow());
 });
 
