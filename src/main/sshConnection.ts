@@ -14,6 +14,10 @@ import type { Duplex } from 'node:stream';
 import { resolveAlgorithms } from '../shared/sshAlgorithms';
 import { FullAgent } from './sshAgent';
 import { CardAgent, CardSession, findLibrary } from './pkcs11';
+import {
+  KerberosContext, cacheSource, defaultCachePath, getTgtWithPassword, kdcSender, loadConfig, memoryTgt, parsePrincipalName,
+  principalString, rememberTgt, serviceCredential, type Credential, type TicketSource,
+} from './kerberos';
 import { sshCatalog } from './sshCatalog';
 import { certificateProblem, certifiedKey, parseCertificateLine } from './sshKeys';
 import { COOKIE_NAME, bridgeX11, defaultDisplay, fakeCookie, parseDisplay, readLocalCookie, type DisplayTarget } from './x11';
@@ -171,7 +175,7 @@ export class SshConnection implements Connection {
       const advance = async (): Promise<void> => {
         while (queue.length) {
           const m = queue.shift()!;
-          const wireName = m === 'smartcard' ? 'publickey' : m;
+          const wireName = m === 'smartcard' ? 'publickey' : m === 'kerberos' ? 'gssapi-with-mic' : m;
           if (methodsLeft && !methodsLeft.includes(wireName as AuthenticationType)) continue;
           const method = await this.buildMethod(m).catch((err: Error) => {
             this.host.onData(this.id, Buffer.from(`\r\n${err.message}\r\n`));
@@ -223,6 +227,7 @@ export class SshConnection implements Connection {
         return { type: 'agent', username: s.username, agent: agent === 'pageant' ? agent : new FullAgent(agent) };
       }
       case 'smartcard': return this.smartCardMethod();
+      case 'kerberos': return this.kerberosMethod();
       case 'keyboard-interactive':
         return {
           type: 'keyboard-interactive',
@@ -266,6 +271,47 @@ export class SshConnection implements Connection {
     if (!keys.length) throw new Error(`Smart card: no RSA or ECDSA key with a public key or certificate was found on ${card.tokenLabel || 'the card'}.`);
     this.notice(`\x1b[90mSmart card ${card.tokenLabel}: offering ${keys.map((k) => k.label).join(', ')}\x1b[0m`);
     return { type: 'agent', username: s.username, agent: new CardAgent(card, keys) };
+  }
+
+  /**
+   * Kerberos single sign-on: uses the ticket cache (kinit, or a domain login), or asks for the
+   * Kerberos password when there is no ticket. A password-based ticket is kept in memory only.
+   */
+  private async kerberosMethod(): Promise<Record<string, unknown> | null | 'cancel'> {
+    const s = this.session;
+    const cfg = loadConfig();
+    const send = kdcSender(cfg);
+    let source: TicketSource | undefined;
+    const cachePath = defaultCachePath();
+    if (cachePath && existsSync(cachePath)) {
+      try { source = cacheSource(cachePath); } catch (err) { this.notice(`\x1b[90mKerberos: could not read ${cachePath}: ${(err as Error).message}\x1b[0m`); }
+    }
+    const realm = cfg.defaultRealm ?? source?.client.realm;
+    const wanted = s.kerberos?.principal?.trim();
+    if (!wanted && !source && !realm) throw new Error('Kerberos: no ticket and no default realm. Run kinit, set default_realm in krb5.conf, or enter your principal (user@REALM) in the session.');
+    const user = wanted ? parsePrincipalName(wanted, realm ?? '') : source?.client ?? parsePrincipalName(s.username, realm!);
+    if (source && principalString(source.client).toLowerCase() !== principalString(user).toLowerCase()) source = undefined;
+    let tgt: Credential | undefined = source?.tgt(user.realm) ? undefined : memoryTgt(principalString(user));
+    if (!source?.tgt(user.realm) && !tgt) {
+      const answers = await this.ask('Kerberos password', principalString(user), [{ prompt: 'Password:', echo: false }]);
+      if (!answers) return 'cancel';
+      tgt = await getTgtWithPassword(user, answers[0], send);
+      rememberTgt(tgt);
+    }
+    const cred = await serviceCredential({ host: s.host, servicePrincipal: s.kerberos?.servicePrincipal, source, tgt, cfg, send });
+    const ctx = new KerberosContext(cred);
+    this.notice(`\x1b[90mKerberos: logging in as ${principalString(cred.client)} to ${principalString(cred.server)}\x1b[0m`);
+    return {
+      type: 'gssapi-with-mic',
+      username: s.username || user.names[0],
+      gssapi: {
+        mechOid: ctx.mechOid,
+        step: (t: Buffer | null) => ctx.step(t),
+        get complete() { return ctx.complete; },
+        getMic: (d: Buffer) => ctx.getMic(d),
+        onError: (m: string) => this.notice(`\x1b[33mKerberos: ${m}\x1b[0m`),
+      },
+    };
   }
 
   private cards: CardSession[] = [];

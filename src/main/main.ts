@@ -319,7 +319,7 @@ function startScript(id: string, path: string): Result<string> {
       scripts.delete(id);
       send('script:status', id, name, error ? 'error' : 'done', error);
     },
-  }, id);
+  }, id, path);
   scriptOwners.set(run, owner);
   scripts.set(id, run);
   send('script:status', id, name, 'running');
@@ -428,7 +428,7 @@ function registerIpc(): void {
   });
   ipcMain.handle('script:run', async (e, id: string) => {
     const win = BrowserWindow.fromWebContents(e.sender)!;
-    const r = await dialog.showOpenDialog(win, { title: 'Run script', filters: [{ name: 'JavaScript', extensions: ['js', 'mjs'] }, { name: 'All files', extensions: ['*'] }], properties: ['openFile'] });
+    const r = await dialog.showOpenDialog(win, { title: 'Run script', filters: [{ name: 'Scripts', extensions: ['js', 'mjs', 'py'] }, { name: 'JavaScript', extensions: ['js', 'mjs'] }, { name: 'Python', extensions: ['py'] }, { name: 'All files', extensions: ['*'] }], properties: ['openFile'] });
     if (r.canceled) return null;
     return startScript(id, r.filePaths[0]);
   });
@@ -436,7 +436,7 @@ function registerIpc(): void {
   ipcMain.handle('script:run-file', (_e, id: string, path: string) => startScript(id, path));
   ipcMain.handle('dialog:script-file', async (e) => {
     const win = BrowserWindow.fromWebContents(e.sender)!;
-    const r = await dialog.showOpenDialog(win, { title: 'Choose a script', filters: [{ name: 'JavaScript', extensions: ['js', 'mjs'] }, { name: 'All files', extensions: ['*'] }], properties: ['openFile'] });
+    const r = await dialog.showOpenDialog(win, { title: 'Choose a script', filters: [{ name: 'Scripts', extensions: ['js', 'mjs', 'py'] }, { name: 'JavaScript', extensions: ['js', 'mjs'] }, { name: 'Python', extensions: ['py'] }, { name: 'All files', extensions: ['*'] }], properties: ['openFile'] });
     return r.canceled ? null : r.filePaths[0];
   });
   ipcMain.handle('record:start', (_e, id: string) => {
