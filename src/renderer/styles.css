@@ -294,3 +294,21 @@ dialog:has(.kw-table) { max-width: 640px; }
 #sp-stop { padding: 2px 10px; font-size: 12px; }
 #sp-log { margin: 4px 0 0; max-height: 96px; overflow: auto; font: 12px Consolas, Menlo, monospace; color: var(--text); white-space: pre-wrap; }
 #sp-log:empty { display: none; }
+
+/* Phase 9: tab groups, bell, menus, key mapping */
+.tab.grouped { box-shadow: inset 0 -3px 0 var(--group-color); }
+.tab.grouped.active { box-shadow: inset 0 2px 0 var(--accent), inset 0 -3px 0 var(--group-color); }
+.tab.rang .title::after { content: ' \2022'; color: var(--warn, #e3b341); }
+#terminals.tiled .term-host.grouped .pane-title { border-left: 3px solid var(--group-color); }
+.term-host.bell .term-body { animation: bell-flash 0.25s ease-out; }
+@keyframes bell-flash { from { filter: brightness(1.6); } to { filter: none; } }
+#context-menu button.checked::before { content: '\2713  '; }
+#context-menu button:disabled { opacity: 0.45; cursor: default; }
+.km-table { display: flex; flex-direction: column; gap: 6px; }
+.km-row { display: grid; grid-template-columns: 150px 130px 1fr 24px; gap: 6px; align-items: center; }
+.km-head { color: var(--muted); font-size: 12px; }
+.key-capture { font-family: Consolas, Menlo, monospace; cursor: pointer; }
+.key-capture:focus { outline: 2px solid var(--accent); }
+dialog:has(.km-table) { max-width: 680px; }
+#command-window .cmd-head select { margin-left: 6px; }
+.km-row > div input, .km-row > div select { width: 100%; box-sizing: border-box; }

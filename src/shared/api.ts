@@ -9,6 +9,7 @@ import type { ConnectionStatus, CredentialPrompt, HostKeyDecision, HostKeyPrompt
 export type MenuAction =
   | 'quick-connect' | 'toggle-session-manager' | 'new-session' | 'connect-selected' | 'new-local-shell'
   | 'saved-logins' | 'forget-passphrases'
+  | 'open-workspace' | 'save-workspace' | 'terminal-options' | 'key-mapping' | 'rename-tab'
   | 'close-tab' | 'next-tab' | 'prev-tab' | 'reconnect' | 'duplicate-tab'
   | 'copy' | 'paste' | 'select-all' | 'clear-scrollback' | 'find'
   | 'zoom-in' | 'zoom-out' | 'zoom-reset' | 'about'
@@ -32,6 +33,8 @@ export interface SkrtApi {
   installKey(session: SessionConfig, publicKey: string): Promise<Result<{ added: boolean; path: string; note?: string }>>;
   forgetPassphrases(): Promise<number>;
   loadLogins(): Promise<import('./logins').SavedLogin[]>;
+  loadWorkspaces(): Promise<import('./terminalPrefs').Workspace[]>;
+  saveWorkspaces(list: import('./terminalPrefs').Workspace[]): Promise<void>;
   saveLogins(logins: import('./logins').SavedLogin[]): Promise<void>;
   revealFile(path: string): void;
   appInfo(): Promise<{ name: string; version: string; platform: string }>;
