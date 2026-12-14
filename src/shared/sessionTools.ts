@@ -77,13 +77,16 @@ export function applyBulk(s: SessionConfig, p: BulkPatch): SessionConfig {
 
 // ---------- connect bar ----------
 
-const SCHEMES: Record<string, Protocol> = { ssh: 'ssh2', ssh2: 'ssh2', telnet: 'telnet', rlogin: 'rlogin' };
+const SCHEMES: Record<string, Protocol> = { ssh: 'ssh2', ssh2: 'ssh2', telnet: 'telnet', telnets: 'telnet', rlogin: 'rlogin', raw: 'raw' };
+/** telnets:// is Telnet over TLS, normally on port 992. */
+const TLS_SCHEMES: Record<string, number> = { telnets: 992 };
 
 export interface ConnectTarget {
   protocol: Protocol;
   host: string;
   port: number;
   username: string;
+  tls?: import('./types').TlsOptions;
 }
 
 /**
@@ -96,17 +99,20 @@ export function parseConnectTarget(input: string): ConnectTarget | null {
   let protocol: Protocol = 'ssh2';
   let port: number | undefined;
   let username = '';
+  let tlsPort: number | undefined;
   const url = /^([a-z0-9]+):\/\/(.*)$/i.exec(text);
   if (url) {
     const p = SCHEMES[url[1].toLowerCase()];
     if (!p) return null;
     protocol = p;
+    tlsPort = TLS_SCHEMES[url[1].toLowerCase()];
     text = url[2].replace(/\/.*$/, '');
   } else {
     const words = text.split(/\s+/);
     const cmd = SCHEMES[words[0].toLowerCase()];
     if (cmd && words.length > 1) {
       protocol = cmd;
+      tlsPort = TLS_SCHEMES[words[0].toLowerCase()];
       const rest: string[] = [];
       for (let i = 1; i < words.length; i++) {
         if (words[i] === '-p' && protocol === 'ssh2') port = Number(words[++i]);
@@ -131,9 +137,11 @@ export function parseConnectTarget(input: string): ConnectTarget | null {
     if (hp) { host = hp[1]; port = Number(hp[2]); }
   }
   if (!host || !/^[A-Za-z0-9._:%-]+$/.test(host)) return null;
-  const finalPort = port ?? DEFAULT_PORTS[protocol];
+  const finalPort = port ?? tlsPort ?? DEFAULT_PORTS[protocol];
   if (!Number.isInteger(finalPort) || finalPort < 1 || finalPort > 65535) return null;
-  return { protocol, host, port: finalPort, username };
+  const out: ConnectTarget = { protocol, host, port: finalPort, username };
+  if (tlsPort) out.tls = { enabled: true };
+  return out;
 }
 
 /** Saved sessions matching connect bar text: name, host or folder words, best first. */

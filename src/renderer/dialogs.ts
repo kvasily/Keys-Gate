@@ -86,15 +86,17 @@ export function textDialog(title: string, label: string, value: string): Promise
 export function hostKeyDialog(p: HostKeyPrompt): Promise<HostKeyDecision> {
   const target = p.port === 22 ? p.host : `${p.host}:${p.port}`;
   return modal<HostKeyDecision>((done) => [
-    h('div', { class: 'dlg-title' }, p.previousFingerprint ? 'Host key has CHANGED' : 'New host key'),
+    h('div', { class: 'dlg-title' }, p.previousFingerprint ? (p.certificate ? 'Certificate has CHANGED' : 'Host key has CHANGED') : p.certificate ? 'Untrusted certificate' : 'New host key'),
     h('div', { class: 'dlg-body' },
       p.previousFingerprint
         ? h('p', { class: 'warn-box' },
             `The key presented by ${target} does not match the one saved earlier. This can mean someone is intercepting the connection, or that the server was reinstalled. Only continue if you know why it changed.`)
-        : h('p', {}, `This is the first connection to ${target}. Check that the fingerprint matches the server before trusting it.`),
+        : p.certificate
+          ? h('p', {}, `The TLS certificate of ${target} (${p.certificate.subject}) is not vouched for by a trusted authority: ${p.certificate.reason}. Check that the fingerprint matches the server before trusting it.`)
+          : h('p', {}, `This is the first connection to ${target}. Check that the fingerprint matches the server before trusting it.`),
       p.previousFingerprint ? h('p', {}, 'Saved fingerprint:') : null,
       p.previousFingerprint ? h('p', { class: 'fp' }, p.previousFingerprint) : null,
-      h('p', {}, `Presented ${p.keyType} key fingerprint:`),
+      h('p', {}, p.certificate ? 'Certificate fingerprint:' : `Presented ${p.keyType} key fingerprint:`),
       h('p', { class: 'fp' }, p.fingerprint)),
     h('div', { class: 'dlg-foot' },
       h('button', { class: 'btn left', onclick: () => done('reject'), autofocus: !!p.previousFingerprint }, 'Disconnect'),
@@ -404,6 +406,28 @@ export function sessionDialog(
       h('label', {}, 'Attempts'), h('div', { class: 'inline' }, reconnectMax, h('span', { class: 'muted small' }, 'Waits 2, 4, 8, 16, then 30 seconds between tries')),
     ];
     const netRows = [row('Hostname', host), row('Port', port)];
+    const tlsOn = el('input', { type: 'checkbox', checked: !!s.tls?.enabled });
+    const tlsName = el('input', { type: 'text', value: s.tls?.serverName ?? '', spellcheck: 'false', placeholder: 'same as hostname' });
+    const tlsUntrusted = el('input', { type: 'checkbox', checked: !!s.tls?.allowUntrusted });
+    tlsOn.onchange = () => {
+      // Telnet over TLS has its own well-known port.
+      if (protocol.value === 'telnet') {
+        if (tlsOn.checked && Number(port.value) === 23) port.value = '992';
+        else if (!tlsOn.checked && Number(port.value) === 992) port.value = '23';
+      }
+      syncTls();
+    };
+    const tlsRows = [
+      row('TLS', h('div', { class: 'inline' }, tlsOn, h('span', {}, 'Encrypt the connection with TLS'))),
+      row('Server name', tlsName),
+      row('Untrusted certificates', h('div', { class: 'inline' }, tlsUntrusted, h('span', {}, 'Ask, and remember the fingerprint, instead of refusing self-signed certificates'))),
+    ];
+    const syncTls = () => {
+      const pr = protocol.value as Protocol;
+      const allowed = pr === 'telnet' || pr === 'raw';
+      tlsRows[0].hidden = !allowed;
+      tlsRows[1].hidden = tlsRows[2].hidden = !allowed || !tlsOn.checked;
+    };
     const userRow = row('Username', user);
     const serialRows = [
       row('Port', h('div', {}, serialPath, serialList)),
@@ -418,7 +442,8 @@ export function sessionDialog(
       if (Number(port.value) === DEFAULT_PORTS[currentProtocol] || !port.value) port.value = String(DEFAULT_PORTS[pr]);
       currentProtocol = pr;
       for (const r of netRows) r.hidden = !isNetworkProtocol(pr);
-      userRow.hidden = !isNetworkProtocol(pr) || pr === 'telnet';
+      userRow.hidden = !isNetworkProtocol(pr) || pr === 'telnet' || pr === 'raw';
+      syncTls();
       for (const r of serialRows) r.hidden = pr !== 'serial';
       for (const r of localRows) r.hidden = pr !== 'local';
       for (const b of tabs.children) {
@@ -433,7 +458,7 @@ export function sessionDialog(
     const pages: Record<string, HTMLElement> = {
       Connection: h('div', { class: 'form-grid' },
         h('label', {}, 'Protocol'), protocol,
-        ...netRows, userRow, ...serialRows, ...localRows,
+        ...netRows, userRow, ...tlsRows, ...serialRows, ...localRows,
         mode === 'edit' || mode === 'new' ? h('label', {}, 'Session name') : null, mode === 'edit' || mode === 'new' ? name : null,
         mode === 'edit' || mode === 'new' ? h('label', {}, 'Description') : null, mode === 'edit' || mode === 'new' ? description : null,
         mode === 'default' ? h('span', { class: 'full muted small' }, 'New sessions and Quick Connect start from these settings. Host, name, serial port, local shell, saved password and port forwards are set per session.') : null,
@@ -573,11 +598,14 @@ export function sessionDialog(
       }
       return newSession({
         ...s,
-        name: name.value.trim() || (pr === 'local' ? (local?.shell.split(/[\\/]/).pop() || 'Local shell') : isSerial ? `${serial!.path} ${serial!.baudRate}` : user.value.trim() && pr !== 'telnet' ? `${user.value.trim()}@${hostname}` : hostname),
+        name: name.value.trim() || (pr === 'local' ? (local?.shell.split(/[\\/]/).pop() || 'Local shell') : isSerial ? `${serial!.path} ${serial!.baudRate}` : user.value.trim() && pr !== 'telnet' && pr !== 'raw' ? `${user.value.trim()}@${hostname}` : hostname),
         protocol: pr,
         host: hostname,
         port: p,
-        username: isNet && pr !== 'telnet' ? user.value.trim() : '',
+        username: isNet && pr !== 'telnet' && pr !== 'raw' ? user.value.trim() : '',
+        tls: (pr === 'telnet' || pr === 'raw') && tlsOn.checked
+          ? { enabled: true, serverName: tlsName.value.trim() || undefined, allowUntrusted: tlsUntrusted.checked || undefined }
+          : undefined,
         serial,
         local,
         proxy,

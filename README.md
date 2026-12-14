@@ -12,11 +12,12 @@ Available now:
 
 - **Session manager**: folders, saved sessions, filter, drag and drop, rename, duplicate, context menu, keyboard navigation
 - **Quick Connect**: connect without saving, or save in one step
-- **Protocols**: SSH2, Telnet (with terminal type and window size negotiation), RLogin, and Serial (baud rate, data bits, parity, stop bits, flow control, port discovery)
+- **Protocols**: SSH2, Telnet (with terminal type and window size negotiation), RLogin, Raw TCP (bytes passed through untouched, for terminal servers and device ports), and Serial (baud rate, data bits, parity, stop bits, flow control, port discovery)
+- **TLS for Telnet and Raw TCP** (session Connection page): encrypts the session; certificates from a trusted authority are accepted silently, and self-signed ones can be checked by fingerprint and remembered like SSH host keys (off unless turned on per session)
 - **Local shell tabs** (File > New Local Shell, Ctrl+Shift+L, or the Local button): PowerShell, Command Prompt, WSL, Git Bash, bash, zsh and others, side by side with remote sessions
 - **Jump hosts and proxies** (session Properties > Proxy): go through another saved SSH session (chains of several hops work), a SOCKS4/4a, SOCKS5 or HTTP CONNECT proxy with optional login, or a proxy command; `ProxyJump` and `ProxyCommand` are picked up from `~/.ssh/config`
 - **Auto reconnect** (session Properties > Advanced): when a connection drops, reconnect with growing waits (2, 4, 8, 16, then 30 seconds); Enter retries now, Esc cancels
-- **Connect bar** (in the toolbar, Ctrl+Shift+O): type `user@host`, `host:port`, `telnet://host`, `ssh -p 2222 admin@box` or the name of a saved session (suggestions appear as you type) and press Enter
+- **Connect bar** (in the toolbar, Ctrl+Shift+O): type `user@host`, `host:port`, `telnet://host`, `telnets://host` (Telnet over TLS, port 992), `raw://host:port`, `ssh -p 2222 admin@box` or the name of a saved session (suggestions appear as you type) and press Enter
 - **Default session** (Tools > Default Session): the settings every new session and Quick Connect starts from, such as username, authentication, terminal, logging, keepalive and reconnect
 - **Bulk edit** (Tools > Edit Several Sessions, or right-click a folder > Edit All Sessions): change the username, saved login, key, jump host, forwarding, reconnect, logging, terminal type, font or colors on many sessions at once; only the settings you tick change
 - **Logon actions** (session Properties > Advanced): wait for a prompt such as `login:`, then send a reply, step by step, with no scripting. A step can send a secret (encrypted with the OS keychain and never exported)
@@ -40,8 +41,10 @@ Available now:
 - **Port forwarding** per session: local, remote, and dynamic (SOCKS5 proxy), with results shown when you connect
 - **Agent forwarding** (opt-in per session)
 - **SFTP file browser** (Alt+P, the SFTP button, or right-click a saved session): this computer and the server side by side, upload and download files and whole folders, drag and drop between panes or from your desktop, rename, delete, new folder, and a transfer list with progress
-- **ZMODEM, XMODEM and YMODEM transfers** (Transfer menu) over any terminal session, including Telnet, serial and local shells: run `sz file` on the server and the download starts by itself; run `rz` (or use Transfer > Upload with ZMODEM, Alt+Z) to upload. XMODEM (128-byte or 1K blocks, CRC or checksum) and YMODEM batch transfers are started from the menu. Progress shows in the terminal, Ctrl+C cancels, and keys typed during a transfer are held back. Received files go to your Downloads folder or one you pick (Transfer > Transfer Options)
+- **ZMODEM, XMODEM and YMODEM transfers** (Transfer menu) over any terminal session, including Telnet, serial and local shells: run `sz file` on the server and the download starts by itself; run `rz` (or use Transfer > Upload with ZMODEM, Alt+Z) to upload. XMODEM (128-byte or 1K blocks, CRC or checksum), YMODEM batch and Kermit transfers are started from the menu; Kermit works with C-Kermit and G-Kermit and uses long packets and CRC checks when the other side offers them. Progress shows in the terminal, Ctrl+C cancels, and keys typed during a transfer are held back. Received files go to your Downloads folder or one you pick (Transfer > Transfer Options)
 - **X11 forwarding** (session Properties > Port Forwarding): show remote graphical programs on a local X server. The server only gets a random stand-in cookie; each X connection must present it before it is passed on to your display with your real cookie
+- **TFTP server** (Tools > TFTP Server): serve a folder to routers, switches and phones for firmware and config files, with optional uploads, the blksize, tsize and timeout options, a live request log, and a status bar note while it runs. Requests can't reach outside the folder
+- **Printing** (File > Print Screen, Ctrl+Shift+P, and Print Selection) through the system print dialog. Hosts can print too (ESC [ 5 i … ESC [ 4 i and auto print); that output is kept off the screen and each job opens the print dialog. Turn it off in Tools > Terminal Options
 - **Hex view** (View > Hex View, Ctrl+Shift+H): a live hex and text dump of the bytes a session receives, for debugging devices and escape sequences
 - **Send Break** (Transfer > Send Break, Ctrl+Shift+B) for serial ports and Telnet. Serial sessions can also choose what Enter sends (CR, LF or CR LF) and turn on local echo
 - **Button bar** (View > Button Bar, Alt+B): your own buttons that send text, such as commands or key sequences, to the active session or all sessions, or run a script file
@@ -79,12 +82,12 @@ Available now:
 | 11 | Default session, bulk edit, logon actions, command manager, connect bar, active sessions list *(done)* |
 | 12 | Script API depth, script recorder, logging extras, status bar details, master password, command line and link launching *(done)* |
 | 13 | SSH algorithm choice and compression, OpenSSH certificates, hardware security keys, quick highlight *(done)* |
-| 14 | Tab lock, updates, portable mode, SFTP from scripts *(this release)* |
-| 15 | Raw TCP, Telnet over TLS, Kermit, TFTP server, printing |
+| 14 | Tab lock, updates, portable mode, SFTP from scripts *(done)* |
+| 15 | Raw TCP, Telnet over TLS, Kermit, TFTP server, printing *(this release)* |
 
 RLogin servers usually only accept clients from a reserved source port (below 1024). SecureKeyRT tries one first, which works on Windows or with elevated rights, and falls back to a normal port otherwise.
 
-Break over SSH is not offered yet: the SSH library has no way to send it. Kermit transfers are not supported.
+Break over SSH is not offered yet: the SSH library has no way to send it. Kermit transfers are stop-and-wait (no sliding windows), which is plenty over terminal links.
 
 SSH1 is intentionally not supported: the protocol is broken and no maintained library implements it.
 
@@ -156,4 +159,4 @@ Session data is stored in your user data folder (`sessions.json`, `known_hosts.j
 
 SecureKeyRT is an independent project written from scratch. It is not affiliated with, endorsed by, or derived from any commercial terminal emulator, and it contains no third-party proprietary code or assets. All product names and trademarks belong to their respective owners.
 
-Licensed under the [MIT License](LICENSE). It builds on open-source libraries under their own licenses, among them xterm.js, ssh2, node-pty, serialport and zmodem.js (Apache-2.0, used for ZMODEM). The XMODEM, YMODEM and X11 forwarding code is our own, written from the public protocol descriptions.
+Licensed under the [MIT License](LICENSE). It builds on open-source libraries under their own licenses, among them xterm.js, ssh2, node-pty, serialport and zmodem.js (Apache-2.0, used for ZMODEM). The XMODEM, YMODEM, Kermit, TFTP and X11 forwarding code is our own, written from the public protocol descriptions.
