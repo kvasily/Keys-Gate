@@ -12,7 +12,10 @@ import { updateTray } from './tray';
 import { textDecoder } from './encoding';
 import { listSerialPorts } from './serialConnection';
 import { listShells } from './localConnection';
-import { generateKey, importKey, listKeys } from './keyStore';
+import { generateKey, importKey, importPkcs12, isPkcs12File, listKeys } from './keyStore';
+import { Pkcs12PasswordError } from './pkcs12';
+import { BuiltinAgent } from './builtinAgent';
+import { registerAgentIpc } from './agentIpc';
 import { RemoteFs, TransferQueue, listLocal, localMkdir, localRemove, localRename, localRoots } from './fileOps';
 import { SshConnection } from './sshConnection';
 import { isSafeName, type TransferRequest } from '../shared/sftp';
@@ -51,6 +54,8 @@ let settings: SettingsStore;
 let logins: LoginStore;
 let workspaces: WorkspaceStore;
 const passphrases = new PassphraseCache();
+/** The app's own SSH agent; keys live in memory only. */
+const agent = new BuiltinAgent();
 /** PuTTY key files picked in the import dialog, waiting for their passphrase. */
 const pendingPpk = new Map<string, string>();
 const loggers = new Map<string, SessionLogger>();
@@ -174,13 +179,20 @@ function hostFor(owner: WebContents): ConnectionHost {
   hostDelivery.set(owner, deliver);
   return {
     knownHosts: () => knownHosts.all(),
-    trustHostKey: (h, p, t, f) => knownHosts.trust(h, p, t, f),
+    trustHostKey: (h, p, t, f, k) => knownHosts.trust(h, p, t, f, k),
     askHostKey: (prompt) => ask<HostKeyDecision>(owner, 'prompt:host-key', prompt),
     askCredentials: (prompt) => ask<string[] | null>(owner, 'prompt:credentials', prompt),
     decryptPassword: (enc) => decryptSecret(enc),
     resolveSession: (id) => {
       const s = listSessions(sessions.load().root).find((x) => x.id === id);
       return s && withLogin(s);
+    },
+    builtinAgent: () => agent,
+    agentMode: () => settings.load().agent.mode,
+    keyUsed: (key, path) => {
+      const a = settings.load().agent;
+      if (!a.addOnLogin || agent.has(key.getPublicSSH())) return;
+      try { agent.add(key, { source: path, lifetimeMinutes: a.lifetimeMinutes, confirm: a.confirm }); } catch { /* key type the agent can't hold */ }
     },
     cachedPassphrase: (path) => passphrases.get(path),
     rememberPassphrase: (path, pass) => passphrases.set(path, pass),
@@ -570,10 +582,20 @@ function registerIpc(): void {
   });
   ipcMain.handle('keys:import', async (e) => {
     const win = BrowserWindow.fromWebContents(e.sender)!;
-    const r = await dialog.showOpenDialog(win, { title: 'Import private key', defaultPath: sshDir(), properties: ['openFile', 'showHiddenFiles'], filters: [{ name: 'All files', extensions: ['*'] }, { name: 'PuTTY keys', extensions: ['ppk'] }] });
+    const r = await dialog.showOpenDialog(win, { title: 'Import private key', defaultPath: sshDir(), properties: ['openFile', 'showHiddenFiles'], filters: [{ name: 'All files', extensions: ['*'] }, { name: 'PuTTY keys', extensions: ['ppk'] }, { name: 'PKCS#12', extensions: ['p12', 'pfx'] }] });
     if (r.canceled) return null;
     const src = r.filePaths[0];
     try {
+      if (isPkcs12File(src)) {
+        try {
+          return { key: remember(importPkcs12(src, '', keyDirs()[1])) };
+        } catch (err) {
+          if (!(err instanceof Pkcs12PasswordError)) throw err;
+        }
+        const token = randomUUID();
+        pendingPpk.set(token, src);
+        return { ppk: { token, name: basename(src), kind: 'p12' } };
+      }
       const head = readFileSync(src, 'utf8').slice(0, 64 * 1024);
       if (isPpk(head)) {
         if (/^Encryption: none/m.test(head)) return { key: remember(await importPpk(head, basename(src), keyDirs()[1])) };
@@ -590,12 +612,24 @@ function registerIpc(): void {
     const src = pendingPpk.get(token);
     if (!src) return { error: 'Pick the file again.' };
     try {
+      if (isPkcs12File(src)) {
+        const key = remember(importPkcs12(src, passphrase, keyDirs()[1]));
+        pendingPpk.delete(token);
+        return { key };
+      }
       const key = remember(await importPpk(readFileSync(src, 'utf8'), basename(src), keyDirs()[1], passphrase));
       pendingPpk.delete(token);
       return { key };
     } catch (err) {
-      return { error: (err as Error).message, retry: err instanceof PassphraseError };
+      return { error: (err as Error).message, retry: err instanceof PassphraseError || err instanceof Pkcs12PasswordError };
     }
+  });
+  registerAgentIpc(agent, {
+    agentSettings: () => settings.load().agent,
+    isKnownKey: (path) => knownKeyPaths.has(path),
+    cachedPassphrase: (path) => passphrases.get(path),
+    rememberPassphrase: (path, pass) => passphrases.set(path, pass),
+    knownHosts: () => knownHosts,
   });
   ipcMain.on('file:reveal', (_e, path: string) => {
     if (knownKeyPaths.has(path)) shell.showItemInFolder(path);
@@ -808,6 +842,8 @@ function buildMenu(): void {
       label: '&Tools',
       submenu: [
         { label: 'Key Manager...', accelerator: 'Alt+K', click: act('key-manager') },
+        { label: 'SSH Agent...', click: act('ssh-agent') },
+        { label: 'Trusted Host Keys...', click: act('host-keys') },
         { label: 'Smart Card Keys...', click: act('smart-card-keys') },
         { label: 'Saved Logins...', click: act('saved-logins') },
         { label: 'Default Session...', click: act('default-session') },

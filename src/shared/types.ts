@@ -288,3 +288,19 @@ export interface GenerateKeyRequest {
   passphrase?: string;
   path: string; // where to write the private key; public key goes to path + '.pub'
 }
+
+/** A key held by the app's own SSH agent. */
+export interface AgentKey {
+  id: string;
+  type: string;
+  comment: string;
+  /** SHA256:... of the public key. */
+  fingerprint: string;
+  /** Where the key came from, such as its file path. */
+  source: string;
+  addedAt: number;
+  /** Removed automatically after this time (ms since epoch); 0 keeps it until removed or the app closes. */
+  expiresAt: number;
+  /** Ask before each use. */
+  confirm: boolean;
+}

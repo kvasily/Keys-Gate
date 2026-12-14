@@ -386,3 +386,11 @@ dialog:has(.be-body), dialog:has(.cm-table), dialog:has(.as-table) { max-width: 
 .card-key { display: grid; gap: 4px; margin: 8px 0; }
 .card-key textarea { width: 100%; font-family: ui-monospace, Consolas, monospace; font-size: 11px; resize: vertical; }
 .card-key .btn { justify-self: start; }
+
+/* Tools > SSH Agent and Trusted Host Keys */
+.agent-dialog .agent-mode { max-width: 100%; }
+.hostkeys-dialog input[type=search] { width: 100%; margin-bottom: 8px; }
+.hostkey-list { display: flex; flex-direction: column; gap: 6px; max-height: 320px; overflow: auto; margin-bottom: 8px; }
+.hostkey-row { display: flex; gap: 10px; align-items: flex-start; padding: 8px 10px; background: var(--bg); border: 1px solid var(--border); border-radius: 6px; cursor: pointer; }
+.hostkey-row .key-main { min-width: 0; overflow-wrap: anywhere; }
+dialog:has(.hostkeys-dialog), dialog:has(.agent-dialog) { max-width: 720px; width: 720px; }
