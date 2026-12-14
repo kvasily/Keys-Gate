@@ -27,6 +27,13 @@ export interface ConnectionHost {
   keyUsed?(key: import('ssh2').ParsedKey, path: string): void;
   /** Details for the status bar, such as the negotiated cipher. */
   onInfo?(connectionId: string, info: ConnectionInfo): void;
+  /** A finished print job from a printer session; resolves with where it went (a file path or "printer"). */
+  onPrintJob?(connectionId: string, job: PrintJob): Promise<string>;
+}
+
+export interface PrintJob {
+  title: string;
+  pages: string[];
 }
 
 export type { ConnectionInfo } from '../shared/api';
