@@ -1,4 +1,5 @@
 // Integration test: drives SshConnection against an in-process ssh2 server.
+import { keyPair } from './helpers/keys';
 import { afterEach, describe, expect, it } from 'vitest';
 import { Server, utils } from 'ssh2';
 import type { AddressInfo } from 'node:net';
@@ -6,7 +7,7 @@ import { SshConnection, type ConnectionHost } from '../src/main/sshConnection';
 import { newSession, type ConnectionStatus } from '../src/shared/types';
 import type { KnownHosts } from '../src/shared/knownHosts';
 
-const hostKey = utils.generateKeyPairSync('ed25519').private;
+const hostKey = keyPair('ed25519').private;
 let server: Server | null = null;
 
 function startServer(): Promise<{ port: number; resizes: number[][] }> {

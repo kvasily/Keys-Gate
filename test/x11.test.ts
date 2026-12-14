@@ -1,4 +1,5 @@
 import { mkdtempSync } from 'node:fs';
+import { keyPair } from './helpers/keys';
 import { createServer, type AddressInfo, type Socket } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -74,7 +75,7 @@ describe.skipIf(process.platform === 'win32')('X11 forwarding over SSH', () => {
 
     let cookieHex = '';
     const reply = new Promise<string>((resolveReply) => {
-      const sshServer = new Server({ hostKeys: [utils.generateKeyPairSync('ed25519').private] }, (client) => {
+      const sshServer = new Server({ hostKeys: [keyPair('ed25519').private] }, (client) => {
         client.on('authentication', (ctx) => ctx.accept()).on('ready', () => {
           client.on('session', (accept) => {
             const session = accept();

@@ -1,5 +1,6 @@
 // SFTP: SshConnection in sftp mode, RemoteFs, local ops and TransferQueue against an
 // in-process ssh2 server that serves a temp folder.
+import { keyPair } from './helpers/keys';
 import { afterEach, describe, expect, it } from 'vitest';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import type { AddressInfo } from 'node:net';
@@ -36,7 +37,7 @@ const conns: SshConnection[] = [];
 afterEach(() => { conns.splice(0).forEach((c) => c.close()); server?.close(); server = null; });
 
 async function connectSftp(root: string) {
-  const hostKey = utils.generateKeyPairSync('ed25519').private;
+  const hostKey = keyPair('ed25519').private;
   const port = await new Promise<number>((resolve) => {
     server = new Server({ hostKeys: [hostKey] }, (client) => {
       client.on('authentication', (ctx) => ctx.accept()).on('ready', () => {
