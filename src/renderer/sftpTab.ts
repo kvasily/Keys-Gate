@@ -1,4 +1,5 @@
 // An SFTP tab: local and remote file panes side by side, with a transfer list.
+import { unlockForSession } from './vaultUi';
 import type { Result } from '../shared/api';
 import { formatMode, formatSize, isSafeName, joinRemote, parentRemote, type FileEntry, type Listing, type TransferProgress } from '../shared/sftp';
 import { sessionTarget, type ConnectionStatus, type SessionConfig } from '../shared/types';
@@ -283,6 +284,7 @@ export class SftpTab {
     this.setStatus('connecting', `Opening SFTP to ${sessionTarget(this.session)}...`);
     this.overlay.textContent = 'Connecting...';
     this.overlay.hidden = false;
+    await unlockForSession(this.session);
     this.connectionId = await api().openSftp(this.session);
     this.events.onChange(this);
   }

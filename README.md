@@ -4,7 +4,7 @@ A free, open-source, cross-platform SSH and terminal client with a session manag
 
 ![SecureKeyRT connected to a session](docs/screenshot.png)
 
-> **Status:** all six planned phases are implemented. Expect rough edges. Expect breaking changes.
+> **Status:** all twelve planned phases are implemented. Expect rough edges. Expect breaking changes.
 
 ## Features
 
@@ -41,15 +41,19 @@ Available now:
 - **X11 forwarding** (session Properties > Port Forwarding): show remote graphical programs on a local X server. The server only gets a random stand-in cookie; each X connection must present it before it is passed on to your display with your real cookie
 - **Hex view** (View > Hex View, Ctrl+Shift+H): a live hex and text dump of the bytes a session receives, for debugging devices and escape sequences
 - **Send Break** (Transfer > Send Break, Ctrl+Shift+B) for serial ports and Telnet. Serial sessions can also choose what Enter sends (CR, LF or CR LF) and turn on local echo
-- **Button bar** (View > Button Bar, Alt+B): your own buttons that send text, such as commands or key sequences, to the active session or all sessions
+- **Button bar** (View > Button Bar, Alt+B): your own buttons that send text, such as commands or key sequences, to the active session or all sessions, or run a script file
 - **Command window** (View > Command Window, Alt+C): type once and send to the active session or every connected session, with history
-- **Session logging** (Alt+L or the Log button, or automatic per session): plain text with escape codes removed and optional timestamps, or raw bytes; file names can include the session, host and date
+- **Session logging** (Alt+L or the Log button, or automatic per session): plain text with escape codes removed and optional timestamps, or raw bytes; file names can include the session, host and date. Per session you can append or overwrite, write a header and footer line (with `%S` session, `%H` host, `%Y-%M-%D %h:%m:%s`), put your own prefix before each line, and start a new file each day. Tools > Pause or Resume Logging stops writing for a while without closing the log
 - **Keyword highlighting** (Tools > Keyword Highlighting): color matching words or regular expressions in output; errors, warnings and successes are set up by default
-- **Scripting** (Tools > Run Script, Alt+S, or a per-session logon script): JavaScript with `send`, `waitFor`, `prompt` and more; see [docs/scripting.md](docs/scripting.md)
+- **Scripting** (Tools > Run Script, Alt+S, a button, or a per-session logon script): JavaScript with `send`, `waitFor`, `prompt`, other tabs (`tabs`, `connect`), the clipboard and text files; see [docs/scripting.md](docs/scripting.md)
+- **Script recorder** (Tools > Start or Stop Recording Script): type in a session as usual and save it as a script that waits for each prompt and sends the same lines; answers to password prompts are never saved
+- **Status bar**: protocol, terminal type, the negotiated SSH cipher (hover for MAC, key exchange and host key type), cursor line and column, size, and time connected
+- **Command line and links**: `securekeyrt -s "Core switch"`, `securekeyrt admin@10.0.0.1:2222`, `--telnet host:23`, `--local`, `-l user`, `-p port`. A second launch opens its tabs in the running window. Tools > Open ssh:// and telnet:// Links with This App makes it the handler for those links; it asks before each connection a link starts
 - **Themes** (Tools > Appearance): six original terminal color schemes, a per-session override, and a dark, light or system app theme
 - **Import and export** (File menu): import hosts from your OpenSSH `~/.ssh/config` (including forwards), and export or import sessions and settings as JSON (saved passwords are never exported)
 - **Host key verification** (trust on first use) with a loud warning when a key changes
 - **Saved passwords encrypted** with the OS keychain (DPAPI, Keychain, libsecret), never stored in plain text
+- **Master password** (Tools > Master Password): encrypt saved passwords with a key derived from a password only you know (scrypt and AES-256-GCM) instead of the OS keychain, and unlock them once per start. Tools > Lock Saved Passwords locks them again. Works on computers without a keychain
 
 ## Roadmap
 
@@ -65,8 +69,8 @@ Available now:
 | 8 | Saved logins, key passphrase cache, install public key on a server, PuTTY key import *(done)* |
 | 9 | Key mapping, Alt as Meta, mouse and clipboard options, tab rename and groups, send to a group, saved workspaces *(done)* |
 | 10 | Zmodem/Xmodem/Ymodem transfers, X11 forwarding, serial break, hex view *(done)* |
-| 11 | Default session, bulk edit, logon actions, command manager, connect bar, active sessions list *(this release)* |
-| 12 | Script API depth, logging extras, status bar details, master password, command line and URL launching |
+| 11 | Default session, bulk edit, logon actions, command manager, connect bar, active sessions list *(done)* |
+| 12 | Script API depth, script recorder, logging extras, status bar details, master password, command line and link launching *(this release)* |
 
 RLogin servers usually only accept clients from a reserved source port (below 1024). SecureKeyRT tries one first, which works on Windows or with elevated rights, and falls back to a normal port otherwise.
 
