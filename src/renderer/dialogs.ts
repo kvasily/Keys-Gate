@@ -1,5 +1,6 @@
 // Modal dialogs: all built on one <dialog> element, one at a time, queued.
 import type { AuthMethod, CredentialPrompt, ForwardType, HostKeyDecision, HostKeyPrompt, PortForward, Protocol, ProxyConfig, ProxyType, SerialOptions, SessionConfig, ShellInfo } from '../shared/types';
+import { MODELS } from '../shared/tn3270';
 import { DEFAULT_MODEM, dialString } from '../shared/modem';
 import { EMULATION_TERMS } from '../shared/emulation';
 import { validateForward } from '../shared/forwarding';
@@ -391,6 +392,12 @@ export function sessionDialog(
     const localRows = [row('Shell', h('div', {}, shellPath, shellList)), row('Arguments', shellArgs), row('Start in', shellCwd)];
     const rdpFull = el('input', { type: 'checkbox', checked: !!s.rdp?.fullScreen });
     const rdpCmd = el('input', { type: 'text', value: s.rdp?.command ?? '', spellcheck: 'false', placeholder: 'Empty: the system client (mstsc, FreeRDP, Remmina)' });
+    const tnModel = el('select');
+    for (const m of MODELS) tnModel.append(h('option', { value: m.model, selected: m.model === (s.tn3270?.model ?? 2) }, `Model ${m.model} (${m.cols} x ${m.rows})`));
+    const tnRows = [
+      row('3270 model', tnModel),
+      row('', h('span', { class: 'muted small' }, 'Keys: F1-F12 are PF1-PF12 (Shift for PF13-PF24), Alt+1/2/3 PA1-PA3, Alt+C Clear, Esc Reset, End Erase EOF, Insert toggles insert mode.')),
+    ];
     const rdpRows = [
       row('Full screen', h('div', { class: 'inline' }, rdpFull, h('span', {}, 'Start the remote desktop full screen'))),
       row('Client command', rdpCmd),
@@ -458,7 +465,7 @@ export function sessionDialog(
     ];
     const syncTls = () => {
       const pr = protocol.value as Protocol;
-      const allowed = pr === 'telnet' || pr === 'raw';
+      const allowed = pr === 'telnet' || pr === 'raw' || pr === 'tn3270';
       tlsRows[0].hidden = !allowed;
       tlsRows[1].hidden = tlsRows[2].hidden = !allowed || !tlsOn.checked;
     };
@@ -484,8 +491,9 @@ export function sessionDialog(
       if (Number(port.value) === DEFAULT_PORTS[currentProtocol] || !port.value) port.value = String(DEFAULT_PORTS[pr]);
       currentProtocol = pr;
       for (const r of netRows) r.hidden = !hasHostPort(pr);
-      userRow.hidden = !hasHostPort(pr) || pr === 'telnet' || pr === 'raw';
+      userRow.hidden = !hasHostPort(pr) || pr === 'telnet' || pr === 'raw' || pr === 'tn3270';
       for (const r of rdpRows) r.hidden = pr !== 'rdp';
+      for (const r of tnRows) r.hidden = pr !== 'tn3270';
       syncTls();
       for (const r of serialRows) r.hidden = pr !== 'serial';
       applyModem();
@@ -503,7 +511,7 @@ export function sessionDialog(
     const pages: Record<string, HTMLElement> = {
       Connection: h('div', { class: 'form-grid' },
         h('label', {}, 'Protocol'), protocol,
-        ...netRows, userRow, ...tlsRows, ...serialRows, ...localRows, ...rdpRows,
+        ...netRows, userRow, ...tlsRows, ...serialRows, ...localRows, ...rdpRows, ...tnRows,
         mode === 'edit' || mode === 'new' ? h('label', {}, 'Session name') : null, mode === 'edit' || mode === 'new' ? name : null,
         mode === 'edit' || mode === 'new' ? h('label', {}, 'Description') : null, mode === 'edit' || mode === 'new' ? description : null,
         mode === 'default' ? h('span', { class: 'full muted small' }, 'New sessions and Quick Connect start from these settings. Host, name, serial port, local shell, saved password and port forwards are set per session.') : null,
@@ -674,6 +682,7 @@ export function sessionDialog(
         serial,
         local,
         proxy,
+        tn3270: pr === 'tn3270' ? { model: Number(tnModel.value) as 2 | 3 | 4 | 5 } : undefined,
         rdp: pr === 'rdp' && (rdpFull.checked || rdpCmd.value.trim()) ? { fullScreen: rdpFull.checked || undefined, command: rdpCmd.value.trim() || undefined } : undefined,
         reconnect: pr !== 'local' && pr !== 'rdp' && reconnectOn.checked ? { enabled: true, maxAttempts: Math.max(1, Number(reconnectMax.value) || DEFAULT_RECONNECT.maxAttempts) } : undefined,
         description: description.value.trim() || undefined,

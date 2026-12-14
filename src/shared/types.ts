@@ -1,6 +1,6 @@
 // Types shared between the main process, preload bridge and renderer.
 
-export type Protocol = 'ssh2' | 'telnet' | 'rlogin' | 'raw' | 'serial' | 'local' | 'rdp';
+export type Protocol = 'ssh2' | 'telnet' | 'rlogin' | 'raw' | 'serial' | 'local' | 'rdp' | 'tn3270';
 
 export const PROTOCOL_LABELS: Record<Protocol, string> = {
   ssh2: 'SSH2',
@@ -10,9 +10,10 @@ export const PROTOCOL_LABELS: Record<Protocol, string> = {
   serial: 'Serial',
   local: 'Local shell',
   rdp: 'Remote Desktop',
+  tn3270: 'TN3270',
 };
 
-export const DEFAULT_PORTS: Record<Protocol, number> = { ssh2: 22, telnet: 23, rlogin: 513, raw: 23, serial: 0, local: 0, rdp: 3389 };
+export const DEFAULT_PORTS: Record<Protocol, number> = { ssh2: 22, telnet: 23, rlogin: 513, raw: 23, serial: 0, local: 0, rdp: 3389, tn3270: 23 };
 
 /** Protocols with a host and port to fill in (the network ones, and the remote desktop launcher). */
 export function hasHostPort(p: Protocol): boolean {
@@ -21,7 +22,7 @@ export function hasHostPort(p: Protocol): boolean {
 
 /** Protocols that open a TCP connection to host:port, and so can go through a proxy or jump host. */
 export function isNetworkProtocol(p: Protocol): boolean {
-  return p === 'ssh2' || p === 'telnet' || p === 'rlogin' || p === 'raw';
+  return p === 'ssh2' || p === 'telnet' || p === 'rlogin' || p === 'raw' || p === 'tn3270';
 }
 
 export interface LocalShellOptions {
@@ -182,6 +183,8 @@ export interface SessionConfig {
   description?: string;
   /** Remote Desktop: start full screen, or use another client (%h host, %p port, %u username). */
   rdp?: { fullScreen?: boolean; command?: string };
+  /** TN3270: the 3278 model (2: 24x80, 3: 32x80, 4: 43x80, 5: 27x132). */
+  tn3270?: { model: 2 | 3 | 4 | 5 };
   /** Print a trace of the connection (SSH handshake, algorithms, authentication, Telnet options) in the terminal. */
   trace?: boolean;
 }
