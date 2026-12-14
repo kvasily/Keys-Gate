@@ -1,0 +1,14 @@
+# SecureKeyRT
+
+Free, open-source SSH/terminal client. Electron + TypeScript + xterm.js + ssh2.
+
+## Rules
+- Original implementation only. Do not copy code, icons, images, help text or the exact visual design of any commercial terminal client, and do not use other products' names in the UI.
+- Never store secrets in plain text. Saved passwords go through Electron `safeStorage`.
+- `src/shared` and `src/main/sshConnection.ts` stay free of Electron imports so they can be unit-tested.
+
+## Commands
+- `npm start` build and run the app
+- `npm test` vitest (includes an SSH integration test against an in-process ssh2 server)
+- `npm run typecheck`
+- `node scripts/dev-ssh-server.mjs` local toy SSH server on 127.0.0.1:2222 (demo/demo)

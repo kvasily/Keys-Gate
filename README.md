@@ -1,0 +1,82 @@
+# SecureKeyRT
+
+A free, open-source, cross-platform SSH and terminal client with a session manager, tabbed sessions and a full xterm-compatible terminal.
+
+![SecureKeyRT connected to a session](docs/screenshot.png)
+
+> **Status:** early development (Phase 1). Expect breaking changes.
+
+## Features
+
+Available now:
+
+- **Session manager**: folders, saved sessions, filter, drag and drop, rename, duplicate, context menu, keyboard navigation
+- **Quick Connect**: connect without saving, or save in one step
+- **Tabbed SSH2 sessions** with reconnect, duplicate tab, drag-to-reorder tabs and status indicators
+- **Terminal emulation** via xterm.js: xterm/VT100/VT220/ANSI, 256 and true color, mouse reporting, scrollback search, clickable links, zoom
+- **Authentication**: public key (with passphrase prompt), keyboard-interactive, password, SSH agent (Pageant on Windows), in a per-session order
+- **Host key verification** (trust on first use) with a loud warning when a key changes
+- **Saved passwords encrypted** with the OS keychain (DPAPI, Keychain, libsecret), never stored in plain text
+
+## Roadmap
+
+| Phase | Scope |
+| --- | --- |
+| 1 | Session manager, tabbed SSH2 terminal *(this release)* |
+| 2 | Telnet, RLogin, Serial; tiled and split sessions; clone session |
+| 3 | Key manager (generate/import keys, agent forwarding); local, remote and dynamic port forwarding |
+| 4 | SFTP tab and drag-and-drop file transfer |
+| 5 | Button bar, command window (send to one or all tabs), session logging, keyword highlighting |
+| 6 | Scripting API, themes, settings import and export |
+
+SSH1 is intentionally not supported: the protocol is broken and no maintained library implements it.
+
+## Getting started
+
+Requires Node.js 22+.
+
+```sh
+npm install
+npm start
+```
+
+To try it without a server, run the bundled toy SSH server in another terminal and connect to `127.0.0.1:2222` as `demo` / `demo`:
+
+```sh
+node scripts/dev-ssh-server.mjs
+```
+
+### Keyboard shortcuts
+
+| Action | Shortcut |
+| --- | --- |
+| Quick Connect | Alt+Q |
+| Show/hide session manager | Alt+M |
+| Reconnect | Alt+R |
+| Next / previous tab | Ctrl+Tab / Ctrl+Shift+Tab |
+| Copy / paste | Ctrl+Shift+C / Ctrl+Shift+V (or right-click) |
+| Find in scrollback | Ctrl+Shift+F |
+| Close tab | Ctrl+Shift+W |
+
+## Development
+
+```sh
+npm run typecheck
+npm test          # unit tests plus an SSH integration test against an in-process server
+npm run dist      # build installers with electron-builder
+```
+
+Layout:
+
+- `src/main` Electron main process: window, menus, IPC, session storage, SSH connections
+- `src/preload` the narrow, typed bridge the UI is allowed to use
+- `src/renderer` the UI: session manager, tabs, dialogs, terminal
+- `src/shared` types and pure logic shared by both sides
+
+Session data is stored in your user data folder (`sessions.json`, `known_hosts.json`).
+
+## Legal
+
+SecureKeyRT is an independent project written from scratch. It is not affiliated with, endorsed by, or derived from any commercial terminal emulator, and it contains no third-party proprietary code or assets. All product names and trademarks belong to their respective owners.
+
+Licensed under the [MIT License](LICENSE).
