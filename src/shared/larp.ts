@@ -13,6 +13,35 @@ export interface LarpLine {
   text: string;
 }
 
+export type LarpSpeed = 'slow' | 'normal' | 'fast';
+export const LARP_SPEEDS: LarpSpeed[] = ['slow', 'normal', 'fast'];
+
+export interface LarpTiming {
+  /** Most lines added at once. */
+  burst: number;
+  /** Pause between bursts: base plus up to jitter, in ms. */
+  lineDelay: number;
+  lineJitter: number;
+  /** Pause between typed characters of the intro, in ms. */
+  charDelay: number;
+  charJitter: number;
+}
+
+const TIMINGS: Record<LarpSpeed, LarpTiming> = {
+  slow: { burst: 1, lineDelay: 350, lineJitter: 450, charDelay: 30, charJitter: 30 },
+  normal: { burst: 3, lineDelay: 30, lineJitter: 120, charDelay: 12, charJitter: 25 },
+  fast: { burst: 6, lineDelay: 10, lineJitter: 30, charDelay: 4, charJitter: 8 },
+};
+
+export function larpSpeed(value: unknown): LarpSpeed {
+  return LARP_SPEEDS.includes(value as LarpSpeed) ? (value as LarpSpeed) : 'normal';
+}
+
+/** How fast the screen moves at a speed; an unknown value means normal. */
+export function larpTiming(speed: unknown): LarpTiming {
+  return TIMINGS[larpSpeed(speed)];
+}
+
 /** Typed out one character at a time before the generated feed starts. */
 export const LARP_INTRO: string[] = [
   'LARP-OS v4.2 (simulated)  booting...',

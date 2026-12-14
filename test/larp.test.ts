@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { LARP_INTRO, LarpFeed } from '../src/shared/larp';
+import { LARP_INTRO, LarpFeed, larpSpeed, larpTiming } from '../src/shared/larp';
+import { normaliseSettings } from '../src/shared/productivity';
 import { LARP_SCHEME_ID, normaliseSchemes, schemeById } from '../src/shared/themes';
 import { hasTranslation } from '../src/shared/i18n';
 
@@ -59,7 +60,20 @@ describe('LARP mode', () => {
     expect(ta).not.toEqual(tb);
   });
 
+  it('has slow, normal and fast speeds, remembered in settings', () => {
+    const slow = larpTiming('slow'), normal = larpTiming('normal'), fast = larpTiming('fast');
+    expect(slow.lineDelay).toBeGreaterThan(normal.lineDelay);
+    expect(normal.lineDelay).toBeGreaterThan(fast.lineDelay);
+    expect(slow.burst).toBeLessThan(fast.burst);
+    expect(slow.charDelay).toBeGreaterThan(fast.charDelay);
+    expect(larpTiming('bogus')).toEqual(normal);
+    expect(larpSpeed(undefined)).toBe('normal');
+    expect(normaliseSettings({}).larpSpeed).toBe('normal');
+    expect(normaliseSettings({ larpSpeed: 'slow' }).larpSpeed).toBe('slow');
+    expect(normaliseSettings({ larpSpeed: 'warp' }).larpSpeed).toBe('normal');
+  });
+
   it('has Japanese text for the menu and screen', () => {
-    expect(['LARP Mode', 'Start LARP Mode', 'Simulated output for fun. Nothing here is real. Press Esc to exit.'].filter((t) => !hasTranslation('ja', t))).toEqual([]);
+    expect(['LARP Mode', 'Start LARP Mode', 'Speed', 'Slow', 'Normal', 'Fast', 'Simulated output for fun. Nothing here is real. Press Esc to exit.'].filter((t) => !hasTranslation('ja', t))).toEqual([]);
   });
 });

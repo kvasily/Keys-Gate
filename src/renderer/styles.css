@@ -451,3 +451,7 @@ dialog:has(.scheme-editor) { max-width: 720px; }
 .larp-ok { font-weight: 700; letter-spacing: .15em; }
 .larp-line:last-child::after { content: '\2588'; animation: larp-blink 1s steps(1) infinite; }
 @keyframes larp-blink { 50% { opacity: 0; } }
+.larp-speed { display: inline-flex; align-items: center; gap: 4px; font-weight: 400; letter-spacing: 0; font-size: 12px; }
+.larp-speed > span { opacity: .7; margin-right: 4px; }
+.larp-speed-btn { background: none; color: inherit; border: 1px solid transparent; padding: 1px 8px; font: inherit; cursor: pointer; opacity: .7; }
+.larp-speed-btn.active { border-color: currentColor; opacity: 1; font-weight: 700; }
