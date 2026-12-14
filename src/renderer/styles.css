@@ -375,3 +375,9 @@ dialog:has(.be-body), dialog:has(.cm-table), dialog:has(.as-table) { max-width: 
 .tab .tab-lock { width: 12px; height: 12px; flex: none; stroke: var(--muted); fill: none; stroke-width: 2; }
 .lock-box svg { width: 28px; height: 28px; stroke: var(--muted); fill: none; stroke-width: 1.6; stroke-linejoin: round; }
 .tab.locked .title { color: var(--muted); }
+
+/* TFTP server log */
+.tftp-log { height: 180px; overflow: auto; font-family: ui-monospace, Consolas, monospace; font-size: 12px; border: 1px solid var(--border); border-radius: 4px; padding: 6px; background: var(--bg); }
+.tftp-line { white-space: pre-wrap; }
+.tftp-line.error { color: var(--danger); }
+.tftp-line.read, .tftp-line.write { color: var(--ok); }

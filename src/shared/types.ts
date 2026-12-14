@@ -1,20 +1,21 @@
 // Types shared between the main process, preload bridge and renderer.
 
-export type Protocol = 'ssh2' | 'telnet' | 'rlogin' | 'serial' | 'local';
+export type Protocol = 'ssh2' | 'telnet' | 'rlogin' | 'raw' | 'serial' | 'local';
 
 export const PROTOCOL_LABELS: Record<Protocol, string> = {
   ssh2: 'SSH2',
   telnet: 'Telnet',
   rlogin: 'RLogin',
+  raw: 'Raw TCP',
   serial: 'Serial',
   local: 'Local shell',
 };
 
-export const DEFAULT_PORTS: Record<Protocol, number> = { ssh2: 22, telnet: 23, rlogin: 513, serial: 0, local: 0 };
+export const DEFAULT_PORTS: Record<Protocol, number> = { ssh2: 22, telnet: 23, rlogin: 513, raw: 23, serial: 0, local: 0 };
 
 /** Protocols that open a TCP connection to host:port, and so can go through a proxy or jump host. */
 export function isNetworkProtocol(p: Protocol): boolean {
-  return p === 'ssh2' || p === 'telnet' || p === 'rlogin';
+  return p === 'ssh2' || p === 'telnet' || p === 'rlogin' || p === 'raw';
 }
 
 export interface LocalShellOptions {
@@ -158,7 +159,17 @@ export interface SessionConfig {
   reconnect?: ReconnectOptions;
   /** SSH2: forward X11 programs to a local X server. display empty means $DISPLAY. */
   x11?: { enabled: boolean; display?: string };
+  /** Telnet and Raw TCP: wrap the connection in TLS (e.g. telnets on port 992). */
+  tls?: TlsOptions;
   description?: string;
+}
+
+export interface TlsOptions {
+  enabled: boolean;
+  /** Server name to send and check; empty means the host name. */
+  serverName?: string;
+  /** When the certificate isn't signed by a trusted authority, ask and remember it like an SSH host key. Off means refuse. */
+  allowUntrusted?: boolean;
 }
 
 export interface FolderNode {
@@ -193,6 +204,8 @@ export interface HostKeyPrompt {
   fingerprint: string; // SHA256:base64
   /** set when a different key was stored before: possible man-in-the-middle */
   previousFingerprint?: string;
+  /** Set for a TLS server certificate that no trusted authority vouches for. */
+  certificate?: { subject: string; reason: string };
 }
 
 export interface CredentialPrompt {

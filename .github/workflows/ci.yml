@@ -19,7 +19,7 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update -q
-          sudo apt-get install -y lrzsz openssh-server openssh-client
+          sudo apt-get install -y lrzsz openssh-server openssh-client gkermit ckermit tftp-hpa
           sudo mkdir -p /run/sshd
       - run: npm ci
         env:

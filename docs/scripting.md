@@ -33,7 +33,7 @@ The script body runs as an `async` function, so you can use `await` at the top l
 | --- | --- |
 | `await skrt.tabs()` | Lists the connected terminal tabs in this window: `[{ id, name, host, protocol, connected }]`. Each entry also has the tab calls below. |
 | `skrt.tab(id)` | The tab with that id. |
-| `await skrt.connect(target, { timeoutMs })` | Opens a new tab and resolves once it is connected. `target` is a saved session name or `user@host[:port]`, `ssh://...`, `telnet://...`. Throws if it can't connect within `timeoutMs` (default 30000). |
+| `await skrt.connect(target, { timeoutMs })` | Opens a new tab and resolves once it is connected. `target` is a saved session name or `user@host[:port]`, `ssh://...`, `telnet://...`, `telnets://...`, `raw://host:port`. Throws if it can't connect within `timeoutMs` (default 30000). |
 | `tab.send(text)`, `tab.sendLine(text)`, `tab.waitFor(textOrRegex, timeoutMs?)`, `tab.screen()` | As above, for that tab. Output is collected for every tab in the window from the moment the script starts. |
 | `await tab.disconnect()` / `await skrt.disconnect()` | Disconnects that tab / the script's own tab. A `waitFor` on a tab that disconnects throws. |
 
