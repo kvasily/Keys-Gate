@@ -55,8 +55,10 @@ describe('Windows SSPI helper protocol', () => {
       // Joined to a domain after all: the first token is a GSS-API framed AP-REQ.
       expect(tok?.[0]).toBe(0x60);
     } catch (err) {
-      expect((err as Error).message).toMatch(/Kerberos|credentials|Windows/);
-      expect((err as Error).message).not.toMatch(/Add-Type|compil|CS\d{4}/i);
+      const message = (err as Error).message;
+      console.log('SSPI helper on this machine:', message);
+      // Only errors raised by the compiled helper itself, never a launch or compile failure.
+      expect(message).toMatch(/^(Windows could not start Kerberos for host\/skrt-test\.invalid|No Windows Kerberos credentials) \(0x[0-9A-F]{8}\)$/);
     } finally {
       ctx?.close();
     }
