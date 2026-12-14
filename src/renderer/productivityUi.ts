@@ -13,6 +13,8 @@ export interface SendTarget {
   send(text: string, target: string): number;
   /** Tab group names in use, for the target menus. */
   groups(): string[];
+  /** Runs a script file in the active tab. */
+  runScript?(path: string): void;
 }
 
 /** Options for a "send to" menu, keeping `current` even if its group is gone. */
@@ -131,9 +133,12 @@ export class ProductivityUi {
     this.bar.hidden = !this.settings.showButtonBar;
     const buttons = this.settings.buttons.map((b) => {
       const badge = b.target === 'all' ? 'ALL' : b.target === 'visible' ? 'VIS' : b.target.startsWith('group:') ? b.target.slice(6).slice(0, 6).toUpperCase() : null;
-      const el = h('button', { class: 'bb-btn', title: `Sends to ${describeTarget(b.target)}: ${b.text}` },
-        badge ? h('span', { class: 'bb-all' }, badge) : null, b.label);
-      el.addEventListener('click', () => this.flash(this.target.send(unescapeSendText(b.text), b.target)));
+      const el = h('button', { class: 'bb-btn', title: b.script ? `Runs the script ${b.script} in the active session` : `Sends to ${describeTarget(b.target)}: ${b.text}` },
+        !b.script && badge ? h('span', { class: 'bb-all' }, badge) : null, b.label);
+      el.addEventListener('click', () => {
+        if (b.script) this.target.runScript?.(b.script);
+        else this.flash(this.target.send(unescapeSendText(b.text), b.target));
+      });
       el.addEventListener('contextmenu', (e) => { e.preventDefault(); this.buttonMenu(e, b); });
       return el;
     });
@@ -181,9 +186,25 @@ export class ProductivityUi {
       const label = h('input', { type: 'text', value: existing?.label ?? '', autofocus: true, spellcheck: 'false' });
       const text = h('input', { type: 'text', value: existing?.text ?? '', spellcheck: 'false', placeholder: 'e.g. df -h\\r' });
       const target = h('select', {}, ...targetOptions(this.target.groups(), existing?.target ?? 'current'));
+      const kind = h('select', {}, h('option', { value: 'send' }, 'Send text'), h('option', { value: 'script', selected: !!existing?.script }, 'Run a script'));
+      const script = h('input', { type: 'text', value: existing?.script ?? '', spellcheck: 'false', placeholder: 'Path to a .js file' });
+      const browse = h('button', { type: 'button', class: 'btn', onclick: async () => { const p = await window.skrt.chooseScriptFile(); if (p) script.value = p; } }, 'Browse...');
+      const sendRows = [h('label', {}, 'Text to send'), text, h('span', {}), h('span', { class: 'muted small' }, 'Use \\r for Enter, \\t for Tab, \\e for Escape, \\x03 for Ctrl+C.'), h('label', {}, 'Send to'), target];
+      const scriptRows = [h('label', {}, 'Script'), h('div', { class: 'inline' }, script, browse), h('span', {}), h('span', { class: 'muted small' }, 'Runs in the active session.')];
+      const showKind = () => {
+        sendRows.forEach((el) => { el.hidden = kind.value !== 'send'; });
+        scriptRows.forEach((el) => { el.hidden = kind.value !== 'script'; });
+      };
+      kind.addEventListener('change', showKind);
+      showKind();
       const err = h('div', { class: 'field-error' });
       const ok = () => {
         if (!label.value.trim()) { err.textContent = 'Give the button a label.'; return; }
+        if (kind.value === 'script') {
+          if (!script.value.trim()) { err.textContent = 'Choose the script to run.'; return; }
+          done({ id: existing?.id ?? uid('btn'), label: label.value.trim(), text: '', target: 'current', script: script.value.trim() });
+          return;
+        }
         if (!text.value) { err.textContent = 'Enter the text to send.'; return; }
         done({ id: existing?.id ?? uid('btn'), label: label.value.trim(), text: text.value, target: target.value as ButtonDef['target'] });
       };
@@ -192,9 +213,8 @@ export class ProductivityUi {
         h('div', { class: 'dlg-body' },
           h('form', { class: 'form-grid', onsubmit: (e: Event) => { e.preventDefault(); ok(); } },
             h('label', {}, 'Label'), label,
-            h('label', {}, 'Text to send'), text,
-            h('span', {}), h('span', { class: 'muted small' }, 'Use \\r for Enter, \\t for Tab, \\e for Escape, \\x03 for Ctrl+C.'),
-            h('label', {}, 'Send to'), target,
+            h('label', {}, 'Action'), kind,
+            ...sendRows, ...scriptRows,
             h('button', { type: 'submit', hidden: true })),
           err),
         h('div', { class: 'dlg-foot' },

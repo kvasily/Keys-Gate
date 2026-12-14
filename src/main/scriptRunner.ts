@@ -4,10 +4,26 @@ import { Worker } from 'node:worker_threads';
 import { EscapeStripper } from '../shared/productivity';
 
 export interface ScriptHost {
-  send(text: string): boolean;
+  /** Sends to a connection: the script's own (no id) or another tab's. */
+  send(text: string, connectionId?: string): boolean;
   prompt(message: string, secret: boolean): Promise<string | null>;
   log(line: string): void;
   done(error?: string): void;
+  /** Open tabs in the same window. */
+  tabs?(): ScriptTabInfo[];
+  /** Opens a tab for a saved session name or a target such as user@host; resolves with its id once connected. */
+  connect?(target: string, timeoutMs: number): Promise<string>;
+  disconnect?(connectionId: string): void;
+  clipboardRead?(): string | Promise<string>;
+  clipboardWrite?(text: string): void;
+}
+
+export interface ScriptTabInfo {
+  id: string;
+  name: string;
+  host: string;
+  protocol: string;
+  connected: boolean;
 }
 
 export interface ScriptSessionInfo {
@@ -36,15 +52,34 @@ const call = (op, args) => new Promise((resolve, reject) => {
   parentPort.postMessage({ id, op, args });
 });
 const log = (...a) => parentPort.postMessage({ op: 'log', args: [a.map((x) => typeof x === 'string' ? x : JSON.stringify(x)).join(' ')] });
+const fs = require('node:fs/promises');
+const pat = (p) => p instanceof RegExp ? { source: p.source, flags: p.flags } : String(p);
+// Calls that work on one tab; tid null is the tab the script was started in.
+const tabCalls = (tid) => ({
+  send: (text) => call('send', [String(text), tid]),
+  sendLine: (text = '') => call('send', [String(text) + '\\r', tid]),
+  waitFor: (pattern, timeoutMs = 0) => call('waitFor', [pat(pattern), Number(timeoutMs) || 0, tid]),
+  screen: () => call('screen', [tid]),
+  disconnect: () => call('disconnect', [tid]),
+});
+const tabObject = (info) => Object.freeze({ ...info, ...tabCalls(info.id) });
 const skrt = Object.freeze({
   session: Object.freeze(workerData.session),
-  send: (text) => call('send', [String(text)]),
-  sendLine: (text = '') => call('send', [String(text) + '\\r']),
-  waitFor: (pattern, timeoutMs = 0) => call('waitFor', [pattern instanceof RegExp ? { source: pattern.source, flags: pattern.flags } : String(pattern), Number(timeoutMs) || 0]),
+  ...tabCalls(null),
   sleep: (ms) => new Promise((r) => setTimeout(r, Number(ms) || 0)),
   prompt: (message, options) => call('prompt', [String(message), !!(options && options.secret)]),
-  screen: () => call('screen', []),
   log,
+  tabs: () => call('tabs', []).then((list) => list.map(tabObject)),
+  tab: (id) => tabObject({ id: String(id) }),
+  connect: (target, options) => call('connect', [String(target), Number(options && options.timeoutMs) || 30000]).then((id) => tabObject({ id })),
+  clipboard: Object.freeze({
+    read: () => call('clipboardRead', []),
+    write: (text) => call('clipboardWrite', [String(text)]),
+  }),
+  readFile: (path) => fs.readFile(String(path), 'utf8'),
+  writeFile: (path, text) => fs.writeFile(String(path), String(text)),
+  appendFile: (path, text) => fs.appendFile(String(path), String(text)),
+  fileExists: (path) => fs.access(String(path)).then(() => true, () => false),
 });
 const AsyncFunction = Object.getPrototypeOf(async function () {}).constructor;
 let fn;
@@ -66,26 +101,68 @@ interface Waiter {
   timer?: NodeJS.Timeout;
 }
 
-export class ScriptRun {
-  private worker: Worker;
-  private buffer = '';
+/** Output of one connection, as seen by the script. */
+class Channel {
+  buffer = '';
   private stripper = new EscapeStripper();
   private decoder = new TextDecoder();
-  private waiter: Waiter | null = null;
+  waiter: Waiter | null = null;
+
+  push(data: Uint8Array): void {
+    this.buffer += this.stripper.push(this.decoder.decode(data, { stream: true }));
+    if (this.buffer.length > MAX_BUFFER) this.buffer = this.buffer.slice(-MAX_BUFFER / 2);
+    this.check();
+  }
+
+  /** Output already matched is consumed, so the next waitFor only sees newer text. */
+  check(): void {
+    const w = this.waiter;
+    if (!w) return;
+    const m = w.match(this.buffer);
+    if (!m) return;
+    this.buffer = this.buffer.slice(m.end);
+    this.waiter = null;
+    if (w.timer) clearTimeout(w.timer);
+    w.resolve(m.text);
+  }
+
+  cancel(error?: Error): void {
+    const w = this.waiter;
+    this.waiter = null;
+    if (w?.timer) clearTimeout(w.timer);
+    if (w && error) w.reject(error);
+  }
+}
+
+export class ScriptRun {
+  private worker: Worker;
+  private channels = new Map<string, Channel>();
   private finished = false;
 
-  constructor(readonly name: string, code: string, session: ScriptSessionInfo, private readonly host: ScriptHost) {
-    this.worker = new Worker(WORKER_SOURCE, { eval: true, workerData: { code, session } });
+  /** homeId: the connection the script was started in; output fed without an id goes there. */
+  constructor(readonly name: string, code: string, session: ScriptSessionInfo, private readonly host: ScriptHost, readonly homeId = '') {
+    this.channels.set(homeId, new Channel());
+    this.worker = new Worker(WORKER_SOURCE, { eval: true, workerData: { code, session: { ...session, id: homeId } } });
     this.worker.on('message', (m: { id?: number; op: string; args?: unknown[]; error?: string }) => void this.onMessage(m));
     this.worker.on('error', (err: Error) => this.finish(err.message));
     this.worker.on('exit', () => this.finish(this.finished ? undefined : 'Script stopped.'));
   }
 
-  /** Output from the connection the script is attached to. */
-  feed(data: Uint8Array): void {
-    this.buffer += this.stripper.push(this.decoder.decode(data, { stream: true }));
-    if (this.buffer.length > MAX_BUFFER) this.buffer = this.buffer.slice(-MAX_BUFFER / 2);
-    this.checkWaiter();
+  private channel(id: string): Channel {
+    let c = this.channels.get(id);
+    if (!c) this.channels.set(id, (c = new Channel()));
+    return c;
+  }
+
+  /** Output from a connection in the script's window (its own when no id is given). */
+  feed(data: Uint8Array, connectionId = this.homeId): void {
+    if (!this.finished) this.channel(connectionId).push(data);
+  }
+
+  /** A connection closed: a waitFor on it fails instead of waiting for ever. */
+  connectionClosed(connectionId: string): void {
+    this.channels.get(connectionId)?.cancel(new Error('The session disconnected.'));
+    if (connectionId !== this.homeId) this.channels.delete(connectionId);
   }
 
   stop(reason = 'Stopped by user.'): void {
@@ -96,8 +173,7 @@ export class ScriptRun {
   private finish(error?: string): void {
     if (this.finished) return;
     this.finished = true;
-    if (this.waiter?.timer) clearTimeout(this.waiter.timer);
-    this.waiter = null;
+    for (const c of this.channels.values()) c.cancel();
     void this.worker.terminate();
     this.host.done(error);
   }
@@ -109,29 +185,51 @@ export class ScriptRun {
 
   private async onMessage(m: { id?: number; op: string; args?: unknown[]; error?: string }): Promise<void> {
     const args = m.args ?? [];
-    switch (m.op) {
-      case 'log':
-        this.host.log(String(args[0]));
-        return;
-      case 'done':
-        this.finished = true;
-        void this.worker.terminate();
-        this.host.done(m.error);
-        return;
-      case 'send':
-        return this.reply(m.id, this.host.send(String(args[0])), undefined);
-      case 'screen':
-        return this.reply(m.id, this.buffer.slice(-4096));
-      case 'prompt': {
-        const answer = await this.host.prompt(String(args[0]), !!args[1]);
-        return this.reply(m.id, answer);
+    const target = (i: number) => (typeof args[i] === 'string' && args[i] !== this.homeId ? (args[i] as string) : undefined);
+    try {
+      switch (m.op) {
+        case 'log':
+          this.host.log(String(args[0]));
+          return;
+        case 'done':
+          this.finished = true;
+          for (const c of this.channels.values()) c.cancel();
+          void this.worker.terminate();
+          this.host.done(m.error);
+          return;
+        case 'send':
+          return this.reply(m.id, this.host.send(String(args[0]), target(1)));
+        case 'screen':
+          return this.reply(m.id, this.channel((args[0] as string | null) ?? this.homeId).buffer.slice(-4096));
+        case 'prompt':
+          return this.reply(m.id, await this.host.prompt(String(args[0]), !!args[1]));
+        case 'waitFor':
+          return this.startWait(m.id, args[0] as string | { source: string; flags: string }, Number(args[1]) || 0, (args[2] as string | null) ?? this.homeId);
+        case 'tabs':
+          return this.reply(m.id, this.host.tabs?.() ?? []);
+        case 'connect': {
+          if (!this.host.connect) throw new Error('Opening sessions from a script is not available here.');
+          const id = await this.host.connect(String(args[0]), Number(args[1]) || 30000);
+          this.channel(id);
+          return this.reply(m.id, id);
+        }
+        case 'disconnect': {
+          const id = (args[0] as string | null) ?? this.homeId;
+          this.host.disconnect?.(id);
+          return this.reply(m.id, true);
+        }
+        case 'clipboardRead':
+          return this.reply(m.id, (await this.host.clipboardRead?.()) ?? '');
+        case 'clipboardWrite':
+          await this.host.clipboardWrite?.(String(args[0]));
+          return this.reply(m.id, true);
       }
-      case 'waitFor':
-        return this.startWait(m.id, args[0] as string | { source: string; flags: string }, Number(args[1]) || 0);
+    } catch (err) {
+      this.reply(m.id, null, (err as Error).message);
     }
   }
 
-  private startWait(id: number | undefined, pattern: string | { source: string; flags: string }, timeoutMs: number): void {
+  private startWait(id: number | undefined, pattern: string | { source: string; flags: string }, timeoutMs: number, connectionId: string): void {
     let match: Waiter['match'];
     let label: string;
     if (typeof pattern === 'string') {
@@ -153,6 +251,7 @@ export class ScriptRun {
         return m ? { index: m.index, end: m.index + m[0].length, text: m[0] } : null;
       };
     }
+    const channel = this.channel(connectionId);
     const waiter: Waiter = {
       match,
       resolve: (v) => this.reply(id, v),
@@ -160,24 +259,13 @@ export class ScriptRun {
     };
     if (timeoutMs > 0) {
       waiter.timer = setTimeout(() => {
-        if (this.waiter !== waiter) return;
-        this.waiter = null;
+        if (channel.waiter !== waiter) return;
+        channel.waiter = null;
         waiter.reject(new Error(`Timed out after ${timeoutMs} ms waiting for ${label}`));
       }, timeoutMs);
     }
-    this.waiter = waiter;
-    this.checkWaiter();
-  }
-
-  /** Output already matched is consumed, so the next waitFor only sees newer text. */
-  private checkWaiter(): void {
-    const w = this.waiter;
-    if (!w) return;
-    const m = w.match(this.buffer);
-    if (!m) return;
-    this.buffer = this.buffer.slice(m.end);
-    this.waiter = null;
-    if (w.timer) clearTimeout(w.timer);
-    w.resolve(m.text);
+    channel.cancel(new Error('Another waitFor on the same tab replaced this one.'));
+    channel.waiter = waiter;
+    channel.check();
   }
 }

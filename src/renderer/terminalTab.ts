@@ -1,4 +1,5 @@
 // A tab: one xterm.js terminal bound to one SSH connection.
+import { unlockForSession } from './vaultUi';
 import { ByteRing, hexDump } from '../shared/hexView';
 import { FitAddon } from '@xterm/addon-fit';
 import { SearchAddon } from '@xterm/addon-search';
@@ -34,7 +35,13 @@ export class TerminalTab {
   private zoom = 0;
   readonly keywords: KeywordHighlighter;
   logPath: string | null = null;
+  logPaused = false;
+  /** Connection id a script recording was started on, if recording. */
+  recording: string | null = null;
+  /** Negotiated cipher and friends, for the status bar (SSH only). */
+  info: import('../shared/api').ConnectionInfo | null = null;
   private readonly recBadge: HTMLSpanElement;
+  private readonly recBadge2: HTMLSpanElement;
   /** Auto-reconnect state: attempts so far in this outage, and the pending timer. */
   private retry = { attempt: 0, timer: 0 as ReturnType<typeof setTimeout> | 0, wasConnected: false };
   private userDisconnected = false;
@@ -85,8 +92,9 @@ export class TerminalTab {
     this.dot = h('span', { class: 'dot' });
     this.titleEl = h('span', { class: 'title' }, session.name);
     this.recBadge = h('span', { class: 'rec', hidden: true, title: 'Logging to a file' }, 'LOG');
+    this.recBadge2 = h('span', { class: 'rec script', hidden: true, title: 'Recording a script' }, 'REC');
     this.tabEl = h('div', { class: 'tab', role: 'tab', draggable: 'true', title: `${PROTOCOL_LABELS[session.protocol]}: ${sessionTarget(session)}` },
-      this.dot, this.titleEl, this.recBadge,
+      this.dot, this.titleEl, this.recBadge, this.recBadge2,
       h('button', { class: 'close', title: 'Close tab', onclick: (e: Event) => { e.stopPropagation(); events.onClose(this); } }, '×'));
     this.tabEl.addEventListener('mousedown', (e) => {
       if (e.button === 1) { e.preventDefault(); events.onClose(this); }
@@ -156,6 +164,7 @@ export class TerminalTab {
     this.term.write(this.session.protocol === 'local'
       ? `\x1b[90mStarting ${target || 'the default shell'}...\x1b[0m\r\n`
       : `\x1b[90mConnecting to ${target} (${PROTOCOL_LABELS[this.session.protocol]})...\x1b[0m\r\n`);
+    await unlockForSession(this.session);
     this.connectionId = await window.skrt.open(this.session, this.term.cols, this.term.rows);
     this.events.onChange(this);
   }
@@ -204,8 +213,27 @@ export class TerminalTab {
 
   setLogPath(path: string | null): void {
     this.logPath = path;
+    this.logPaused = false;
+    this.updateLogBadge();
+  }
+
+  setRecording(connectionId: string | null): void {
+    this.recording = connectionId;
+    this.recBadge2.hidden = !connectionId;
+    this.events.onChange(this);
+  }
+
+  setLogPaused(paused: boolean): void {
+    this.logPaused = paused;
+    this.updateLogBadge();
+  }
+
+  private updateLogBadge(): void {
+    const path = this.logPath;
     this.recBadge.hidden = !path;
-    this.recBadge.title = path ? `Logging to ${path}` : '';
+    this.recBadge.textContent = this.logPaused ? 'PAUSED' : 'LOG';
+    this.recBadge.classList.toggle('paused', this.logPaused);
+    this.recBadge.title = path ? `${this.logPaused ? 'Logging paused' : 'Logging'} to ${path}` : '';
     this.events.onChange(this);
   }
 

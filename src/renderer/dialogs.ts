@@ -267,6 +267,12 @@ export function sessionDialog(
     const logMode = el('select');
     logMode.append(h('option', { value: 'plain', selected: log.mode === 'plain' }, 'Plain text (escape codes removed)'), h('option', { value: 'raw', selected: log.mode === 'raw' }, 'Raw (exact bytes received)'));
     const logStamps = el('input', { type: 'checkbox', checked: log.timestamps });
+    const logAppend = el('select');
+    logAppend.append(h('option', { value: 'append', selected: log.append !== false }, 'Add to the end of an existing file'), h('option', { value: 'overwrite', selected: log.append === false }, 'Replace an existing file'));
+    const logHeader = el('input', { type: 'text', value: log.header ?? '', spellcheck: 'false', placeholder: 'Nothing' });
+    const logFooter = el('input', { type: 'text', value: log.footer ?? '', spellcheck: 'false', placeholder: 'Nothing' });
+    const logPrefix = el('input', { type: 'text', value: log.linePrefix ?? '', spellcheck: 'false', placeholder: 'e.g. [%h:%m:%s] ' });
+    const logDaily = el('input', { type: 'checkbox', checked: !!log.newFileDaily });
 
     // Port forwarding rules
     const forwards: PortForward[] = structuredClone(s.forwards ?? []);
@@ -445,7 +451,13 @@ export function sessionDialog(
         h('label', {}, 'File name'), logPath,
         h('span', {}), h('span', { class: 'muted small' }, 'Relative names go in Documents/SecureKeyRT Logs. %S session, %H host, %Y %M %D date, %h %m %s time.'),
         h('label', {}, 'Format'), logMode,
-        h('label', {}, 'Timestamps'), h('div', { class: 'inline' }, logStamps, h('span', {}, 'Add the time to each line (plain text only)'))),
+        h('label', {}, 'Timestamps'), h('div', { class: 'inline' }, logStamps, h('span', {}, 'Add the date and time to each line (plain text only)')),
+        h('label', {}, 'Existing file'), logAppend,
+        h('label', {}, 'New file daily'), h('div', { class: 'inline' }, logDaily, h('span', {}, 'Automatic logs start a new file at midnight (put the date in the file name)')),
+        h('label', {}, 'Header'), logHeader,
+        h('label', {}, 'Footer'), logFooter,
+        h('label', {}, 'Line prefix'), logPrefix,
+        h('span', {}), h('span', { class: 'muted small' }, 'Plain text only. Same codes as the file name, plus \\n for a new line. A line prefix replaces the timestamp.')),
       Terminal: h('div', { class: 'form-grid' },
         h('label', {}, 'Terminal type'), termType,
         h('label', {}, 'Colors'), scheme,
@@ -562,7 +574,10 @@ export function sessionDialog(
         authMethods: methods.length ? methods : s.authMethods,
         agentForwarding: pr === 'ssh2' ? agentFwd.checked : undefined,
         x11: pr === 'ssh2' && (x11On.checked || x11Display.value.trim()) ? { enabled: x11On.checked, display: x11Display.value.trim() || undefined } : undefined,
-        logging: { auto: logAuto.checked, pathTemplate: logPath.value.trim() || DEFAULT_LOG.pathTemplate, mode: logMode.value as LogOptions['mode'], timestamps: logStamps.checked },
+        logging: {
+          auto: logAuto.checked, pathTemplate: logPath.value.trim() || DEFAULT_LOG.pathTemplate, mode: logMode.value as LogOptions['mode'], timestamps: logStamps.checked,
+          append: logAppend.value !== 'overwrite', header: logHeader.value, footer: logFooter.value, linePrefix: logPrefix.value, newFileDaily: logDaily.checked,
+        },
         forwards: pr === 'ssh2' && forwards.length ? forwards : undefined,
         privateKeyPath: keyPath.value.trim() || undefined,
         encryptedPassword,

@@ -5,6 +5,8 @@ SecureKeyRT runs JavaScript scripts against a connected terminal session. Use th
 - **Run a script:** Tools > Run Script... (Alt+S) runs a `.js` file in the active session.
 - **Logon script:** in Session Properties > Advanced, set a script that runs every time the session connects.
 - **Stop:** use the Stop button in the script panel, or Tools > Stop Script.
+- **Button:** a button bar button can run a script file instead of sending text (Add Button > Action: Run a script).
+- **Record:** Tools > Start or Stop Recording Script records what you type in a session. When you stop, it saves a script that waits for each prompt and sends the same lines. Answers typed at password prompts are not saved; the script asks for them when it runs.
 
 Scripts run on your computer with your user's permissions, in a separate worker thread. Only run scripts you trust.
 
@@ -21,7 +23,30 @@ The script body runs as an `async` function, so you can use `await` at the top l
 | `await skrt.prompt(message, { secret })` | Asks you for a value and returns it, or `null` if you cancel. `secret: true` hides the typing. |
 | `await skrt.screen()` | Returns the last few KB of output as plain text. |
 | `skrt.log(...values)` | Writes a line to the script panel. `console.log` does the same. |
-| `skrt.session` | `{ name, host, protocol, username }` of the session. |
+| `skrt.session` | `{ id, name, host, protocol, username }` of the session the script was started in. |
+
+### Other tabs
+
+`send`, `sendLine`, `waitFor` and `screen` above work on the tab the script was started in. To work with several sessions at once:
+
+| Call | What it does |
+| --- | --- |
+| `await skrt.tabs()` | Lists the connected terminal tabs in this window: `[{ id, name, host, protocol, connected }]`. Each entry also has the tab calls below. |
+| `skrt.tab(id)` | The tab with that id. |
+| `await skrt.connect(target, { timeoutMs })` | Opens a new tab and resolves once it is connected. `target` is a saved session name or `user@host[:port]`, `ssh://...`, `telnet://...`. Throws if it can't connect within `timeoutMs` (default 30000). |
+| `tab.send(text)`, `tab.sendLine(text)`, `tab.waitFor(textOrRegex, timeoutMs?)`, `tab.screen()` | As above, for that tab. Output is collected for every tab in the window from the moment the script starts. |
+| `await tab.disconnect()` / `await skrt.disconnect()` | Disconnects that tab / the script's own tab. A `waitFor` on a tab that disconnects throws. |
+
+### Clipboard and files
+
+| Call | What it does |
+| --- | --- |
+| `await skrt.clipboard.read()` | Returns the clipboard text. |
+| `await skrt.clipboard.write(text)` | Puts text on the clipboard. |
+| `await skrt.readFile(path)` | Returns a text file's contents (UTF-8). |
+| `await skrt.writeFile(path, text)` | Writes a text file, replacing it. |
+| `await skrt.appendFile(path, text)` | Adds text to the end of a file, creating it if needed. |
+| `await skrt.fileExists(path)` | `true` if the path exists. |
 
 A script that throws, or a `waitFor` that times out, stops the script and shows the error in the script panel.
 
