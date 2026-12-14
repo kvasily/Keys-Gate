@@ -8,6 +8,7 @@ import { KnownHostsStore } from './knownHostsStore';
 import { SessionStore } from './sessionStore';
 import type { Connection, ConnectionHost } from './connection';
 import { createConnection } from './connectionFactory';
+import { textDecoder } from './encoding';
 import { listSerialPorts } from './serialConnection';
 import { listShells } from './localConnection';
 import { generateKey, importKey, listKeys } from './keyStore';
@@ -30,7 +31,7 @@ import { PassphraseCache } from './keyAgent';
 import { installPublicKey } from './keyInstall';
 import { PassphraseError, isPpk, publicLine, readPpk, writeOpenSshKey } from './ppk';
 import { applyLogin, type SavedLogin } from '../shared/logins';
-import { DEFAULT_LOG, expandLogPath, type AppSettings } from '../shared/productivity';
+import { DEFAULT_LOG, expandLogPath, splitArgs, type AppSettings } from '../shared/productivity';
 import { buildExport, mergeLogins, mergeSettings, parseExport, parseSshConfig, reidentify } from '../shared/importExport';
 import { addFolder, listSessions } from '../shared/tree';
 import { TransferController, type TransferAction } from './transfers';
@@ -153,13 +154,16 @@ function setMasterPassword(current: string | null, next: string | null): { dropp
   return { dropped: r.dropped };
 }
 
+/** Sessions using a character encoding other than UTF-8. */
+const transcoders = new Map<string, (data: Uint8Array) => Uint8Array>();
 const hostDelivery = new WeakMap<WebContents, (id: string, data: Uint8Array) => void>();
 
 function hostFor(owner: WebContents): ConnectionHost {
   const send = (channel: string, ...args: unknown[]) => {
     if (!owner.isDestroyed()) owner.send(channel, ...args);
   };
-  const deliver = (id: string, data: Uint8Array) => {
+  const deliver = (id: string, raw: Uint8Array) => {
+    const data = transcoders.get(id)?.(raw) ?? raw;
     send('conn:data', id, data);
     loggers.get(id)?.write(data);
     for (const run of scripts.values()) if (scriptOwners.get(run) === owner) run.feed(data, id);
@@ -206,7 +210,7 @@ function hostFor(owner: WebContents): ConnectionHost {
         runner.start();
       }
       if (status === 'connected' && session?.logonScript && !(connections.get(id)?.conn as SshConnection | undefined)?.sftp) {
-        const r = startScript(id, session.logonScript);
+        const r = startScript(id, session.logonScript, splitArgs(session.logonScriptArgs));
         if (!r.ok) send('script:status', id, basename(session.logonScript), 'error', r.error);
       }
       if (status === 'disconnected' || status === 'error') {
@@ -214,6 +218,7 @@ function hostFor(owner: WebContents): ConnectionHost {
         for (const run of scripts.values()) run.connectionClosed(id);
         if (loggers.has(id)) { stopLogger(id); send('log:status', id, null); }
         connections.delete(id);
+        transcoders.delete(id);
         logons.get(id)?.stop();
         logons.delete(id); // a recording stays until saved, so typing `exit` doesn't lose it
         transfers.get(id)?.dispose();
@@ -278,7 +283,7 @@ function startLogger(id: string, session: SessionConfig, path: string | ((now: D
   }
 }
 
-function startScript(id: string, path: string): Result<string> {
+function startScript(id: string, path: string, args: string[] = []): Result<string> {
   const entry = connections.get(id);
   if (!entry) return { ok: false, error: 'Not connected.' };
   if (scripts.has(id)) return { ok: false, error: 'A script is already running in this session.' };
@@ -314,12 +319,35 @@ function startScript(id: string, path: string): Result<string> {
       const answers = await hostFor(owner).askCredentials({ requestId: randomUUID(), connectionId: id, title: `Script: ${name}`, instructions: message, prompts: [{ prompt: 'Answer', echo: !secret }] });
       return answers ? answers[0] : null;
     },
+    messageBox: async (message, title) => {
+      const win = BrowserWindow.fromWebContents(owner);
+      const opts = { type: 'info' as const, title, message: title, detail: message, buttons: ['OK'] };
+      await (win ? dialog.showMessageBox(win, opts) : dialog.showMessageBox(opts));
+    },
+    confirm: async (message, title) => {
+      const win = BrowserWindow.fromWebContents(owner);
+      const opts = { type: 'question' as const, title, message: title, detail: message, buttons: ['Yes', 'No'], defaultId: 0, cancelId: 1 };
+      const r = await (win ? dialog.showMessageBox(win, opts) : dialog.showMessageBox(opts));
+      return r.response === 0;
+    },
+    chooseFile: async (o) => {
+      const win = BrowserWindow.fromWebContents(owner);
+      const filters = o.extensions?.length ? [{ name: o.extensions.join(', '), extensions: o.extensions }, { name: 'All files', extensions: ['*'] }] : undefined;
+      if (o.save) {
+        const opts = { title: o.title || `Script: ${name}`, defaultPath: o.defaultPath, filters };
+        const r = await (win ? dialog.showSaveDialog(win, opts) : dialog.showSaveDialog(opts));
+        return r.canceled || !r.filePath ? null : r.filePath;
+      }
+      const opts = { title: o.title || `Script: ${name}`, defaultPath: o.defaultPath, filters, properties: [o.folder ? 'openDirectory' as const : 'openFile' as const] };
+      const r = await (win ? dialog.showOpenDialog(win, opts) : dialog.showOpenDialog(opts));
+      return r.canceled || !r.filePaths[0] ? null : r.filePaths[0];
+    },
     log: (line) => send('script:log', id, line),
     done: (error) => {
       scripts.delete(id);
       send('script:status', id, name, error ? 'error' : 'done', error);
     },
-  }, id, path);
+  }, id, path, args);
   scriptOwners.set(run, owner);
   scripts.set(id, run);
   send('script:status', id, name, 'running');
@@ -433,7 +461,7 @@ function registerIpc(): void {
     return startScript(id, r.filePaths[0]);
   });
   ipcMain.on('script:stop', (_e, id: string) => scripts.get(id)?.stop());
-  ipcMain.handle('script:run-file', (_e, id: string, path: string) => startScript(id, path));
+  ipcMain.handle('script:run-file', (_e, id: string, path: string, args?: unknown) => startScript(id, path, Array.isArray(args) ? args.map(String) : []));
   ipcMain.handle('dialog:script-file', async (e) => {
     const win = BrowserWindow.fromWebContents(e.sender)!;
     const r = await dialog.showOpenDialog(win, { title: 'Choose a script', filters: [{ name: 'Scripts', extensions: ['js', 'mjs', 'py'] }, { name: 'JavaScript', extensions: ['js', 'mjs'] }, { name: 'Python', extensions: ['py'] }, { name: 'All files', extensions: ['*'] }], properties: ['openFile'] });
@@ -579,6 +607,8 @@ function registerIpc(): void {
     const id = randomUUID();
     const host = hostFor(e.sender);
     const conn = createConnection(id, withLogin(session), host, { cols, rows });
+    const decode = textDecoder(session.terminal.encoding);
+    if (decode) transcoders.set(id, decode);
     connections.set(id, { conn, owner: e.sender, session });
     transfers.set(id, transferFor(id, conn, e.sender, hostDelivery.get(e.sender)!));
     // Start after the id has reached the renderer, so it can match the first status events.

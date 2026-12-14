@@ -1,5 +1,6 @@
 // A local shell (PowerShell, cmd, WSL, bash, zsh...) in a pseudo-terminal via node-pty.
 // node-pty is a native module loaded lazily so the app still runs where it is unavailable.
+import { isDefaultEncoding } from '../shared/encodings';
 import { existsSync, readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
@@ -98,7 +99,8 @@ export class LocalConnection extends BaseConnection {
   }
 
   write(data: string): void {
-    this.pty?.write(data);
+    if (isDefaultEncoding(this.session.terminal?.encoding)) this.pty?.write(data);
+    else this.writeBytes(this.encodeText(data));
   }
 
   resize(cols: number, rows: number): void {

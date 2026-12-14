@@ -2,7 +2,7 @@
 import { commandKeymaps, type SavedCommand } from '../shared/sessionTools';
 import type { SessionConfig } from '../shared/types';
 import type { AppSettings, ButtonDef, KeywordRule } from '../shared/productivity';
-import { compileKeywords, unescapeSendText } from '../shared/productivity';
+import { compileKeywords, splitArgs, unescapeSendText } from '../shared/productivity';
 import { confirmDialog, modal } from './dialogs';
 import { h, uid } from './dom';
 import { SCHEMES } from '../shared/themes';
@@ -14,7 +14,7 @@ export interface SendTarget {
   /** Tab group names in use, for the target menus. */
   groups(): string[];
   /** Runs a script file in the active tab. */
-  runScript?(path: string): void;
+  runScript?(path: string, args?: string[]): void;
 }
 
 /** Options for a "send to" menu, keeping `current` even if its group is gone. */
@@ -144,7 +144,7 @@ export class ProductivityUi {
       const el = h('button', { class: 'bb-btn', title: b.script ? `Runs the script ${b.script} in the active session` : `Sends to ${describeTarget(b.target)}: ${b.text}` },
         !b.script && badge ? h('span', { class: 'bb-all' }, badge) : null, b.label);
       el.addEventListener('click', () => {
-        if (b.script) this.target.runScript?.(b.script);
+        if (b.script) this.target.runScript?.(b.script, splitArgs(b.scriptArgs));
         else this.flash(this.target.send(unescapeSendText(b.text), b.target));
       });
       el.addEventListener('contextmenu', (e) => { e.preventDefault(); this.buttonMenu(e, b); });
@@ -197,8 +197,9 @@ export class ProductivityUi {
       const kind = h('select', {}, h('option', { value: 'send' }, 'Send text'), h('option', { value: 'script', selected: !!existing?.script }, 'Run a script'));
       const script = h('input', { type: 'text', value: existing?.script ?? '', spellcheck: 'false', placeholder: 'Path to a .js file' });
       const browse = h('button', { type: 'button', class: 'btn', onclick: async () => { const p = await window.skrt.chooseScriptFile(); if (p) script.value = p; } }, 'Browse...');
+      const scriptArgs = h('input', { type: 'text', value: existing?.scriptArgs ?? '', spellcheck: 'false', placeholder: 'Optional, e.g. backup "Site A"' });
       const sendRows = [h('label', {}, 'Text to send'), text, h('span', {}), h('span', { class: 'muted small' }, 'Use \\r for Enter, \\t for Tab, \\e for Escape, \\x03 for Ctrl+C.'), h('label', {}, 'Send to'), target];
-      const scriptRows = [h('label', {}, 'Script'), h('div', { class: 'inline' }, script, browse), h('span', {}), h('span', { class: 'muted small' }, 'Runs in the active session.')];
+      const scriptRows = [h('label', {}, 'Script'), h('div', { class: 'inline' }, script, browse), h('label', {}, 'Arguments'), scriptArgs, h('span', {}), h('span', { class: 'muted small' }, 'Runs in the active session. The script reads the arguments as skrt.args.')];
       const showKind = () => {
         sendRows.forEach((el) => { el.hidden = kind.value !== 'send'; });
         scriptRows.forEach((el) => { el.hidden = kind.value !== 'script'; });
@@ -210,7 +211,7 @@ export class ProductivityUi {
         if (!label.value.trim()) { err.textContent = 'Give the button a label.'; return; }
         if (kind.value === 'script') {
           if (!script.value.trim()) { err.textContent = 'Choose the script to run.'; return; }
-          done({ id: existing?.id ?? uid('btn'), label: label.value.trim(), text: '', target: 'current', script: script.value.trim() });
+          done({ id: existing?.id ?? uid('btn'), label: label.value.trim(), text: '', target: 'current', script: script.value.trim(), scriptArgs: scriptArgs.value.trim() || undefined });
           return;
         }
         if (!text.value) { err.textContent = 'Enter the text to send.'; return; }

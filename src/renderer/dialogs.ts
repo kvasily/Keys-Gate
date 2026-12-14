@@ -2,6 +2,7 @@
 import type { AuthMethod, CredentialPrompt, ForwardType, HostKeyDecision, HostKeyPrompt, PortForward, Protocol, ProxyConfig, ProxyType, SerialOptions, SessionConfig, ShellInfo } from '../shared/types';
 import { validateForward } from '../shared/forwarding';
 import { DEFAULT_LOG, type LogOptions } from '../shared/productivity';
+import { ENCODINGS } from '../shared/encodings';
 import { SCHEMES } from '../shared/themes';
 import { DEFAULT_PORTS, DEFAULT_RECONNECT, DEFAULT_SERIAL, PROTOCOL_LABELS, PROXY_DEFAULT_PORTS, isNetworkProtocol, newSession } from '../shared/types';
 import { h, uid } from './dom';
@@ -245,6 +246,11 @@ export function sessionDialog(
     const password = el('input', { type: 'password', autocomplete: 'off', placeholder: s.encryptedPassword ? '(saved, type to replace)' : '' });
 
     const answerback = el('input', { type: 'text', value: s.terminal.answerback ?? '', spellcheck: 'false', placeholder: 'No reply' });
+    const encoding = el('select');
+    const curEnc = s.terminal.encoding ?? 'utf-8';
+    for (const e of ENCODINGS) encoding.append(h('option', { value: e.id, selected: e.id === curEnc }, e.label));
+    if (!ENCODINGS.some((e) => e.id === curEnc)) encoding.append(h('option', { value: curEnc, selected: true }, curEnc));
+    const trace = el('input', { type: 'checkbox', checked: !!s.trace });
     const termType = el('select');
     for (const t of new Set([s.terminal.terminalType, ...TERM_TYPES])) termType.append(h('option', { value: t, selected: t === s.terminal.terminalType }, t));
     const fontFamily = el('input', { type: 'text', value: s.terminal.fontFamily });
@@ -253,7 +259,8 @@ export function sessionDialog(
     const fontSize = el('input', { type: 'number', value: s.terminal.fontSize, min: 6, max: 48 });
     const scrollback = el('input', { type: 'number', value: s.terminal.scrollback, min: 0, max: 1000000, step: 1000 });
     const keepAlive = el('input', { type: 'number', value: s.keepAliveSeconds, min: 0, max: 3600 });
-    const logonScript = el('input', { type: 'text', value: s.logonScript ?? '', spellcheck: 'false', placeholder: 'Full path to a .js file (optional)' });
+    const logonScript = el('input', { type: 'text', value: s.logonScript ?? '', spellcheck: 'false', placeholder: 'Full path to a .js or .py file (optional)' });
+    const logonScriptArgs = el('input', { type: 'text', value: s.logonScriptArgs ?? '', spellcheck: 'false', placeholder: 'Optional arguments (skrt.args)' });
     const saveQuick = el('input', { type: 'checkbox', checked: false });
     // Logon actions: wait for text, then send (a secret is encrypted when saved).
     type ActionRow = { expect: HTMLInputElement; send: HTMLInputElement; secret: HTMLInputElement; encrypted?: string; row: HTMLElement };
@@ -380,7 +387,7 @@ export function sessionDialog(
       ...jumpChoices.map((x) => h('option', { value: x.id, selected: x.id === px.jumpSessionId }, `${x.name} (${x.username ? x.username + '@' : ''}${x.host})`)));
     const proxyHost = el('input', { type: 'text', value: px.host ?? '', spellcheck: 'false', placeholder: 'proxy hostname or IP' });
     const proxyPort = el('input', { type: 'number', value: px.port ?? '', min: 1, max: 65535 });
-    const proxyUser = el('input', { type: 'text', value: px.username ?? '', spellcheck: 'false', placeholder: 'Optional' });
+    const proxyUser = el('input', { type: 'text', value: px.username ?? '', spellcheck: 'false', placeholder: 'Optional. DOMAIN\\user for NTLM proxies' });
     const proxyPass = el('input', { type: 'password', autocomplete: 'off', placeholder: px.encryptedPassword ? '(saved, type to replace)' : 'Optional, saved encrypted' });
     const proxyClear = el('input', { type: 'checkbox' });
     const proxyCmd = el('input', { type: 'text', value: px.command ?? '', spellcheck: 'false', placeholder: 'e.g. ncat --proxy-type socks5 --proxy gw:1080 %h %p' });
@@ -514,13 +521,17 @@ export function sessionDialog(
         h('label', {}, 'Font'), fontFamily,
         h('label', {}, 'Font size'), fontSize,
         h('label', {}, 'Scrollback lines'), scrollback,
+        h('label', {}, 'Character encoding'), encoding,
+        h('span', {}), h('span', { class: 'muted small' }, 'For hosts that don\'t send UTF-8, such as older Unix systems and network equipment. File transfers are not affected.'),
         h('label', {}, 'Answerback'), answerback,
         h('span', {}), h('span', { class: 'muted small' }, 'Text sent when the host asks for the terminal\'s identity (ENQ). \\r and \\n work.')),
       Advanced: h('div', { class: 'form-grid' },
         h('label', {}, 'Keepalive (sec)'), keepAlive,
         h('span', { class: 'full', style: 'color: var(--muted)' }, '0 turns keepalive off.'),
+        h('label', {}, 'Trace connection'), h('div', { class: 'inline' }, trace, h('span', {}, 'Show the handshake, algorithm choices and login steps in the terminal (SSH2 and Telnet), for troubleshooting')),
         ...reconnectRow,
         h('label', {}, 'Logon script'), logonScript,
+        h('label', {}, 'Script arguments'), logonScriptArgs,
         h('span', {}), h('span', { class: 'muted small' }, 'Runs after connecting. See docs/scripting.md for the script API.'),
         h('label', {}, 'Logon actions'), h('div', {},
           h('div', { class: 'la-row la-head' }, h('span', {}, 'Wait for'), h('span', {}, 'Then send'), h('span', {}), h('span', {})),
@@ -643,7 +654,9 @@ export function sessionDialog(
         loginId: pr === 'ssh2' || pr === 'telnet' || pr === 'rlogin' ? loginSel.value || undefined : undefined,
         keepAliveSeconds: Math.max(0, Number(keepAlive.value) || 0),
         logonScript: logonScript.value.trim() || undefined,
+        logonScriptArgs: logonScript.value.trim() && logonScriptArgs.value.trim() ? logonScriptArgs.value.trim() : undefined,
         logonActions: logonActions.length ? logonActions : undefined,
+        trace: trace.checked || undefined,
         terminal: {
           ...s.terminal,
           terminalType: termType.value,
@@ -652,6 +665,7 @@ export function sessionDialog(
           fontSize: Math.min(48, Math.max(6, Number(fontSize.value) || 14)),
           scrollback: Math.max(0, Number(scrollback.value) || 0),
           answerback: answerback.value || undefined,
+          encoding: encoding.value === 'utf-8' ? undefined : encoding.value,
         },
       });
     };
