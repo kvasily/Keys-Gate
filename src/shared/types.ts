@@ -109,6 +109,8 @@ export interface TerminalOptions {
   scheme?: string;
   /** Sent when the host asks who is there (ENQ, Ctrl+E). Escapes like \r work. Empty: no reply. */
   answerback?: string;
+  /** Character encoding of the host's text, such as iso-8859-1 or shift_jis. Unset means UTF-8. */
+  encoding?: string;
 }
 
 export type ForwardType = 'local' | 'remote' | 'dynamic';
@@ -156,6 +158,8 @@ export interface SessionConfig {
   agentForwarding?: boolean;
   /** JavaScript file to run after connecting. */
   logonScript?: string;
+  /** Arguments for the logon script, split like a command line. */
+  logonScriptArgs?: string;
   /** Wait-for-text / send steps run after connecting (no scripting needed). */
   logonActions?: import('./sessionTools').LogonAction[];
   logging?: import('./productivity').LogOptions;
@@ -168,6 +172,8 @@ export interface SessionConfig {
   /** Telnet and Raw TCP: wrap the connection in TLS (e.g. telnets on port 992). */
   tls?: TlsOptions;
   description?: string;
+  /** Print a trace of the connection (SSH handshake, algorithms, authentication, Telnet options) in the terminal. */
+  trace?: boolean;
 }
 
 export interface TlsOptions {

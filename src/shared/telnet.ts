@@ -15,6 +15,20 @@ export interface TelnetCodecOptions {
   terminalType: string;
   cols: number;
   rows: number;
+  /** Called with a readable line for each option negotiated, e.g. "RCVD WILL ECHO". */
+  trace?: (line: string) => void;
+}
+
+const COMMAND_NAMES: Record<number, string> = { [WILL]: 'WILL', [WONT]: 'WONT', [DO]: 'DO', [DONT]: 'DONT' };
+const OPTION_NAMES: Record<number, string> = {
+  0: 'BINARY', 1: 'ECHO', 3: 'SUPPRESS-GO-AHEAD', 5: 'STATUS', 6: 'TIMING-MARK', 24: 'TERMINAL-TYPE',
+  31: 'NAWS', 32: 'TERMINAL-SPEED', 33: 'TOGGLE-FLOW-CONTROL', 34: 'LINEMODE', 35: 'X-DISPLAY-LOCATION',
+  36: 'OLD-ENVIRON', 37: 'AUTHENTICATION', 38: 'ENCRYPT', 39: 'NEW-ENVIRON', 42: 'CHARSET', 46: 'START-TLS',
+};
+
+/** "DO ECHO", "WILL 200" and so on. */
+export function describeOption(cmd: number, opt: number): string {
+  return `${COMMAND_NAMES[cmd] ?? cmd} ${OPTION_NAMES[opt] ?? opt}`;
 }
 
 /**
@@ -114,10 +128,12 @@ export class TelnetCodec {
   }
 
   private send(...bytes: number[]): void {
+    this.opts.trace?.(`SENT ${describeOption(bytes[0], bytes[1])}`);
     this.out.push(IAC, ...bytes);
   }
 
   private negotiate(cmd: number, opt: number): void {
+    this.opts.trace?.(`RCVD ${describeOption(cmd, opt)}`);
     if (cmd === DO) {
       if (LOCAL_OK.has(opt)) {
         if (!this.localOn.has(opt)) {
@@ -146,12 +162,14 @@ export class TelnetCodec {
 
   private subnegotiation(sb: number[]): void {
     if (sb[0] === OPT_TTYPE && sb[1] === TTYPE_SEND) {
+      this.opts.trace?.(`RCVD SB TERMINAL-TYPE SEND, SENT IS ${this.opts.terminalType.toUpperCase()}`);
       const name = [...new TextEncoder().encode(this.opts.terminalType.toUpperCase())];
       this.out.push(IAC, SB, OPT_TTYPE, TTYPE_IS, ...name, IAC, SE);
     }
   }
 
   private sendNaws(): void {
+    this.opts.trace?.(`SENT SB NAWS ${this.opts.cols}x${this.opts.rows}`);
     const bytes = [this.opts.cols >> 8, this.opts.cols & 255, this.opts.rows >> 8, this.opts.rows & 255]
       .flatMap((b) => (b === IAC ? [IAC, IAC] : [b]));
     this.out.push(IAC, SB, OPT_NAWS, ...bytes, IAC, SE);

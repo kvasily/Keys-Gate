@@ -87,6 +87,14 @@ skrt.tabs = lambda: [Tab(t) for t in _call('tabs', [])]
 skrt.tab = lambda tid: Tab({'id': str(tid)})
 skrt.connect = lambda target, timeout_ms=30000: Tab({'id': _call('connect', [str(target), int(timeout_ms or 30000)])})
 skrt.sftp = _Sftp(None)
+skrt.args = list(_init.get('args') or [])
+skrt.message_box = lambda message, title=None: (_call('messageBox', [str(message), str(title or '')]), None)[1]
+skrt.confirm = lambda message, title=None: bool(_call('confirm', [str(message), str(title or '')]))
+def _choose_file(title=None, save=False, folder=False, default_path=None, extensions=None):
+    return _call('chooseFile', [{'title': title, 'save': bool(save), 'folder': bool(folder), 'defaultPath': default_path, 'extensions': list(extensions) if extensions else None}])
+skrt.choose_file = _choose_file
+skrt.messageBox = skrt.message_box
+skrt.chooseFile = _choose_file
 skrt.clipboard = _Clipboard()
 skrt.sendLine = skrt.send_line
 skrt.waitFor = skrt.wait_for

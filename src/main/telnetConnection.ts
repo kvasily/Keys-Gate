@@ -7,7 +7,7 @@ import { describeRoute, openTransport, type Transport } from './transport';
 export class TelnetConnection extends BaseConnection {
   private socket: Duplex | null = null;
   private transport: Transport | null = null;
-  private codec = new TelnetCodec({ terminalType: this.session.terminal.terminalType, cols: this.cols, rows: this.rows });
+  private codec = new TelnetCodec({ terminalType: this.session.terminal.terminalType, cols: this.cols, rows: this.rows, trace: this.session.trace ? (l) => this.trace(l) : undefined });
 
   connect(): void {
     const { host, port } = this.session;
@@ -36,7 +36,7 @@ export class TelnetConnection extends BaseConnection {
     if ('setKeepAlive' in socket && this.session.keepAliveSeconds > 0) {
       (socket as import('node:net').Socket).setKeepAlive(true, this.session.keepAliveSeconds * 1000);
     }
-    this.codec = new TelnetCodec({ terminalType: this.session.terminal.terminalType, cols: this.cols, rows: this.rows });
+    this.codec = new TelnetCodec({ terminalType: this.session.terminal.terminalType, cols: this.cols, rows: this.rows, trace: this.session.trace ? (l) => this.trace(l) : undefined });
     this.codec.start();
     socket.on('data', (chunk: Buffer) => {
       this.data(this.codec.receive(chunk));
@@ -50,7 +50,7 @@ export class TelnetConnection extends BaseConnection {
   }
 
   write(data: string): void {
-    this.socket?.write(this.codec.encode(Buffer.from(data, 'utf8')));
+    this.socket?.write(this.codec.encode(this.encodeText(data)));
   }
 
   writeBytes(data: Uint8Array): void {
