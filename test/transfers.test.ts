@@ -9,7 +9,7 @@ const hasLrzsz = spawnSync('sh', ['-c', 'command -v sz && command -v rz']).statu
 
 describe('transfer helpers', () => {
   it('picks a free file name', () => {
-    const taken = new Set(['/d/a.txt', '/d/a (1).txt']);
+    const taken = new Set([join('/d', 'a.txt'), join('/d', 'a (1).txt')]);
     expect(uniquePath('/d', 'a.txt', (p) => taken.has(p))).toBe(join('/d', 'a (2).txt'));
     expect(uniquePath('/d', '../../x', () => false)).toBe(join('/d', 'x'));
   });
