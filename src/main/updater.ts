@@ -23,6 +23,9 @@ function load(): Updater | null {
 export function updateBlocker(portable: boolean): string | null {
   if (!app.isPackaged) return 'Updates are only installed in a packaged copy of the app. Run git pull and npm install instead.';
   if (portable) return 'This is a portable copy. Download the new version from the project page and replace the program files; your settings in the data folder are kept.';
+  // Release builds are not code-signed, and macOS refuses to install an unsigned update, so the
+  // download would only fail at the end.
+  if (process.platform === 'darwin') return 'Updates can’t be installed automatically on macOS yet. Download the new version from the project page and replace the app; your settings are kept.';
   if (process.platform === 'linux' && !process.env.APPIMAGE) return 'Updates are installed automatically only for the AppImage. Use your package manager or the project page.';
   if (!load()) return 'The updater could not be loaded.';
   return null;
