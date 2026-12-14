@@ -7,6 +7,10 @@ const api: SkrtApi = {
   encryptSecret: (plain) => ipcRenderer.invoke('secret:encrypt', plain),
   chooseKeyFile: () => ipcRenderer.invoke('dialog:key-file'),
   listSerialPorts: () => ipcRenderer.invoke('serial:list'),
+  listKeys: () => ipcRenderer.invoke('keys:list'),
+  generateKey: (req) => ipcRenderer.invoke('keys:generate', req),
+  importKey: () => ipcRenderer.invoke('keys:import'),
+  revealFile: (path) => ipcRenderer.send('file:reveal', path),
   appInfo: () => ipcRenderer.invoke('app:info'),
 
   open: (session, cols, rows) => ipcRenderer.invoke('conn:open', session, cols, rows),

@@ -6,6 +6,7 @@ import { Client, type AuthenticationType, type ClientChannel, type ConnectConfig
 import { checkHostKey, keyTypeFromBlob } from '../shared/knownHosts';
 import type { AuthMethod, HostKeyDecision, SessionConfig } from '../shared/types';
 import type { Connection, ConnectionHost } from './connection';
+import { PortForwarder } from './portForwarder';
 
 export type { ConnectionHost, HostKeyDecision };
 
@@ -19,6 +20,7 @@ export class SshConnection implements Connection {
   private closed = false; // closed on purpose (user or rejected host key)
   private ended = false; // a final status was reported
   private shellOpened = false;
+  private forwarder: PortForwarder | null = null;
   private cols: number;
   private rows: number;
 
@@ -37,9 +39,9 @@ export class SshConnection implements Connection {
     this.host.onStatus(this.id, 'connecting', `Connecting to ${s.host}:${s.port}...`);
 
     this.client
-      .on('ready', () => this.openShell())
+      .on('ready', () => void this.onReady())
       .on('error', (err) => this.fail(err.message))
-      .on('close', () => this.finish('Connection closed.'))
+      .on('close', () => { this.forwarder?.stop(); this.finish('Connection closed.'); })
       .on('banner', (msg) => this.host.onData(this.id, Buffer.from(msg.replace(/\r?\n/g, '\r\n'))));
 
     const config: ConnectConfig = {
@@ -53,6 +55,7 @@ export class SshConnection implements Connection {
         this.verifyHostKey(key).then(verify, () => verify(false));
       },
       authHandler: this.makeAuthHandler(),
+      ...(s.agentForwarding && agentPath() ? { agent: agentPath(), agentForward: true } : {}),
     } as unknown as ConnectConfig;
 
     this.client.connect(config);
@@ -143,7 +146,7 @@ export class SshConnection implements Connection {
         return { type: 'publickey', username: s.username, key, passphrase };
       }
       case 'agent': {
-        const agent = process.platform === 'win32' ? 'pageant' : process.env.SSH_AUTH_SOCK;
+        const agent = agentPath();
         if (!agent) return null;
         return { type: 'agent', username: s.username, agent };
       }
@@ -168,6 +171,20 @@ export class SshConnection implements Connection {
 
   private ask(title: string, instructions: string, prompts: { prompt: string; echo: boolean }[]) {
     return this.host.askCredentials({ requestId: randomUUID(), connectionId: this.id, title, instructions, prompts });
+  }
+
+  private async onReady(): Promise<void> {
+    const rules = this.session.forwards ?? [];
+    if (rules.some((r) => r.enabled)) {
+      this.forwarder = new PortForwarder(this.client);
+      const results = await this.forwarder.start(rules);
+      const lines = results.map((r) => (r.ok ? `\x1b[90m\u2713 ${r.message}\x1b[0m` : `\x1b[33m\u2717 ${r.message}\x1b[0m`));
+      if (lines.length) this.host.onData(this.id, Buffer.from(lines.join('\r\n') + '\r\n'));
+    }
+    if (this.session.agentForwarding && !agentPath()) {
+      this.host.onData(this.id, Buffer.from('\x1b[33mAgent forwarding is on, but no SSH agent is running.\x1b[0m\r\n'));
+    }
+    this.openShell();
   }
 
   private openShell(): void {
@@ -199,4 +216,9 @@ export class SshConnection implements Connection {
     }
     this.stream = null;
   }
+}
+
+/** The local SSH agent: Pageant on Windows, otherwise the socket in SSH_AUTH_SOCK. */
+function agentPath(): string | undefined {
+  return process.platform === 'win32' ? 'pageant' : process.env.SSH_AUTH_SOCK || undefined;
 }

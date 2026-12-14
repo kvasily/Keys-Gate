@@ -39,6 +39,24 @@ export interface TerminalOptions {
   rows: number;
 }
 
+export type ForwardType = 'local' | 'remote' | 'dynamic';
+
+/**
+ * local:   listen on this computer at bindHost:bindPort, connect to destHost:destPort from the server.
+ * remote:  the server listens at bindHost:bindPort, connections come back to destHost:destPort from here.
+ * dynamic: SOCKS5 proxy on this computer at bindHost:bindPort; destinations are reached from the server.
+ */
+export interface PortForward {
+  id: string;
+  type: ForwardType;
+  enabled: boolean;
+  bindHost: string;
+  bindPort: number;
+  destHost: string;
+  destPort: number;
+  description?: string;
+}
+
 export interface SessionConfig {
   id: string;
   name: string;
@@ -53,6 +71,8 @@ export interface SessionConfig {
   keepAliveSeconds: number;
   terminal: TerminalOptions;
   serial?: SerialOptions;
+  agentForwarding?: boolean;
+  forwards?: PortForward[];
   description?: string;
 }
 
@@ -127,4 +147,23 @@ export function sessionTarget(s: SessionConfig): string {
   if (s.protocol === 'serial') return `${s.serial?.path ?? '?'} ${s.serial?.baudRate ?? ''}`.trim();
   const port = s.port !== DEFAULT_PORTS[s.protocol] ? `:${s.port}` : '';
   return `${s.username ? s.username + '@' : ''}${s.host}${port}`;
+}
+
+export type KeyAlgorithm = 'ed25519' | 'rsa' | 'ecdsa';
+
+export interface KeyInfo {
+  path: string; // private key path
+  publicKey?: string; // OpenSSH one-line public key, when known
+  type: string; // ssh-ed25519, ssh-rsa, ecdsa-sha2-nistp256, ...
+  comment: string;
+  fingerprint?: string; // SHA256:...
+  encrypted: boolean;
+}
+
+export interface GenerateKeyRequest {
+  algorithm: KeyAlgorithm;
+  bits?: number; // rsa: 2048/3072/4096, ecdsa: 256/384/521
+  comment: string;
+  passphrase?: string;
+  path: string; // where to write the private key; public key goes to path + '.pub'
 }

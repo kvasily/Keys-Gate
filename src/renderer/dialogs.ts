@@ -1,13 +1,14 @@
 // Modal dialogs: all built on one <dialog> element, one at a time, queued.
-import type { AuthMethod, CredentialPrompt, HostKeyDecision, HostKeyPrompt, Protocol, SerialOptions, SessionConfig } from '../shared/types';
+import type { AuthMethod, CredentialPrompt, ForwardType, HostKeyDecision, HostKeyPrompt, PortForward, Protocol, SerialOptions, SessionConfig } from '../shared/types';
+import { validateForward } from '../shared/forwarding';
 import { DEFAULT_PORTS, DEFAULT_SERIAL, PROTOCOL_LABELS, newSession } from '../shared/types';
-import { h } from './dom';
+import { h, uid } from './dom';
 
 const dlg = () => document.getElementById('dialog') as HTMLDialogElement;
 let queue: Promise<unknown> = Promise.resolve();
 
 /** Shows a dialog; `build` wires up the content and calls `done` with the result. */
-function modal<T>(build: (done: (v: T) => void) => HTMLElement[], cancelValue: T): Promise<T> {
+export function modal<T>(build: (done: (v: T) => void) => HTMLElement[], cancelValue: T): Promise<T> {
   const run = () =>
     new Promise<T>((resolve) => {
       const d = dlg();
@@ -176,6 +177,48 @@ export function sessionDialog(
     const scrollback = el('input', { type: 'number', value: s.terminal.scrollback, min: 0, max: 1000000, step: 1000 });
     const keepAlive = el('input', { type: 'number', value: s.keepAliveSeconds, min: 0, max: 3600 });
     const saveQuick = el('input', { type: 'checkbox', checked: false });
+    const agentFwd = el('input', { type: 'checkbox', checked: !!s.agentForwarding });
+
+    // Port forwarding rules
+    const forwards: PortForward[] = structuredClone(s.forwards ?? []);
+    const fwdTable = h('div', { class: 'fwd-table' });
+    const FWD_LABELS: Record<ForwardType, string> = { local: 'Local', remote: 'Remote', dynamic: 'SOCKS' };
+    const renderForwards = () => {
+      fwdTable.replaceChildren(
+        h('div', { class: 'fwd-row fwd-head' }, h('span', {}, 'On'), h('span', {}, 'Type'), h('span', {}, 'Listen address'), h('span', {}, 'Port'), h('span', {}), h('span', {}, 'Destination host'), h('span', {}, 'Port'), h('span', {})),
+        ...forwards.map((f, i) => {
+          const on = el('input', { type: 'checkbox', checked: f.enabled });
+          on.onchange = () => (f.enabled = on.checked);
+          const type = el('select');
+          for (const [v, l] of Object.entries(FWD_LABELS)) type.append(h('option', { value: v, selected: v === f.type }, l));
+          const bindHost = el('input', { type: 'text', value: f.bindHost, spellcheck: 'false', placeholder: '127.0.0.1' });
+          const bindPort = el('input', { type: 'number', value: f.bindPort || '', min: 0, max: 65535 });
+          const destHost = el('input', { type: 'text', value: f.destHost, spellcheck: 'false', placeholder: 'host' });
+          const destPort = el('input', { type: 'number', value: f.destPort || '', min: 1, max: 65535 });
+          const sync = () => {
+            f.type = type.value as ForwardType;
+            f.bindHost = bindHost.value.trim();
+            f.bindPort = Number(bindPort.value) || 0;
+            f.destHost = destHost.value.trim();
+            f.destPort = Number(destPort.value) || 0;
+            destHost.disabled = destPort.disabled = f.type === 'dynamic';
+          };
+          for (const x of [type, bindHost, bindPort, destHost, destPort]) x.addEventListener('input', sync);
+          type.addEventListener('change', sync);
+          sync();
+          return h('div', { class: 'fwd-row' }, on, type, bindHost, bindPort, h('span', { class: 'arrow' }, '\u2192'), destHost, destPort,
+            h('button', { type: 'button', class: 'del', title: 'Remove', onclick: () => { forwards.splice(i, 1); renderForwards(); } }, '\u00D7'));
+        }),
+        h('div', {}, h('button', { type: 'button', class: 'btn', onclick: () => {
+          forwards.push({ id: uid('fw'), type: 'local', enabled: true, bindHost: '127.0.0.1', bindPort: 0, destHost: '', destPort: 0 });
+          renderForwards();
+        } }, 'Add rule')),
+        h('p', { class: 'muted small' },
+          'Local: a port on this computer reaches the destination through the server. ',
+          'Remote: a port on the server reaches the destination through this computer. ',
+          'SOCKS: a SOCKS5 proxy on this computer that sends traffic through the server.'));
+    };
+    renderForwards();
 
     const protocol = el('select');
     for (const [value, label] of Object.entries(PROTOCOL_LABELS)) protocol.append(h('option', { value, selected: value === s.protocol }, label));
@@ -210,7 +253,7 @@ export function sessionDialog(
       for (const r of netRows) r.hidden = pr === 'serial';
       userRow.hidden = pr === 'serial' || pr === 'telnet';
       for (const r of serialRows) r.hidden = pr !== 'serial';
-      for (const b of tabs.children) if (b.textContent === 'Authentication') (b as HTMLElement).hidden = pr !== 'ssh2';
+      for (const b of tabs.children) if (b.textContent === 'Authentication' || b.textContent === 'Port Forwarding') (b as HTMLElement).hidden = pr !== 'ssh2';
     };
     protocol.onchange = applyProtocol;
 
@@ -226,7 +269,9 @@ export function sessionDialog(
         h('label', {}, 'Methods'), authList,
         h('label', {}, 'Private key'), h('div', { class: 'inline' }, keyPath, browse),
         h('label', {}, 'Save password'), h('div', { class: 'inline' }, savePw, h('span', {}, 'Encrypted with your OS keychain')),
-        h('label', {}, 'Password'), password),
+        h('label', {}, 'Password'), password,
+        h('label', {}, 'Agent forwarding'), h('div', { class: 'inline' }, agentFwd, h('span', {}, 'Let the server use your local SSH agent (only for servers you trust)'))),
+      'Port Forwarding': fwdTable,
       Terminal: h('div', { class: 'form-grid' },
         h('label', {}, 'Terminal type'), termType,
         h('label', {}, 'Font'), fontFamily,
@@ -267,6 +312,12 @@ export function sessionDialog(
       if (!isSerial && (!Number.isInteger(p) || p < 1 || p > 65535)) { show('Connection'); error.textContent = 'Port must be 1 to 65535.'; return null; }
       const methods = order.filter((m) => enabled.has(m));
       if (pr === 'ssh2' && !methods.length) { show('Authentication'); error.textContent = 'Enable at least one authentication method.'; return null; }
+      if (pr === 'ssh2') {
+        for (const f of forwards) {
+          const problem = f.enabled ? validateForward(f) : null;
+          if (problem) { show('Port Forwarding'); error.textContent = problem; return null; }
+        }
+      }
       let encryptedPassword = savePw.checked ? s.encryptedPassword : undefined;
       if (savePw.checked && password.value) {
         encryptedPassword = (await encrypt(password.value)) ?? undefined;
@@ -282,6 +333,8 @@ export function sessionDialog(
         serial,
         description: description.value.trim() || undefined,
         authMethods: methods.length ? methods : s.authMethods,
+        agentForwarding: pr === 'ssh2' ? agentFwd.checked : undefined,
+        forwards: pr === 'ssh2' && forwards.length ? forwards : undefined,
         privateKeyPath: keyPath.value.trim() || undefined,
         encryptedPassword,
         keepAliveSeconds: Math.max(0, Number(keepAlive.value) || 0),

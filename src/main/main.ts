@@ -1,13 +1,14 @@
 import { app, BrowserWindow, dialog, ipcMain, Menu, safeStorage, shell, type MenuItemConstructorOptions, type WebContents } from 'electron';
 import { randomUUID } from 'node:crypto';
-import { join } from 'node:path';
+import { basename, isAbsolute, join } from 'node:path';
 import type { MenuAction } from '../shared/api';
-import type { HostKeyDecision, SessionConfig, SessionTree } from '../shared/types';
+import type { GenerateKeyRequest, HostKeyDecision, SessionConfig, SessionTree } from '../shared/types';
 import { KnownHostsStore } from './knownHostsStore';
 import { SessionStore } from './sessionStore';
 import type { Connection, ConnectionHost } from './connection';
 import { createConnection } from './connectionFactory';
 import { listSerialPorts } from './serialConnection';
+import { generateKey, importKey, listKeys } from './keyStore';
 
 const APP_NAME = 'SecureKeyRT';
 app.setName(APP_NAME);
@@ -62,6 +63,35 @@ function registerIpc(): void {
       properties: ['openFile', 'showHiddenFiles'],
     });
     return r.canceled ? null : r.filePaths[0];
+  });
+  const sshDir = () => join(app.getPath('home'), '.ssh');
+  const keyDirs = () => [sshDir(), join(app.getPath('userData'), 'keys')];
+  const knownKeyPaths = new Set<string>();
+  const remember = <T extends { path: string }>(k: T) => (knownKeyPaths.add(k.path), k);
+  ipcMain.handle('keys:list', () => ({ dirs: keyDirs(), defaultDir: sshDir(), keys: listKeys(keyDirs()).map(remember) }));
+  ipcMain.handle('keys:generate', (_e, req: GenerateKeyRequest) => {
+    try {
+      // Only plain file names or absolute paths; names land in ~/.ssh.
+      const name = basename(req.path);
+      if (!name || name.startsWith('.')) throw new Error('Choose a file name for the key.');
+      const path = isAbsolute(req.path) ? req.path : join(sshDir(), name);
+      return { key: remember(generateKey({ ...req, path })) };
+    } catch (err) {
+      return { error: (err as Error).message };
+    }
+  });
+  ipcMain.handle('keys:import', async (e) => {
+    const win = BrowserWindow.fromWebContents(e.sender)!;
+    const r = await dialog.showOpenDialog(win, { title: 'Import private key', defaultPath: sshDir(), properties: ['openFile', 'showHiddenFiles'] });
+    if (r.canceled) return null;
+    try {
+      return { key: remember(importKey(r.filePaths[0], keyDirs()[1])) };
+    } catch (err) {
+      return { error: (err as Error).message };
+    }
+  });
+  ipcMain.on('file:reveal', (_e, path: string) => {
+    if (knownKeyPaths.has(path)) shell.showItemInFolder(path);
   });
   ipcMain.handle('serial:list', () => listSerialPorts().catch(() => []));
   ipcMain.handle('app:info', () => ({ name: APP_NAME, version: app.getVersion(), platform: process.platform }));
@@ -130,6 +160,10 @@ function buildMenu(): void {
         { role: 'togglefullscreen' },
         { role: 'toggleDevTools' },
       ],
+    },
+    {
+      label: '&Tools',
+      submenu: [{ label: 'Key Manager...', accelerator: 'Alt+K', click: act('key-manager') }],
     },
     {
       label: '&Window',
