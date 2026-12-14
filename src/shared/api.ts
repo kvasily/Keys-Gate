@@ -1,4 +1,5 @@
 // The API the preload script exposes to the renderer as window.skrt.
+import type { GenerateKeyRequest, KeyInfo } from './types';
 import type { ConnectionStatus, CredentialPrompt, HostKeyDecision, HostKeyPrompt, SessionConfig, SessionTree } from './types';
 
 export type MenuAction =
@@ -6,6 +7,7 @@ export type MenuAction =
   | 'close-tab' | 'next-tab' | 'prev-tab' | 'reconnect' | 'duplicate-tab'
   | 'copy' | 'paste' | 'select-all' | 'clear-scrollback' | 'find'
   | 'zoom-in' | 'zoom-out' | 'zoom-reset' | 'about'
+  | 'key-manager'
   | 'layout-tabs' | 'layout-tile-v' | 'layout-tile-h' | 'layout-grid' | 'layout-cycle';
 
 export interface SkrtApi {
@@ -14,6 +16,10 @@ export interface SkrtApi {
   encryptSecret(plain: string): Promise<string | null>;
   chooseKeyFile(): Promise<string | null>;
   listSerialPorts(): Promise<{ path: string; description: string }[]>;
+  listKeys(): Promise<{ dirs: string[]; defaultDir: string; keys: KeyInfo[] }>;
+  generateKey(req: GenerateKeyRequest): Promise<{ key?: KeyInfo; error?: string }>;
+  importKey(): Promise<{ key?: KeyInfo; error?: string } | null>;
+  revealFile(path: string): void;
   appInfo(): Promise<{ name: string; version: string; platform: string }>;
 
   open(session: SessionConfig, cols: number, rows: number): Promise<string>;
