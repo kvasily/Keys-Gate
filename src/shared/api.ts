@@ -1,6 +1,7 @@
 // The API the preload script exposes to the renderer as window.skrt.
 import type { GenerateKeyRequest, KeyInfo } from './types';
 import type { Listing, TransferProgress, TransferRequest } from './sftp';
+import type { AppSettings } from './productivity';
 
 export type Result<T> = { ok: true; value: T } | { ok: false; error: string };
 import type { ConnectionStatus, CredentialPrompt, HostKeyDecision, HostKeyPrompt, SessionConfig, SessionTree } from './types';
@@ -11,6 +12,7 @@ export type MenuAction =
   | 'copy' | 'paste' | 'select-all' | 'clear-scrollback' | 'find'
   | 'zoom-in' | 'zoom-out' | 'zoom-reset' | 'about'
   | 'key-manager' | 'open-sftp'
+  | 'toggle-logging' | 'open-log-folder' | 'toggle-button-bar' | 'toggle-command-window' | 'keywords' | 'add-button'
   | 'layout-tabs' | 'layout-tile-v' | 'layout-tile-h' | 'layout-grid' | 'layout-cycle';
 
 export interface SkrtApi {
@@ -48,6 +50,12 @@ export interface SkrtApi {
   localParent(path: string): Promise<string>;
   /** Real path of a file dropped from the operating system. */
   pathForFile(file: File): string;
+
+  loadSettings(): Promise<AppSettings>;
+  saveSettings(settings: AppSettings): Promise<void>;
+  startLog(id: string): Promise<Result<string> | null>;
+  stopLog(id: string): Promise<void>;
+  onLogStatus(cb: (id: string, path: string | null, error?: string) => void): void;
 
   answerHostKey(requestId: string, decision: HostKeyDecision): void;
   answerCredentials(requestId: string, answers: string[] | null): void;
