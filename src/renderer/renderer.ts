@@ -39,7 +39,19 @@ const productivity = new ProductivityUi(
     for (const t of tabs) if (t instanceof TerminalTab) t.keywords.setRules(compiled);
   },
   () => requestAnimationFrame(() => tabs.forEach((t) => t.refit())),
+  (scheme, ui) => applyAppearance(scheme, ui),
 );
+
+let defaultScheme = 'slate';
+let uiTheme: 'dark' | 'light' | 'system' = 'dark';
+const systemLight = window.matchMedia('(prefers-color-scheme: light)');
+function applyAppearance(scheme: string, ui: typeof uiTheme): void {
+  defaultScheme = scheme;
+  uiTheme = ui;
+  document.body.classList.toggle('light', ui === 'light' || (ui === 'system' && systemLight.matches));
+  for (const t of tabs) if (t instanceof TerminalTab) t.applyScheme(scheme);
+}
+systemLight.addEventListener('change', () => applyAppearance(defaultScheme, uiTheme));
 
 const tabEvents = {
   onActivate: (t: Tab) => activate(t),
@@ -67,7 +79,7 @@ function openTab(session: SessionConfig, kind: 'terminal' | 'sftp' = 'terminal')
   $('tabbar').append(tab.tabEl);
   tab.mount($('terminals'));
   wireTabDrag(tab);
-  if (tab instanceof TerminalTab) tab.keywords.setRules(currentKeywords);
+  if (tab instanceof TerminalTab) { tab.keywords.setRules(currentKeywords); tab.applyScheme(defaultScheme); }
   activate(tab);
   applyLayout();
   $('workspace').classList.add('has-tabs');
@@ -139,6 +151,31 @@ api.onLogStatus((id, path, error) => {
   if (t instanceof TerminalTab) t.setLogPath(path);
   if (error) void alertDialog('Logging', `Could not start the session log: ${error}`);
 });
+// ---------- scripts ----------
+let scriptConnection: string | null = null;
+api.onScriptLog((id, line) => {
+  if (id !== scriptConnection) return;
+  const log = $('sp-log');
+  log.textContent = (log.textContent + line + '\n').slice(-20000);
+  log.scrollTop = log.scrollHeight;
+});
+api.onScriptStatus((id, name, state, error) => {
+  if (state === 'running') { scriptConnection = id; $('sp-log').textContent = ''; }
+  if (id !== scriptConnection) return;
+  $('script-panel').hidden = false;
+  $('sp-name').textContent = name;
+  const st = $('sp-state');
+  st.className = state;
+  st.textContent = state === 'running' ? 'Running' : state === 'done' ? 'Finished' : `Failed: ${error ?? ''}`;
+  ($('sp-stop') as HTMLButtonElement).hidden = state !== 'running';
+  productivityLayout();
+});
+$('sp-stop').onclick = () => { if (scriptConnection) api.stopScript(scriptConnection); };
+$('sp-close').onclick = () => { $('script-panel').hidden = true; productivityLayout(); };
+function productivityLayout(): void {
+  requestAnimationFrame(() => tabs.forEach((t) => t.refit()));
+}
+
 api.onTransfer((p) => { const t = byConnection.get(p.connectionId); if (t instanceof SftpTab) t.onProgress(p); });
 api.onHostKeyPrompt(async (p) => api.answerHostKey(p.requestId, await hostKeyDialog(p)));
 api.onCredentialPrompt(async (p) => api.answerCredentials(p.requestId, await credentialDialog(p)));
@@ -312,6 +349,38 @@ async function run(action: MenuAction): Promise<void> {
     case 'toggle-command-window': return productivity.toggleCommandWindow();
     case 'keywords': return productivity.editKeywords();
     case 'add-button': return productivity.editButton();
+    case 'appearance': return productivity.editAppearance();
+    case 'run-script': {
+      const t = termTab();
+      if (!t || !t.connectionId || t.status !== 'connected') return alertDialog('Run Script', 'Connect a terminal session first. The script runs in the active session.');
+      const r = await api.runScript(t.connectionId);
+      if (r && !r.ok) await alertDialog('Run Script', r.error);
+      return;
+    }
+    case 'stop-script': if (scriptConnection) api.stopScript(scriptConnection); return;
+    case 'export-settings': {
+      const r = await api.exportSettings();
+      if (!r.ok) return alertDialog('Export', `Export failed: ${r.error}`);
+      if (r.value) return alertDialog('Export', `Saved to ${r.value}. Saved passwords are not included.`);
+      return;
+    }
+    case 'import-settings': {
+      const r = await api.importSettings();
+      if (!r.ok) return alertDialog('Import', `Import failed: ${r.error}`);
+      if (!r.value) return;
+      await sessions.load();
+      await productivity.load();
+      return alertDialog('Import', `Imported ${r.value.sessions} session${r.value.sessions === 1 ? '' : 's'} into a new folder. Buttons and keywords were merged.`);
+    }
+    case 'import-ssh-config': {
+      const r = await api.importSshConfig();
+      if (!r.ok) return alertDialog('Import', `Import failed: ${r.error}`);
+      if (!r.value) return;
+      await sessions.load();
+      return alertDialog('Import', r.value.sessions
+        ? `Imported ${r.value.sessions} host${r.value.sessions === 1 ? '' : 's'} from ${r.value.path} into the "OpenSSH config" folder.`
+        : `No hosts found in ${r.value.path}.`);
+    }
     case 'open-sftp': {
       const s = active?.session.protocol === 'ssh2' ? active.session : sessions.selectedSession();
       if (s?.protocol === 'ssh2') openSftpTab(s);

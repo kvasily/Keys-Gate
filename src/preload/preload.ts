@@ -36,6 +36,13 @@ const api: SkrtApi = {
   localParent: (path) => ipcRenderer.invoke('local:parent', path),
   pathForFile: (file) => webUtils.getPathForFile(file),
 
+  exportSettings: () => ipcRenderer.invoke('settings:export'),
+  importSettings: () => ipcRenderer.invoke('settings:import'),
+  importSshConfig: () => ipcRenderer.invoke('ssh-config:import'),
+  runScript: (id) => ipcRenderer.invoke('script:run', id),
+  stopScript: (id) => ipcRenderer.send('script:stop', id),
+  onScriptLog: (cb) => void ipcRenderer.on('script:log', (_e, id, line) => cb(id, line)),
+  onScriptStatus: (cb) => void ipcRenderer.on('script:status', (_e, id, name, state, error) => cb(id, name, state, error)),
   loadSettings: () => ipcRenderer.invoke('settings:load'),
   saveSettings: (settings) => ipcRenderer.invoke('settings:save', settings),
   startLog: (id) => ipcRenderer.invoke('log:start', id),

@@ -3,6 +3,7 @@ import type { AppSettings, ButtonDef, KeywordRule } from '../shared/productivity
 import { compileKeywords, unescapeSendText } from '../shared/productivity';
 import { confirmDialog, modal } from './dialogs';
 import { h, uid } from './dom';
+import { SCHEMES } from '../shared/themes';
 
 export interface SendTarget {
   /** Sends to the active terminal or to every connected terminal; returns how many got it. */
@@ -20,7 +21,7 @@ export class ProductivityUi {
   private historyIndex = -1;
   private readonly menu = document.getElementById('context-menu') as HTMLDivElement;
 
-  constructor(private readonly target: SendTarget, private readonly onKeywords: (compiled: ReturnType<typeof compileKeywords>) => void, private readonly onLayout: () => void) {
+  constructor(private readonly target: SendTarget, private readonly onKeywords: (compiled: ReturnType<typeof compileKeywords>) => void, private readonly onLayout: () => void, private readonly onAppearance: (scheme: string, ui: AppSettings['uiTheme']) => void = () => {}) {
     this.cmdInput = h('textarea', { rows: 1, spellcheck: 'false', placeholder: 'Type a command and press Enter to send it. Shift+Enter adds a line.' });
     this.cmdAll = h('input', { type: 'checkbox' });
     this.cmdHint = h('span', { class: 'cmd-hint' });
@@ -41,6 +42,22 @@ export class ProductivityUi {
     this.renderBar();
     this.cmd.hidden = !this.settings.showCommandWindow;
     this.onKeywords(compileKeywords(this.settings.keywords));
+    this.onAppearance(this.settings.terminalScheme, this.settings.uiTheme);
+  }
+
+  get defaultScheme(): string {
+    return this.settings?.terminalScheme ?? 'slate';
+  }
+
+  /** Current settings, for export. */
+  snapshot(): AppSettings {
+    return structuredClone(this.settings);
+  }
+
+  async replace(next: AppSettings): Promise<void> {
+    this.settings = next;
+    await this.save();
+    await this.load();
   }
 
   compiledKeywords() {
@@ -225,6 +242,47 @@ export class ProductivityUi {
     if (!result) return;
     this.settings.keywords = result;
     this.onKeywords(compileKeywords(result));
+    await this.save();
+  }
+
+  // ---------- appearance ----------
+
+  async editAppearance(): Promise<void> {
+    const result = await modal<{ scheme: string; ui: AppSettings['uiTheme'] } | null>((done) => {
+      let scheme = this.settings.terminalScheme;
+      const ui = h('select', {},
+        h('option', { value: 'dark', selected: this.settings.uiTheme === 'dark' }, 'Dark'),
+        h('option', { value: 'light', selected: this.settings.uiTheme === 'light' }, 'Light'),
+        h('option', { value: 'system', selected: this.settings.uiTheme === 'system' }, 'Match the system'));
+      const list = h('div', { class: 'scheme-list' });
+      const render = () => list.replaceChildren(...SCHEMES.map((s) => {
+        const b = h('button', { type: 'button', class: `scheme${s.id === scheme ? ' selected' : ''}`, style: `background:${s.background};color:${s.foreground}` },
+          h('div', { class: 'sname' }, s.name),
+          h('div', {}, h('span', { style: `color:${s.ansi[2]}` }, 'user@host'), ':~$ ls'),
+          h('div', { class: 'swatches' }, ...s.ansi.slice(0, 8).map((c) => h('span', { style: `background:${c}` }))));
+        b.onclick = () => { scheme = s.id; render(); this.onAppearance(scheme, ui.value as AppSettings['uiTheme']); };
+        return b;
+      }));
+      render();
+      ui.onchange = () => this.onAppearance(scheme, ui.value as AppSettings['uiTheme']);
+      return [
+        h('div', { class: 'dlg-title' }, 'Appearance'),
+        h('div', { class: 'dlg-body' },
+          h('div', { class: 'form-grid' }, h('label', {}, 'App theme'), ui),
+          h('p', { class: 'muted', style: 'margin-top:12px' }, 'Terminal colors (sessions can choose their own on the Terminal page):'),
+          list),
+        h('div', { class: 'dlg-foot' },
+          h('button', { class: 'btn', onclick: () => done(null) }, 'Cancel'),
+          h('button', { class: 'btn primary', onclick: () => done({ scheme, ui: ui.value as AppSettings['uiTheme'] }) }, 'OK')),
+      ];
+    }, null);
+    if (!result) {
+      this.onAppearance(this.settings.terminalScheme, this.settings.uiTheme); // undo the preview
+      return;
+    }
+    this.settings.terminalScheme = result.scheme;
+    this.settings.uiTheme = result.ui;
+    this.onAppearance(result.scheme, result.ui);
     await this.save();
   }
 }

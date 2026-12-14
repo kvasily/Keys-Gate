@@ -3,21 +3,11 @@ import { FitAddon } from '@xterm/addon-fit';
 import { SearchAddon } from '@xterm/addon-search';
 import { WebLinksAddon } from '@xterm/addon-web-links';
 import { Terminal } from '@xterm/xterm';
+import { schemeById, toXtermTheme } from '../shared/themes';
 import { PROTOCOL_LABELS, sessionTarget, type ConnectionStatus, type SessionConfig } from '../shared/types';
 import { h } from './dom';
 import { KeywordHighlighter } from './keywordHighlighter';
 
-const THEME = {
-  background: '#1b1f24',
-  foreground: '#d5dae1',
-  cursor: '#2bb3a3',
-  cursorAccent: '#1b1f24',
-  selectionBackground: '#2bb3a355',
-  black: '#1b1f24', red: '#e06c6c', green: '#4cc38a', yellow: '#e3b341',
-  blue: '#5aa2e8', magenta: '#c08add', cyan: '#2bb3a3', white: '#d5dae1',
-  brightBlack: '#5c6673', brightRed: '#f08a8a', brightGreen: '#6fdca6', brightYellow: '#f2cc6b',
-  brightBlue: '#82bdf5', brightMagenta: '#d6a9ee', brightCyan: '#5fd4c6', brightWhite: '#ffffff',
-};
 
 export class TerminalTab {
   readonly term: Terminal;
@@ -48,7 +38,7 @@ export class TerminalTab {
       scrollback: session.terminal.scrollback,
       cursorBlink: true,
       allowProposedApi: true,
-      theme: THEME,
+      theme: toXtermTheme(schemeById(session.terminal.scheme)),
       rightClickSelectsWord: false,
     });
     this.term.loadAddon(this.fit);
@@ -163,6 +153,13 @@ export class TerminalTab {
   async paste(): Promise<void> {
     const text = await navigator.clipboard.readText();
     if (text) this.term.paste(text);
+  }
+
+  /** Applies the app default scheme unless the session chose its own. */
+  applyScheme(defaultId: string): void {
+    const scheme = schemeById(this.session.terminal.scheme ?? defaultId);
+    this.term.options.theme = toXtermTheme(scheme);
+    this.termEl.style.background = scheme.background;
   }
 
   setZoom(delta: number | 'reset'): void {

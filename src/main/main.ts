@@ -1,6 +1,6 @@
 import { app, BrowserWindow, dialog, ipcMain, Menu, safeStorage, shell, type MenuItemConstructorOptions, type WebContents } from 'electron';
 import { randomUUID } from 'node:crypto';
-import { mkdirSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { basename, dirname, isAbsolute, join } from 'node:path';
 import type { MenuAction } from '../shared/api';
 import type { GenerateKeyRequest, HostKeyDecision, SessionConfig, SessionTree } from '../shared/types';
@@ -15,8 +15,11 @@ import { SshConnection } from './sshConnection';
 import { isSafeName, type TransferRequest } from '../shared/sftp';
 import type { Result } from '../shared/api';
 import { SessionLogger } from './sessionLogger';
+import { ScriptRun } from './scriptRunner';
 import { SettingsStore } from './settingsStore';
 import { DEFAULT_LOG, expandLogPath, type AppSettings } from '../shared/productivity';
+import { buildExport, mergeSettings, parseExport, parseSshConfig, reidentify } from '../shared/importExport';
+import { addFolder, listSessions } from '../shared/tree';
 
 const APP_NAME = 'SecureKeyRT';
 app.setName(APP_NAME);
@@ -25,6 +28,7 @@ let sessions: SessionStore;
 let knownHosts: KnownHostsStore;
 let settings: SettingsStore;
 const loggers = new Map<string, SessionLogger>();
+const scripts = new Map<string, ScriptRun>();
 const connections = new Map<string, { conn: Connection; owner: WebContents; session: SessionConfig }>();
 const pending = new Map<string, (answer: unknown) => void>();
 const sftpState = new Map<string, { fs: RemoteFs; queue: TransferQueue }>();
@@ -77,6 +81,7 @@ function hostFor(owner: WebContents): ConnectionHost {
     onData: (id, data) => {
       send('conn:data', id, data);
       loggers.get(id)?.write(data);
+      scripts.get(id)?.feed(data);
     },
     onStatus: (id, status, message) => {
       send('conn:status', id, status, message);
@@ -86,7 +91,12 @@ function hostFor(owner: WebContents): ConnectionHost {
         const r = startLogger(id, session, path);
         send('log:status', id, r.ok ? path : null, r.ok ? undefined : r.error);
       }
+      if (status === 'connected' && session?.logonScript && !(connections.get(id)?.conn as SshConnection | undefined)?.sftp) {
+        const r = startScript(id, session.logonScript);
+        if (!r.ok) send('script:status', id, basename(session.logonScript), 'error', r.error);
+      }
       if (status === 'disconnected' || status === 'error') {
+        scripts.get(id)?.stop('The session disconnected.');
         if (loggers.has(id)) { stopLogger(id); send('log:status', id, null); }
         connections.delete(id);
         sftpState.get(id)?.queue.cancelAll();
@@ -94,6 +104,10 @@ function hostFor(owner: WebContents): ConnectionHost {
       }
     },
   };
+}
+
+function newId(prefix: string): string {
+  return `${prefix}-${randomUUID()}`;
 }
 
 function logDir(): string {
@@ -118,6 +132,37 @@ function startLogger(id: string, session: SessionConfig, path: string): Result<s
   }
 }
 
+function startScript(id: string, path: string): Result<string> {
+  const entry = connections.get(id);
+  if (!entry) return { ok: false, error: 'Not connected.' };
+  if (scripts.has(id)) return { ok: false, error: 'A script is already running in this session.' };
+  let code: string;
+  try {
+    code = readFileSync(path, 'utf8');
+  } catch (err) {
+    return { ok: false, error: (err as Error).message };
+  }
+  const name = basename(path);
+  const owner = entry.owner;
+  const send = (channel: string, ...args: unknown[]) => { if (!owner.isDestroyed()) owner.send(channel, ...args); };
+  const s = entry.session;
+  const run = new ScriptRun(name, code, { name: s.name, host: s.host, protocol: s.protocol, username: s.username }, {
+    send: (text) => { const c = connections.get(id); if (!c) return false; c.conn.write(text); return true; },
+    prompt: async (message, secret) => {
+      const answers = await hostFor(owner).askCredentials({ requestId: randomUUID(), connectionId: id, title: `Script: ${name}`, instructions: message, prompts: [{ prompt: 'Answer', echo: !secret }] });
+      return answers ? answers[0] : null;
+    },
+    log: (line) => send('script:log', id, line),
+    done: (error) => {
+      scripts.delete(id);
+      send('script:status', id, name, error ? 'error' : 'done', error);
+    },
+  });
+  scripts.set(id, run);
+  send('script:status', id, name, 'running');
+  return { ok: true, value: name };
+}
+
 function stopLogger(id: string): void {
   const l = loggers.get(id);
   loggers.delete(id);
@@ -125,6 +170,49 @@ function stopLogger(id: string): void {
 }
 
 function registerIpc(): void {
+  ipcMain.handle('settings:export', async (e) => wrap(async () => {
+    const win = BrowserWindow.fromWebContents(e.sender)!;
+    const r = await dialog.showSaveDialog(win, {
+      title: 'Export sessions and settings',
+      defaultPath: join(app.getPath('documents'), `securekeyrt-export-${new Date().toISOString().slice(0, 10)}.json`),
+      filters: [{ name: 'SecureKeyRT export', extensions: ['json'] }],
+    });
+    if (r.canceled || !r.filePath) return null;
+    writeFileSync(r.filePath, JSON.stringify(buildExport(sessions.load(), settings.load()), null, 2), { mode: 0o600 });
+    return r.filePath;
+  }));
+  ipcMain.handle('settings:import', async (e) => wrap(async () => {
+    const win = BrowserWindow.fromWebContents(e.sender)!;
+    const r = await dialog.showOpenDialog(win, { title: 'Import sessions and settings', filters: [{ name: 'SecureKeyRT export', extensions: ['json'] }], properties: ['openFile'] });
+    if (r.canceled) return null;
+    const file = parseExport(JSON.parse(readFileSync(r.filePaths[0], 'utf8')));
+    const tree = sessions.load();
+    const folder = addFolder(tree, tree.root.id, newId('f'), `Imported ${new Date().toISOString().slice(0, 10)}`);
+    folder.children = reidentify(file.sessions.root, newId);
+    sessions.save(tree);
+    settings.save(mergeSettings(settings.load(), file.settings));
+    return { sessions: listSessions(folder).length };
+  }));
+  ipcMain.handle('ssh-config:import', async (e) => wrap(async () => {
+    let path = join(app.getPath('home'), '.ssh', 'config');
+    if (!existsSync(path)) {
+      const win = BrowserWindow.fromWebContents(e.sender)!;
+      const r = await dialog.showOpenDialog(win, { title: 'Choose an OpenSSH config file', defaultPath: join(app.getPath('home'), '.ssh'), properties: ['openFile', 'showHiddenFiles'] });
+      if (r.canceled) return null;
+      path = r.filePaths[0];
+    }
+    const home = app.getPath('home');
+    const found = parseSshConfig(readFileSync(path, 'utf8'), newId).map((sess) => ({
+      ...sess,
+      privateKeyPath: sess.privateKeyPath?.replace(/^~(?=$|[\/])/, home),
+    }));
+    if (!found.length) return { sessions: 0, path };
+    const tree = sessions.load();
+    const folder = addFolder(tree, tree.root.id, newId('f'), 'OpenSSH config');
+    folder.children = found.map((sess) => ({ type: 'session' as const, id: sess.id, session: sess }));
+    sessions.save(tree);
+    return { sessions: found.length, path };
+  }));
   ipcMain.handle('settings:load', () => settings.load());
   ipcMain.handle('settings:save', (_e, value: AppSettings) => settings.save(value));
   ipcMain.handle('log:start', async (e, id: string) => {
@@ -139,6 +227,13 @@ function registerIpc(): void {
     if (r.canceled || !r.filePath) return null;
     return startLogger(id, entry.session, r.filePath);
   });
+  ipcMain.handle('script:run', async (e, id: string) => {
+    const win = BrowserWindow.fromWebContents(e.sender)!;
+    const r = await dialog.showOpenDialog(win, { title: 'Run script', filters: [{ name: 'JavaScript', extensions: ['js', 'mjs'] }, { name: 'All files', extensions: ['*'] }], properties: ['openFile'] });
+    if (r.canceled) return null;
+    return startScript(id, r.filePaths[0]);
+  });
+  ipcMain.on('script:stop', (_e, id: string) => scripts.get(id)?.stop());
   ipcMain.handle('log:stop', (_e, id: string) => stopLogger(id));
 
   ipcMain.handle('sessions:load', () => sessions.load());
@@ -243,6 +338,10 @@ function buildMenu(): void {
         { label: 'Session Manager', accelerator: 'Alt+M', click: act('toggle-session-manager') },
         { label: 'New Session...', click: act('new-session') },
         { type: 'separator' },
+        { label: 'Import Hosts from OpenSSH Config...', click: act('import-ssh-config') },
+        { label: 'Import Sessions and Settings...', click: act('import-settings') },
+        { label: 'Export Sessions and Settings...', click: act('export-settings') },
+        { type: 'separator' },
         { label: 'Reconnect', accelerator: 'Alt+R', click: act('reconnect') },
         { label: 'Clone Session', accelerator: 'CmdOrCtrl+Shift+T', click: act('duplicate-tab') },
         { label: 'Close Tab', accelerator: 'CmdOrCtrl+Shift+W', click: act('close-tab') },
@@ -289,7 +388,11 @@ function buildMenu(): void {
         { label: 'Start or Stop Logging...', accelerator: 'Alt+L', click: act('toggle-logging') },
         { label: 'Open Log Folder', click: () => { mkdirSync(logDir(), { recursive: true }); void shell.openPath(logDir()); } },
         { type: 'separator' },
+        { label: 'Run Script...', accelerator: 'Alt+S', click: act('run-script') },
+        { label: 'Stop Script', click: act('stop-script') },
+        { type: 'separator' },
         { label: 'Keyword Highlighting...', click: act('keywords') },
+        { label: 'Appearance...', click: act('appearance') },
         { label: 'Add Button to Button Bar...', click: act('add-button') },
       ],
     },
