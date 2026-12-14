@@ -1,6 +1,6 @@
 {
   "name": "securekeyrt",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "description": "A free, open-source tabbed SSH and terminal client with a session manager.",
   "main": "dist/main/main.js",
   "license": "MIT",
@@ -22,13 +22,48 @@
       "package.json"
     ],
     "win": {
-      "target": "nsis"
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        },
+        {
+          "target": "portable",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "artifactName": "${productName}-${version}-${arch}-${target}.${ext}"
     },
     "mac": {
       "target": [
-        "dmg",
-        "zip"
-      ]
+        {
+          "target": "dmg",
+          "arch": [
+            "x64",
+            "arm64"
+          ]
+        },
+        {
+          "target": "pkg",
+          "arch": [
+            "x64",
+            "arm64"
+          ]
+        },
+        {
+          "target": "zip",
+          "arch": [
+            "x64",
+            "arm64"
+          ]
+        }
+      ],
+      "category": "public.app-category.developer-tools",
+      "artifactName": "${productName}-${version}-${arch}.${ext}"
     },
     "linux": {
       "target": "AppImage"
@@ -45,7 +80,21 @@
         "from": "bin",
         "to": "bin"
       }
-    ]
+    ],
+    "nsis": {
+      "artifactName": "${productName}-Setup-${version}.${ext}",
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true
+    },
+    "portable": {
+      "artifactName": "${productName}-${version}-portable.${ext}"
+    },
+    "pkg": {
+      "isRelocatable": false
+    },
+    "directories": {
+      "output": "release"
+    }
   },
   "dependencies": {
     "@xterm/addon-fit": "^0.11.0",
