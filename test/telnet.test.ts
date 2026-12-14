@@ -7,6 +7,9 @@ const codec = () => new TelnetCodec({ terminalType: 'xterm-256color', cols: 80, 
 const bytes = (...b: number[]) => Uint8Array.from(b);
 
 describe('TelnetCodec', () => {
+  it('encodes binary transfer data: IAC doubled, CR followed by NUL', () => {
+    expect(codec().encodeBinary(bytes(1, IAC, 13, 10, 13, 65))).toEqual(bytes(1, IAC, IAC, 13, 0, 10, 13, 0, 65));
+  });
   it('offers TTYPE and NAWS and asks for SGA and ECHO on start', () => {
     const c = codec();
     c.start();

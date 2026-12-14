@@ -1,5 +1,5 @@
 import type { Duplex } from 'node:stream';
-import { TelnetCodec } from '../shared/telnet';
+import { BRK, IAC, TelnetCodec } from '../shared/telnet';
 import { BaseConnection } from './connection';
 import { describeRoute, openTransport, type Transport } from './transport';
 
@@ -41,6 +41,16 @@ export class TelnetConnection extends BaseConnection {
 
   write(data: string): void {
     this.socket?.write(this.codec.encode(Buffer.from(data, 'utf8')));
+  }
+
+  writeBytes(data: Uint8Array): void {
+    this.socket?.write(this.codec.encodeBinary(data));
+  }
+
+  sendBreak(): string | null {
+    if (!this.socket || this.socket.destroyed) return 'Not connected.';
+    this.socket.write(Uint8Array.of(IAC, BRK));
+    return null;
   }
 
   resize(cols: number, rows: number): void {

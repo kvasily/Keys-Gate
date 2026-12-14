@@ -31,6 +31,10 @@ Available now:
 - **Port forwarding** per session: local, remote, and dynamic (SOCKS5 proxy), with results shown when you connect
 - **Agent forwarding** (opt-in per session)
 - **SFTP file browser** (Alt+P, the SFTP button, or right-click a saved session): this computer and the server side by side, upload and download files and whole folders, drag and drop between panes or from your desktop, rename, delete, new folder, and a transfer list with progress
+- **ZMODEM, XMODEM and YMODEM transfers** (Transfer menu) over any terminal session, including Telnet, serial and local shells: run `sz file` on the server and the download starts by itself; run `rz` (or use Transfer > Upload with ZMODEM, Alt+Z) to upload. XMODEM (128-byte or 1K blocks, CRC or checksum) and YMODEM batch transfers are started from the menu. Progress shows in the terminal, Ctrl+C cancels, and keys typed during a transfer are held back. Received files go to your Downloads folder or one you pick (Transfer > Transfer Options)
+- **X11 forwarding** (session Properties > Port Forwarding): show remote graphical programs on a local X server. The server only gets a random stand-in cookie; each X connection must present it before it is passed on to your display with your real cookie
+- **Hex view** (View > Hex View, Ctrl+Shift+H): a live hex and text dump of the bytes a session receives, for debugging devices and escape sequences
+- **Send Break** (Transfer > Send Break, Ctrl+Shift+B) for serial ports and Telnet. Serial sessions can also choose what Enter sends (CR, LF or CR LF) and turn on local echo
 - **Button bar** (View > Button Bar, Alt+B): your own buttons that send text, such as commands or key sequences, to the active session or all sessions
 - **Command window** (View > Command Window, Alt+C): type once and send to the active session or every connected session, with history
 - **Session logging** (Alt+L or the Log button, or automatic per session): plain text with escape codes removed and optional timestamps, or raw bytes; file names can include the session, host and date
@@ -53,12 +57,14 @@ Available now:
 | 6 | Scripting API, themes, settings import and export *(done)* |
 | 7 | Jump hosts and proxies, auto reconnect, local shell tabs *(done)* |
 | 8 | Saved logins, key passphrase cache, install public key on a server, PuTTY key import *(done)* |
-| 9 | Key mapping, Alt as Meta, mouse and clipboard options, tab rename and groups, send to a group, saved workspaces *(this release)* |
-| 10 | Zmodem/Xmodem/Ymodem transfers, X11 forwarding, serial break, hex view |
+| 9 | Key mapping, Alt as Meta, mouse and clipboard options, tab rename and groups, send to a group, saved workspaces *(done)* |
+| 10 | Zmodem/Xmodem/Ymodem transfers, X11 forwarding, serial break, hex view *(this release)* |
 | 11 | Default session, bulk edit, logon actions, command manager, connect bar, active sessions list |
 | 12 | Script API depth, logging extras, status bar details, master password, command line and URL launching |
 
 RLogin servers usually only accept clients from a reserved source port (below 1024). SecureKeyRT tries one first, which works on Windows or with elevated rights, and falls back to a normal port otherwise.
+
+Break over SSH is not offered yet: the SSH library has no way to send it. Kermit transfers are not supported.
 
 SSH1 is intentionally not supported: the protocol is broken and no maintained library implements it.
 
@@ -96,6 +102,9 @@ node scripts/dev-ssh-server.mjs
 | Button bar / command window | Alt+B / Alt+C |
 | Run script | Alt+S |
 | Tabbed / side by side / stacked / grid | Alt+1 / Alt+2 / Alt+3 / Alt+4 |
+| Upload with ZMODEM | Alt+Z |
+| Hex view | Ctrl+Shift+H |
+| Send break | Ctrl+Shift+B |
 
 ## Development
 
@@ -118,4 +127,4 @@ Session data is stored in your user data folder (`sessions.json`, `known_hosts.j
 
 SecureKeyRT is an independent project written from scratch. It is not affiliated with, endorsed by, or derived from any commercial terminal emulator, and it contains no third-party proprietary code or assets. All product names and trademarks belong to their respective owners.
 
-Licensed under the [MIT License](LICENSE).
+Licensed under the [MIT License](LICENSE). It builds on open-source libraries under their own licenses, among them xterm.js, ssh2, node-pty, serialport and zmodem.js (Apache-2.0, used for ZMODEM). The XMODEM, YMODEM and X11 forwarding code is our own, written from the public protocol descriptions.

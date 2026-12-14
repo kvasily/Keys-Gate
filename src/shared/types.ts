@@ -73,6 +73,16 @@ export interface SerialOptions {
   parity: 'none' | 'even' | 'odd' | 'mark' | 'space';
   stopBits: 1 | 1.5 | 2;
   flowControl: 'none' | 'rtscts' | 'xonxoff';
+  /** What the Enter key sends. */
+  newline?: 'cr' | 'lf' | 'crlf';
+  /** Show typed characters locally, for devices that don't echo. */
+  localEcho?: boolean;
+}
+
+/** Translates the Enter key (CR) for a serial device. */
+export function translateNewline(text: string, newline: SerialOptions['newline'] = 'cr'): string {
+  if (newline === 'cr' || !text.includes('\r')) return text;
+  return text.replace(/\r\n?/g, newline === 'lf' ? '\n' : '\r\n');
 }
 
 export const DEFAULT_SERIAL: SerialOptions = {
@@ -82,6 +92,8 @@ export const DEFAULT_SERIAL: SerialOptions = {
   parity: 'none',
   stopBits: 1,
   flowControl: 'none',
+  newline: 'cr',
+  localEcho: false,
 };
 export type AuthMethod = 'password' | 'publickey' | 'keyboard-interactive' | 'agent';
 
@@ -138,6 +150,8 @@ export interface SessionConfig {
   local?: LocalShellOptions;
   proxy?: ProxyConfig;
   reconnect?: ReconnectOptions;
+  /** SSH2: forward X11 programs to a local X server. display empty means $DISPLAY. */
+  x11?: { enabled: boolean; display?: string };
   description?: string;
 }
 

@@ -23,8 +23,12 @@ export interface Connection {
   readonly id: string;
   connect(): void;
   write(data: string): void;
+  /** Raw bytes, used by file transfers. */
+  writeBytes(data: Uint8Array): void;
   resize(cols: number, rows: number): void;
   close(): void;
+  /** Sends a break signal. Returns an error message when the connection type can't. */
+  sendBreak?(): string | null;
 }
 
 /** Shared status bookkeeping: exactly one final status (disconnected or error) is reported. */
@@ -47,6 +51,7 @@ export abstract class BaseConnection implements Connection {
 
   abstract connect(): void;
   abstract write(data: string): void;
+  abstract writeBytes(data: Uint8Array): void;
   abstract close(): void;
 
   resize(cols: number, rows: number): void {

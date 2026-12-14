@@ -26,6 +26,7 @@ import { applyLogin, type SavedLogin } from '../shared/logins';
 import { DEFAULT_LOG, expandLogPath, type AppSettings } from '../shared/productivity';
 import { buildExport, mergeLogins, mergeSettings, parseExport, parseSshConfig, reidentify } from '../shared/importExport';
 import { addFolder, listSessions } from '../shared/tree';
+import { TransferController, type TransferAction } from './transfers';
 
 const APP_NAME = 'SecureKeyRT';
 app.setName(APP_NAME);
@@ -43,6 +44,26 @@ const scripts = new Map<string, ScriptRun>();
 const connections = new Map<string, { conn: Connection; owner: WebContents; session: SessionConfig }>();
 const pending = new Map<string, (answer: unknown) => void>();
 const sftpState = new Map<string, { fs: RemoteFs; queue: TransferQueue }>();
+/** ZMODEM / XMODEM / YMODEM state for each terminal connection. */
+const transfers = new Map<string, TransferController>();
+
+function downloadDir(): string {
+  return settings.load().transfer.downloadDir || app.getPath('downloads');
+}
+
+function transferFor(id: string, conn: Connection, owner: WebContents, deliver: (id: string, data: Uint8Array) => void): TransferController {
+  return new TransferController({ toTerminal: (b) => deliver(id, b), write: (b) => conn.writeBytes(b) }, {
+    downloadDir,
+    zmodemAuto: () => settings.load().transfer.zmodemAuto,
+    pickUploads: async () => {
+      const win = BrowserWindow.fromWebContents(owner);
+      if (!win) return null;
+      const r = await dialog.showOpenDialog(win, { title: 'Choose files to upload with ZMODEM', properties: ['openFile', 'multiSelections'] });
+      return r.canceled ? null : r.filePaths;
+    },
+    finished: (s) => { if (!owner.isDestroyed()) owner.send('transfer:done', id, s); },
+  });
+}
 
 async function wrap<T>(fn: () => Promise<T> | T): Promise<Result<T>> {
   try {
@@ -73,10 +94,18 @@ function ask<T>(owner: WebContents, channel: string, payload: { requestId: strin
   });
 }
 
+const hostDelivery = new WeakMap<WebContents, (id: string, data: Uint8Array) => void>();
+
 function hostFor(owner: WebContents): ConnectionHost {
   const send = (channel: string, ...args: unknown[]) => {
     if (!owner.isDestroyed()) owner.send(channel, ...args);
   };
+  const deliver = (id: string, data: Uint8Array) => {
+    send('conn:data', id, data);
+    loggers.get(id)?.write(data);
+    scripts.get(id)?.feed(data);
+  };
+  hostDelivery.set(owner, deliver);
   return {
     knownHosts: () => knownHosts.all(),
     trustHostKey: (h, p, t, f) => knownHosts.trust(h, p, t, f),
@@ -96,9 +125,9 @@ function hostFor(owner: WebContents): ConnectionHost {
     cachedPassphrase: (path) => passphrases.get(path),
     rememberPassphrase: (path, pass) => passphrases.set(path, pass),
     onData: (id, data) => {
-      send('conn:data', id, data);
-      loggers.get(id)?.write(data);
-      scripts.get(id)?.feed(data);
+      const t = transfers.get(id);
+      if (t) t.incoming(data);
+      else deliver(id, data);
     },
     onStatus: (id, status, message) => {
       send('conn:status', id, status, message);
@@ -116,6 +145,8 @@ function hostFor(owner: WebContents): ConnectionHost {
         scripts.get(id)?.stop('The session disconnected.');
         if (loggers.has(id)) { stopLogger(id); send('log:status', id, null); }
         connections.delete(id);
+        transfers.get(id)?.dispose();
+        transfers.delete(id);
         sftpState.get(id)?.queue.cancelAll();
         sftpState.delete(id);
       }
@@ -381,8 +412,10 @@ function registerIpc(): void {
 
   ipcMain.handle('conn:open', (e, session: SessionConfig, cols: number, rows: number) => {
     const id = randomUUID();
-    const conn = createConnection(id, withLogin(session), hostFor(e.sender), { cols, rows });
+    const host = hostFor(e.sender);
+    const conn = createConnection(id, withLogin(session), host, { cols, rows });
     connections.set(id, { conn, owner: e.sender, session });
+    transfers.set(id, transferFor(id, conn, e.sender, hostDelivery.get(e.sender)!));
     // Start after the id has reached the renderer, so it can match the first status events.
     setImmediate(() => conn.connect());
     return id;
@@ -412,7 +445,18 @@ function registerIpc(): void {
   });
   ipcMain.handle('local:parent', (_e, path: string) => dirname(path));
 
-  ipcMain.on('conn:write', (_e, id: string, data: string) => connections.get(id)?.conn.write(data));
+  ipcMain.on('conn:write', (_e, id: string, data: string) => {
+    if (transfers.get(id)?.userInput(data)) return;
+    connections.get(id)?.conn.write(data);
+  });
+  ipcMain.handle('conn:break', (_e, id: string) => {
+    const conn = connections.get(id)?.conn;
+    if (!conn) return 'Not connected.';
+    return conn.sendBreak ? conn.sendBreak() : 'This connection type has no break signal.';
+  });
+  ipcMain.handle('transfer:start', (e, id: string, action: TransferAction) => wrap(() => startTransfer(e.sender, id, action)));
+  ipcMain.handle('transfer:cancel', (_e, id: string) => transfers.get(id)?.cancel() ?? false);
+  ipcMain.on('transfer:open-folder', () => { const d = downloadDir(); mkdirSync(d, { recursive: true }); void shell.openPath(d); });
   ipcMain.on('conn:resize', (_e, id: string, cols: number, rows: number) => connections.get(id)?.conn.resize(cols, rows));
   ipcMain.on('conn:close', (_e, id: string) => connections.get(id)?.conn.close());
 
@@ -422,6 +466,32 @@ function registerIpc(): void {
   };
   ipcMain.on('prompt:host-key-answer', answer);
   ipcMain.on('prompt:credentials-answer', answer);
+}
+
+/** Asks for the files involved, then starts the transfer. Returns false if the user cancelled. */
+async function startTransfer(owner: WebContents, id: string, action: TransferAction): Promise<boolean> {
+  const t = transfers.get(id);
+  if (!t) throw new Error('This tab is not connected.');
+  if (t.busy) throw new Error('A transfer is already running in this tab.');
+  const win = BrowserWindow.fromWebContents(owner);
+  if (!win) return false;
+  if (action === 'xmodem-receive') {
+    const r = await dialog.showSaveDialog(win, { title: 'Save the XMODEM file as', defaultPath: join(downloadDir(), 'received.bin') });
+    if (r.canceled || !r.filePath) return false;
+    t.startXmodem(action, [r.filePath]);
+    return true;
+  }
+  if (action === 'ymodem-receive') {
+    t.startXmodem(action, []);
+    return true;
+  }
+  const multi = action === 'zmodem-send' || action === 'ymodem-send';
+  const label = action === 'zmodem-send' ? 'ZMODEM' : action === 'ymodem-send' ? 'YMODEM' : 'XMODEM';
+  const r = await dialog.showOpenDialog(win, { title: `Choose ${multi ? 'files' : 'a file'} to send with ${label}`, properties: multi ? ['openFile', 'multiSelections'] : ['openFile'] });
+  if (r.canceled || !r.filePaths.length) return false;
+  if (action === 'zmodem-send') t.zmodemUpload(r.filePaths);
+  else t.startXmodem(action, r.filePaths);
+  return true;
 }
 
 function buildMenu(): void {
@@ -471,6 +541,7 @@ function buildMenu(): void {
         { type: 'separator' },
         { label: 'Button Bar', accelerator: 'Alt+B', click: act('toggle-button-bar') },
         { label: 'Command Window', accelerator: 'Alt+C', click: act('toggle-command-window') },
+        { label: 'Hex View', accelerator: 'CmdOrCtrl+Shift+H', click: act('toggle-hex-view') },
         { type: 'separator' },
         { label: 'Tabbed', accelerator: 'Alt+1', click: act('layout-tabs') },
         { label: 'Tile Side by Side', accelerator: 'Alt+2', click: act('layout-tile-v') },
@@ -500,6 +571,23 @@ function buildMenu(): void {
         { label: 'Keyword Highlighting...', click: act('keywords') },
         { label: 'Appearance...', click: act('appearance') },
         { label: 'Add Button to Button Bar...', click: act('add-button') },
+      ],
+    },
+    {
+      label: 'T&ransfer',
+      submenu: [
+        { label: 'Upload with ZMODEM...', accelerator: 'Alt+Z', click: act('zmodem-send') },
+        { label: 'Send XMODEM...', click: act('xmodem-send') },
+        { label: 'Send XMODEM-1K...', click: act('xmodem-1k-send') },
+        { label: 'Receive XMODEM...', click: act('xmodem-receive') },
+        { label: 'Send YMODEM...', click: act('ymodem-send') },
+        { label: 'Receive YMODEM', click: act('ymodem-receive') },
+        { label: 'Cancel Transfer', click: act('cancel-transfer') },
+        { type: 'separator' },
+        { label: 'Send Break', accelerator: 'CmdOrCtrl+Shift+B', click: act('send-break') },
+        { type: 'separator' },
+        { label: 'Open Download Folder', click: () => { const d = downloadDir(); mkdirSync(d, { recursive: true }); void shell.openPath(d); } },
+        { label: 'Transfer Options...', click: act('transfer-options') },
       ],
     },
     {

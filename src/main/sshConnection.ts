@@ -9,6 +9,7 @@ import type { Connection, ConnectionHost } from './connection';
 import { PortForwarder } from './portForwarder';
 import { openTransport, usesProxy, type Transport } from './transport';
 import type { Duplex } from 'node:stream';
+import { COOKIE_NAME, bridgeX11, defaultDisplay, fakeCookie, parseDisplay, readLocalCookie, type DisplayTarget } from './x11';
 
 export type { ConnectionHost, HostKeyDecision };
 
@@ -104,6 +105,10 @@ export class SshConnection implements Connection {
     } as unknown as ConnectConfig;
 
     this.client.connect(config);
+  }
+
+  writeBytes(data: Uint8Array): void {
+    this.stream?.write(Buffer.from(data));
   }
 
   write(data: string): void {
@@ -259,7 +264,7 @@ export class SshConnection implements Connection {
     if (this.session.agentForwarding && !agentPath()) {
       this.host.onData(this.id, Buffer.from('\x1b[33mAgent forwarding is on, but no SSH agent is running.\x1b[0m\r\n'));
     }
-    this.openShell();
+    void this.openShell();
   }
 
   private openSftp(): void {
@@ -272,18 +277,53 @@ export class SshConnection implements Connection {
     });
   }
 
-  private openShell(): void {
+  private async openShell(): Promise<void> {
+    const x11 = await this.prepareX11();
+    this.startShell(x11);
+  }
+
+  /** Sets up X11 forwarding for this session, if it is on. Returns the request options for the shell. */
+  private async prepareX11(): Promise<{ single: boolean; screen: number; protocol: string; cookie: string } | undefined> {
+    const opts = this.session.x11;
+    if (!opts?.enabled) return undefined;
+    const display = opts.display?.trim() || defaultDisplay();
+    let target: DisplayTarget;
+    try {
+      target = parseDisplay(display);
+    } catch (err) {
+      this.notice(`\x1b[33mX11 forwarding is off: ${(err as Error).message}\x1b[0m`);
+      return undefined;
+    }
+    const fake = fakeCookie();
+    const real = await readLocalCookie(display);
+    this.client.on('x11', (_info, accept) => {
+      bridgeX11(accept(), { fake, real, target, onError: (m) => this.notice(`\x1b[33m${m}\x1b[0m`) });
+    });
+    return { single: false, screen: target.screen, protocol: COOKIE_NAME, cookie: fake.toString('hex') };
+  }
+
+  private startShell(x11?: { single: boolean; screen: number; protocol: string; cookie: string }): void {
     const t = this.session.terminal;
-    this.client.shell({ term: t.terminalType, cols: this.cols, rows: this.rows }, (err, stream) => {
+    const pty = { term: t.terminalType, cols: this.cols, rows: this.rows };
+    this.client.shell(pty, x11 ? { x11 } : {}, (err, stream) => {
+      if (err && x11 && /X11/i.test(err.message)) {
+        this.notice('\x1b[33mThe server refused X11 forwarding (is X11Forwarding enabled in sshd_config?).\x1b[0m');
+        return this.startShell(undefined);
+      }
       if (err) return this.fail(err.message);
       this.stream = stream;
       this.shellOpened = true;
-      this.host.onStatus(this.id, 'connected', `Connected to ${this.session.host}`);
+      const via = x11 ? ' (X11 forwarding on)' : '';
+      this.host.onStatus(this.id, 'connected', `Connected to ${this.session.host}${via}`);
       stream.on('data', (d: Buffer) => this.host.onData(this.id, d));
       stream.stderr.on('data', (d: Buffer) => this.host.onData(this.id, d));
       stream.on('exit', () => { this.shellExited = true; });
       stream.on('close', () => { this.shellExited = true; this.client.end(); });
     });
+  }
+
+  private notice(message: string): void {
+    this.host.onData(this.id, Buffer.from(`${message}\r\n`));
   }
 
   private fail(message: string): void {
