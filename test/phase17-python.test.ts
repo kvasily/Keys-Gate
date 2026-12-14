@@ -35,24 +35,24 @@ function run(code: string, opts: { answers?: (string | null)[]; onSend?: (t: str
 const enc = (s: string) => new TextEncoder().encode(s);
 
 describe('Python scripts', () => {
-  it('picks the runtime from the file name and the interpreter from SKRT_PYTHON', () => {
+  it('picks the runtime from the file name and the interpreter from KEYSGATE_PYTHON', () => {
     expect(isPythonScript('a.py')).toBe(true);
     expect(isPythonScript('A.PYW')).toBe(true);
     expect(isPythonScript('a.js')).toBe(false);
-    expect(pythonCandidates({ SKRT_PYTHON: '/opt/py/bin/python3' }, 'linux')).toEqual(['/opt/py/bin/python3']);
+    expect(pythonCandidates({ KEYSGATE_PYTHON: '/opt/py/bin/python3' }, 'linux')).toEqual(['/opt/py/bin/python3']);
     expect(pythonCandidates({}, 'win32')[0]).toBe('py');
     expect(pythonCandidates({}, 'linux')[0]).toBe('python3');
   });
 
   it.skipIf(!python)('sends, waits for text and regular expressions, and prints to the log', async () => {
     const r = run([
-      'import re, skrt',
-      'print("hello", skrt.session["name"], skrt.session["id"])',
-      'skrt.wait_for("login:")',
-      'skrt.send_line("admin")',
-      'm = skrt.wait_for(re.compile(r"WELCOME.*\\$ $", re.I | re.S))',
-      'skrt.sendLine("uptime")',
-      'skrt.log("matched", m.split()[-1], {"n": 1})',
+      'import re, kg',
+      'print("hello", kg.session["name"], kg.session["id"])',
+      'kg.wait_for("login:")',
+      'kg.send_line("admin")',
+      'm = kg.wait_for(re.compile(r"WELCOME.*\\$ $", re.I | re.S))',
+      'kg.sendLine("uptime")',
+      'kg.log("matched", m.split()[-1], {"n": 1})',
       'print("ünïcode ✓")',
     ].join('\n'), {
       onSend: (t, rr) => { if (t === 'admin\r') setTimeout(() => rr.feed(enc('\x1b[1mwelcome\x1b[0m\r\nuser$ ')), 5); },
@@ -64,7 +64,7 @@ describe('Python scripts', () => {
   });
 
   it.skipIf(!python)('reports timeouts, exceptions and syntax errors with a traceback in the log', async () => {
-    const r = run('import skrt\nskrt.wait_for("never", 50)');
+    const r = run('import kg\nkg.wait_for("never", 50)');
     expect(await r.finished).toMatch(/Timed out after 50 ms waiting for "never"/);
     const r2 = run('raise ValueError("boom")');
     expect(await r2.finished).toBe('ValueError: boom');
@@ -77,8 +77,8 @@ describe('Python scripts', () => {
     expect(await r5.finished).toBeUndefined();
   });
 
-  it.skipIf(!python)('can catch errors from the app as skrt.SkrtError', async () => {
-    const r = run('import skrt\ntry:\n  skrt.wait_for("x", 20)\nexcept skrt.SkrtError as e:\n  print("caught", e)');
+  it.skipIf(!python)('can catch errors from the app as kg.KgError', async () => {
+    const r = run('import kg\ntry:\n  kg.wait_for("x", 20)\nexcept kg.KgError as e:\n  print("caught", e)');
     expect(await r.finished).toBeUndefined();
     expect(r.logs[0]).toMatch(/^caught Timed out/);
   });
@@ -87,19 +87,19 @@ describe('Python scripts', () => {
     let clip = 'from clipboard';
     const sftpCalls: unknown[] = [];
     const r = run([
-      'import skrt',
-      'pw = skrt.prompt("Password?", secret=True)',
-      'skrt.send(pw)',
-      'for t in skrt.tabs():',
+      'import kg',
+      'pw = kg.prompt("Password?", secret=True)',
+      'kg.send(pw)',
+      'for t in kg.tabs():',
       '    print(t.id, t.name, t.connected)',
-      'other = skrt.connect("me@db", timeout_ms=5000)',
+      'other = kg.connect("me@db", timeout_ms=5000)',
       'other.send_line("ls")',
       'print("files", other.sftp.list("/tmp"))',
-      'print("own", skrt.sftp.exists("/x"))',
-      'skrt.clipboard.write(skrt.clipboard.read().upper())',
+      'print("own", kg.sftp.exists("/x"))',
+      'kg.clipboard.write(kg.clipboard.read().upper())',
       'other.disconnect()',
       'print("now sleeping")',
-      'skrt.sleep(10000)',
+      'kg.sleep(10000)',
     ].join('\n'), {
       answers: ['s3cret'],
       host: {
@@ -122,7 +122,7 @@ describe('Python scripts', () => {
   });
 
   it.skipIf(!python)('imports helper modules next to the script', async () => {
-    const dir = mkdtempSync(join(tmpdir(), 'skrt-py-'));
+    const dir = mkdtempSync(join(tmpdir(), 'kg-py-'));
     writeFileSync(join(dir, 'helper_mod.py'), 'def greet(n):\n    return "hi " + n\n');
     const r = run('import helper_mod\nprint(helper_mod.greet("there"))', { path: join(dir, 'main.py') });
     expect(await r.finished).toBeUndefined();
@@ -130,13 +130,13 @@ describe('Python scripts', () => {
   });
 
   it('says when no interpreter is found', async () => {
-    const saved = process.env.SKRT_PYTHON;
-    process.env.SKRT_PYTHON = join(tmpdir(), 'no-such-python-here');
+    const saved = process.env.KEYSGATE_PYTHON;
+    process.env.KEYSGATE_PYTHON = join(tmpdir(), 'no-such-python-here');
     try {
       const r = run('print(1)');
       expect(await r.finished).toMatch(/Python was not found/);
     } finally {
-      if (saved === undefined) delete process.env.SKRT_PYTHON; else process.env.SKRT_PYTHON = saved;
+      if (saved === undefined) delete process.env.KEYSGATE_PYTHON; else process.env.KEYSGATE_PYTHON = saved;
     }
   });
 });

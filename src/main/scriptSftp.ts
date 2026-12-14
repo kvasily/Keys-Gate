@@ -1,4 +1,4 @@
-// File operations a script can run over a session's SFTP channel (skrt.sftp). Electron-free.
+// File operations a script can run over a session's SFTP channel (kg.sftp). Electron-free.
 import type { SFTPWrapper } from 'ssh2';
 import { RemoteFs } from './fileOps';
 

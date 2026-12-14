@@ -20,7 +20,7 @@ rl.on('line', (l) => {
 `;
 
 function fake() {
-  const dir = mkdtempSync(join(tmpdir(), 'skrt-sspi-'));
+  const dir = mkdtempSync(join(tmpdir(), 'kg-sspi-'));
   const file = join(dir, 'fake.cjs');
   writeFileSync(file, FAKE);
   return { command: process.execPath, args: [file] };
@@ -50,7 +50,7 @@ describe('Windows SSPI helper protocol', () => {
   it.skipIf(process.platform !== 'win32')('runs the real helper against secur32.dll', async () => {
     let ctx: SspiContext | null = null;
     try {
-      ctx = await SspiContext.start('host/skrt-test.invalid');
+      ctx = await SspiContext.start('host/kg-test.invalid');
       const tok = await ctx.step(null);
       // Joined to a domain after all: the first token is a GSS-API framed AP-REQ.
       expect(tok?.[0]).toBe(0x60);
@@ -58,7 +58,7 @@ describe('Windows SSPI helper protocol', () => {
       const message = (err as Error).message;
       console.log('SSPI helper on this machine:', message);
       // Only errors raised by the compiled helper itself, never a launch or compile failure.
-      expect(message).toMatch(/^(Windows could not start Kerberos for host\/skrt-test\.invalid|No Windows Kerberos credentials) \(0x[0-9A-F]{8}\)$/);
+      expect(message).toMatch(/^(Windows could not start Kerberos for host\/kg-test\.invalid|No Windows Kerberos credentials) \(0x[0-9A-F]{8}\)$/);
     } finally {
       ctx?.close();
     }

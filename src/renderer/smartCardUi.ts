@@ -10,7 +10,7 @@ export function smartCardDialog(): Promise<void> {
     const out = h('div', { class: 'card-keys' });
     const read = async () => {
       out.replaceChildren(h('p', { class: 'muted small' }, 'Reading the card...'));
-      const r = await window.skrt.smartCardKeys(lib.value.trim(), token.value.trim());
+      const r = await window.kg.smartCardKeys(lib.value.trim(), token.value.trim());
       if (!r.ok) { out.replaceChildren(h('p', { class: 'error small' }, r.error)); return; }
       const { keys, tokenLabel, library } = r.value;
       out.replaceChildren(

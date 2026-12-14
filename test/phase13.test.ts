@@ -87,7 +87,7 @@ describe.skipIf(!canRun)('against OpenSSH', () => {
   const keygen = (...args: string[]) => execFileSync('ssh-keygen', ['-q', ...args], { stdio: 'pipe' });
 
   beforeAll(async () => {
-    dir = mkdtempSync(join(tmpdir(), 'skrt-sshd-'));
+    dir = mkdtempSync(join(tmpdir(), 'kg-sshd-'));
     keygen('-t', 'ed25519', '-N', '', '-f', join(dir, 'host'));
     keygen('-t', 'ed25519', '-N', '', '-f', join(dir, 'ca'));
     for (const t of ['ed25519', 'rsa', 'ecdsa']) {

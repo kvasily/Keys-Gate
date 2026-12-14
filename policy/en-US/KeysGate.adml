@@ -1,11 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <policyDefinitionResources xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" revision="1.0" schemaVersion="1.0" xmlns="http://schemas.microsoft.com/GroupPolicy/2006/07/PolicyDefinitions">
-  <displayName>SecureKeyRT</displayName>
-  <description>Settings an administrator can lock for SecureKeyRT.</description>
+  <displayName>Key’s Gate</displayName>
+  <description>Settings an administrator can lock for Key’s Gate.</description>
   <resources>
     <stringTable>
-      <string id="Category">SecureKeyRT</string>
-      <string id="SUPPORTED_ANY">SecureKeyRT 0.1 or later</string>
+      <string id="Category">Key’s Gate</string>
+      <string id="SUPPORTED_ANY">Key’s Gate 0.1 or later</string>
       <string id="DisableSavedPasswords">Turn off saving passwords</string>
       <string id="DisableSavedPasswords_Help">Sessions and saved logins can not keep passwords. Users type them each time they connect.</string>
       <string id="DisableUpdateCheck">Turn off update checks</string>

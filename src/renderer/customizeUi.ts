@@ -8,7 +8,7 @@ const KINDS: [CustomItemKind, string][] = [['action', 'Menu command'], ['send', 
 const TARGETS: [string, string][] = [['current', 'current tab'], ['visible', 'visible tabs'], ['all', 'all tabs']];
 
 export function customizeDialog(policyKiosk: boolean): Promise<void> {
-  const api = window.skrt;
+  const api = window.kg;
   return modal<void>((done) => {
     const body = h('div', { class: 'dlg-body customize-dialog' }, h('p', {}, 'Loading...'));
     const err = h('div', { class: 'field-error' });

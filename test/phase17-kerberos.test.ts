@@ -70,7 +70,7 @@ async function waitForPort(port: number, log: () => string): Promise<void> {
 
 describe.skipIf(!canRun)('Kerberos login against MIT Kerberos and OpenSSH', () => {
   const user = userInfo().username;
-  const realm = 'SKRT.TEST';
+  const realm = 'KEYSGATE.TEST';
   let dir: string;
   let kdc: ChildProcess;
   let sshd: ChildProcess;
@@ -79,7 +79,7 @@ describe.skipIf(!canRun)('Kerberos login against MIT Kerberos and OpenSSH', () =
   const saved = { KRB5_CONFIG: process.env.KRB5_CONFIG, KRB5CCNAME: process.env.KRB5CCNAME };
 
   beforeAll(async () => {
-    dir = mkdtempSync(join(tmpdir(), 'skrt-krb-'));
+    dir = mkdtempSync(join(tmpdir(), 'kg-krb-'));
     const kdcPort = await freePort();
     sshPort = await freePort();
     writeFileSync(join(dir, 'krb5.conf'), `[libdefaults]\n default_realm = ${realm}\n dns_lookup_kdc = false\n rdns = false\n[realms]\n ${realm} = {\n  kdc = 127.0.0.1:${kdcPort}\n }\n`);

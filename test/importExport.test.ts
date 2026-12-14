@@ -20,7 +20,7 @@ describe('export and import', () => {
     const copy = reidentify(parsed.sessions.root, id);
     expect(copy[0].id).not.toBe('f1');
     expect(copy[0].type === 'folder' && copy[0].children[0].id).not.toBe('s1');
-    expect(() => parseExport({ format: 'other' })).toThrow(/not a SecureKeyRT export/);
+    expect(() => parseExport({ format: 'other' })).toThrow(/not a Key’s Gate export/);
   });
 
   it('merges buttons and keywords without duplicates', () => {

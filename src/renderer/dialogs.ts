@@ -270,7 +270,7 @@ export function sessionDialog(
     const scrollback = el('input', { type: 'number', value: s.terminal.scrollback, min: 0, max: 1000000, step: 1000 });
     const keepAlive = el('input', { type: 'number', value: s.keepAliveSeconds, min: 0, max: 3600 });
     const logonScript = el('input', { type: 'text', value: s.logonScript ?? '', spellcheck: 'false', placeholder: 'Full path to a .js or .py file (optional)' });
-    const logonScriptArgs = el('input', { type: 'text', value: s.logonScriptArgs ?? '', spellcheck: 'false', placeholder: 'Optional arguments (skrt.args)' });
+    const logonScriptArgs = el('input', { type: 'text', value: s.logonScriptArgs ?? '', spellcheck: 'false', placeholder: 'Optional arguments (kg.args)' });
     const saveQuick = el('input', { type: 'checkbox', checked: false });
     // Logon actions: wait for text, then send (a secret is encrypted when saved).
     type ActionRow = { expect: HTMLInputElement; send: HTMLInputElement; secret: HTMLInputElement; encrypted?: string; row: HTMLElement };
@@ -583,7 +583,7 @@ export function sessionDialog(
       Logging: h('div', { class: 'form-grid' },
         h('label', {}, 'Log automatically'), h('div', { class: 'inline' }, logAuto, h('span', {}, 'Start logging when this session connects')),
         h('label', {}, 'File name'), logPath,
-        h('span', {}), h('span', { class: 'muted small' }, 'Relative names go in Documents/SecureKeyRT Logs. %S session, %H host, %Y %M %D date, %h %m %s time.'),
+        h('span', {}), h('span', { class: 'muted small' }, 'Relative names go in Documents/KeysGate Logs. %S session, %H host, %Y %M %D date, %h %m %s time.'),
         h('label', {}, 'Format'), logMode,
         h('label', {}, 'Timestamps'), h('div', { class: 'inline' }, logStamps, h('span', {}, 'Add the date and time to each line (plain text only)')),
         h('label', {}, 'Existing file'), logAppend,

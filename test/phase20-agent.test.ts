@@ -190,7 +190,7 @@ describe('built-in SSH agent', () => {
   });
 
   it('tells the app which key file logged in, so it can be added to the agent', async () => {
-    const dir = mkdtempSync(join(tmpdir(), 'skrt-agent-'));
+    const dir = mkdtempSync(join(tmpdir(), 'kg-agent-'));
     try {
       const pair = keyPair('ed25519', { passphrase: 'open sesame', cipher: 'aes256-ctr', rounds: 4 });
       const path = join(dir, 'id_ed25519');
@@ -248,7 +248,7 @@ describe('trusted host keys', () => {
   });
 
   it('imports, keeps or replaces differing keys, removes and exports', () => {
-    const dir = mkdtempSync(join(tmpdir(), 'skrt-hosts-'));
+    const dir = mkdtempSync(join(tmpdir(), 'kg-hosts-'));
     try {
       const file = join(dir, 'known_hosts.json');
       const store = new KnownHostsStore(file);

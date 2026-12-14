@@ -56,10 +56,12 @@ import type { TftpConfig } from '../shared/api';
 import { LogonRunner } from '../shared/sessionTools';
 import { SecretVault, mapSecrets, type VaultFile } from './vault';
 
-const APP_NAME = 'SecureKeyRT';
+const APP_NAME = 'Key’s Gate';
 app.setName(APP_NAME);
+// The settings folder keeps a plain name rather than the display name.
+app.setPath('userData', join(app.getPath('appData'), 'KeysGate'));
 
-/** Headless command line: `securekeyrt --cli <command>`. No window opens. */
+/** Headless command line: `keysgate --cli <command>`. No window opens. */
 const cliIndex = process.argv.indexOf('--cli');
 const cliMode = cliIndex >= 0;
 /** Machine-wide admin policy, read once at startup. */
@@ -308,7 +310,7 @@ function newId(prefix: string): string {
 function logDir(): string {
   // A portable copy keeps its logs with its settings.
   if (isPortable) return join(app.getPath('userData'), 'Logs');
-  return join(app.getPath('documents'), 'SecureKeyRT Logs');
+  return join(app.getPath('documents'), 'KeysGate Logs');
 }
 
 function defaultLogPath(session: SessionConfig, now = new Date()): string {
@@ -413,8 +415,8 @@ function registerIpc(): void {
     const win = BrowserWindow.fromWebContents(e.sender)!;
     const r = await dialog.showSaveDialog(win, {
       title: 'Export sessions and settings',
-      defaultPath: join(app.getPath('documents'), `securekeyrt-export-${new Date().toISOString().slice(0, 10)}.json`),
-      filters: [{ name: 'SecureKeyRT export', extensions: ['json'] }],
+      defaultPath: join(app.getPath('documents'), `keysgate-export-${new Date().toISOString().slice(0, 10)}.json`),
+      filters: [{ name: 'Key’s Gate export', extensions: ['json'] }],
     });
     if (r.canceled || !r.filePath) return null;
     writeFileSync(r.filePath, JSON.stringify(buildExport(sessions.load(), settings.load(), new Date(), logins.load()), null, 2), { mode: 0o600 });
@@ -422,7 +424,7 @@ function registerIpc(): void {
   }));
   ipcMain.handle('settings:import', async (e) => wrap(async () => {
     const win = BrowserWindow.fromWebContents(e.sender)!;
-    const r = await dialog.showOpenDialog(win, { title: 'Import sessions and settings', filters: [{ name: 'SecureKeyRT export', extensions: ['json'] }], properties: ['openFile'] });
+    const r = await dialog.showOpenDialog(win, { title: 'Import sessions and settings', filters: [{ name: 'Key’s Gate export', extensions: ['json'] }], properties: ['openFile'] });
     if (r.canceled) return null;
     const file = parseExport(JSON.parse(readFileSync(r.filePaths[0], 'utf8')));
     const tree = sessions.load();
@@ -1006,7 +1008,7 @@ function buildMenu(): void {
     {
       label: '&Help',
       submenu: [
-        { label: 'Project Website', click: () => shell.openExternal('https://github.com/kvasily/SecureKeyRT') },
+        { label: 'Project Website', click: () => shell.openExternal('https://github.com/kvasily/Keys-Gate') },
         ...(policy.disableUpdateCheck ? [] : [{ label: 'Check for Updates...', click: () => void checkForUpdates(BrowserWindow.getFocusedWindow(), { quiet: false, portable: isPortable }) }]),
         { label: 'Open Settings Folder', click: () => void shell.openPath(app.getPath('userData')) },
         { label: `About ${APP_NAME}`, click: act('about') },
@@ -1228,7 +1230,7 @@ async function runCommandLine(): Promise<number> {
   openStores();
   const parsed = parseCliArgs(process.argv.slice(cliIndex + 1));
   const io = terminalIo();
-  if (!parsed.ok) { io.err(`skrt: ${parsed.error}\n`); return 2; }
+  if (!parsed.ok) { io.err(`keysgate: ${parsed.error}\n`); return 2; }
   const cli = new Cli({
     sessions: () => sessions.load(),
     logins: () => logins.load(),
@@ -1250,7 +1252,7 @@ async function runCommandLine(): Promise<number> {
 
 app.whenReady().then(() => {
   if (cliMode) {
-    runCommandLine().then((code) => app.exit(code), (err) => { process.stderr.write(`skrt: ${(err as Error).message}\n`); app.exit(1); });
+    runCommandLine().then((code) => app.exit(code), (err) => { process.stderr.write(`keysgate: ${(err as Error).message}\n`); app.exit(1); });
     return;
   }
   if (!primaryInstance) return;

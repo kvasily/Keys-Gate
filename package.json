@@ -1,10 +1,10 @@
 {
-  "name": "securekeyrt",
-  "version": "0.1.0",
+  "name": "keysgate",
+  "version": "1.0.0",
   "description": "A free, open-source tabbed SSH and terminal client with a session manager.",
   "main": "dist/main/main.js",
   "license": "MIT",
-  "author": "SecureKeyRT contributors",
+  "author": "KeysGate contributors",
   "scripts": {
     "build": "node scripts/build.mjs",
     "start": "npm run build && electron .",
@@ -15,29 +15,72 @@
     "postinstall": "patch-package"
   },
   "build": {
-    "appId": "io.github.securekeyrt",
-    "productName": "SecureKeyRT",
+    "appId": "io.github.keysgate",
+    "productName": "KeysGate",
     "files": [
       "dist/**",
       "package.json"
     ],
     "win": {
-      "target": "nsis"
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        },
+        {
+          "target": "portable",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "artifactName": "${productName}-${version}-${arch}-${target}.${ext}"
     },
     "mac": {
       "target": [
-        "dmg",
-        "zip"
-      ]
+        {
+          "target": "dmg",
+          "arch": [
+            "x64",
+            "arm64"
+          ]
+        },
+        {
+          "target": "pkg",
+          "arch": [
+            "x64",
+            "arm64"
+          ]
+        },
+        {
+          "target": "zip",
+          "arch": [
+            "x64",
+            "arm64"
+          ]
+        }
+      ],
+      "category": "public.app-category.developer-tools",
+      "artifactName": "${productName}-${version}-${arch}.${ext}",
+      "extendInfo": {
+        "CFBundleDisplayName": "Key’s Gate"
+      }
     },
     "linux": {
-      "target": "AppImage"
+      "target": "AppImage",
+      "desktop": {
+        "entry": {
+          "Name": "Key’s Gate"
+        }
+      }
     },
     "publish": [
       {
         "provider": "github",
         "owner": "kvasily",
-        "repo": "SecureKeyRT"
+        "repo": "Keys-Gate"
       }
     ],
     "extraResources": [
@@ -45,7 +88,23 @@
         "from": "bin",
         "to": "bin"
       }
-    ]
+    ],
+    "nsis": {
+      "artifactName": "${productName}-Setup-${version}.${ext}",
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "shortcutName": "Key’s Gate",
+      "uninstallDisplayName": "Key’s Gate ${version}"
+    },
+    "portable": {
+      "artifactName": "${productName}-${version}-portable.${ext}"
+    },
+    "pkg": {
+      "isRelocatable": false
+    },
+    "directories": {
+      "output": "release"
+    }
   },
   "dependencies": {
     "@xterm/addon-fit": "^0.11.0",
