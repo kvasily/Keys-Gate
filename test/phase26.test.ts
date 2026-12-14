@@ -400,5 +400,7 @@ describe('TN3270 printer sessions', () => {
     expect(responses).toEqual([[DT.RESPONSE, 0, 0, 0, 1, 0]]); // only the record that asked
     conn.close();
     await until(() => statuses.includes('disconnected'));
-  });
+    // Two jobs each end after a 1 s idle wait, and Windows timers tick at about 16 ms, so the
+    // polling above can take longer than vitest's default 5 s on a slow runner.
+  }, 20_000);
 });
