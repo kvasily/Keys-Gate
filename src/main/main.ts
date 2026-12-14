@@ -38,6 +38,7 @@ import { sshCatalog } from './sshCatalog';
 import { LockPassword } from './lockPassword';
 import { checkForUpdates } from './updater';
 import { chooseDataDir } from '../shared/portable';
+import { cleanMenuLabel, type HelpCommand } from '../shared/helpSearch';
 import { runSftpOp, type ScriptSftpOp } from './scriptSftp';
 import { ScriptRecorder } from '../shared/scriptRecorder';
 import { LoginStore, SettingsStore, WorkspaceStore } from './settingsStore';
@@ -674,6 +675,8 @@ function registerIpc(): void {
   ipcMain.handle('serial:list', () => listSerialPorts().catch(() => []));
   ipcMain.handle('ssh:algorithms', () => sshCatalog());
   ipcMain.handle('shell:list', () => { try { return listShells(); } catch { return []; } });
+  ipcMain.handle('help:commands', () => helpCommands.map((c) => c.command));
+  ipcMain.handle('help:run', (_e, id: string) => { helpCommands.find((c) => c.command.id === id)?.run(); });
   ipcMain.handle('app:info', () => ({ name: APP_NAME, version: app.getVersion(), platform: process.platform }));
 
   ipcMain.handle('conn:open', (e, session: SessionConfig, cols: number, rows: number) => {
@@ -1008,6 +1011,8 @@ function buildMenu(): void {
     {
       label: '&Help',
       submenu: [
+        { label: 'Search Help...', accelerator: 'CmdOrCtrl+Shift+/', click: act('search-help') },
+        { type: 'separator' },
         { label: 'Project Website', click: () => shell.openExternal('https://github.com/kvasily/Keys-Gate') },
         ...(policy.disableUpdateCheck ? [] : [{ label: 'Check for Updates...', click: () => void checkForUpdates(BrowserWindow.getFocusedWindow(), { quiet: false, portable: isPortable }) }]),
         { label: 'Open Settings Folder', click: () => void shell.openPath(app.getPath('userData')) },
@@ -1055,6 +1060,7 @@ function buildMenu(): void {
     strip(template);
   }
   localizeMenu(template, uiLanguage());
+  collectHelpCommands(template);
   Menu.setApplicationMenu(Menu.buildFromTemplate(template));
 }
 
@@ -1069,6 +1075,28 @@ const ROLE_LABELS: Record<string, string> = {
 };
 
 /** Translates menu labels in place (roles without labels get one, so they translate too). */
+// ---------- help search ----------
+
+/** Menu commands offered by Help > Search Help, rebuilt with the menu. */
+let helpCommands: { command: HelpCommand; run: () => void }[] = [];
+
+function collectHelpCommands(items: MenuItemConstructorOptions[], path: string[] = []): void {
+  if (!path.length) helpCommands = [];
+  for (const i of items) {
+    if (!i.label || i.visible === false) continue;
+    const label = cleanMenuLabel(i.label);
+    if (Array.isArray(i.submenu)) collectHelpCommands(i.submenu as MenuItemConstructorOptions[], [...path, label]);
+    else if (i.click && i.enabled !== false) {
+      const click = i.click;
+      const accelerator = typeof i.accelerator === 'string' ? i.accelerator : undefined;
+      helpCommands.push({
+        command: { id: String(helpCommands.length), label, path, accelerator },
+        run: () => (click as (...a: unknown[]) => void)(undefined, BrowserWindow.getFocusedWindow() ?? undefined, {}),
+      });
+    }
+  }
+}
+
 function localizeMenu(items: MenuItemConstructorOptions[], lang: Language): void {
   if (lang === 'en') return;
   for (const i of items) {

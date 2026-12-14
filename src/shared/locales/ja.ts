@@ -139,4 +139,81 @@ export const ja: Record<string, string> = {
   'End sends ESC [4~ (VT220 Select)': 'End で ESC [4~ を送る (VT220 の Select)', 'Ctrl+Shift+C copies': 'Ctrl+Shift+C でコピー', 'Ctrl+Shift+V pastes': 'Ctrl+Shift+V で貼り付け',
   'Backspace sends Ctrl+H (some network gear)': 'Backspace で Ctrl+H を送る (一部のネットワーク機器)', 'Shift+Insert pastes': 'Shift+Insert で貼り付け', 'Ctrl+Insert copies': 'Ctrl+Insert でコピー',
   'Ctrl+Break sends a break (Ctrl+C)': 'Ctrl+Break でブレーク (Ctrl+C) を送る',
+
+  // ----- help search -----
+  'Search Help': 'ヘルプを検索', 'Search help': 'ヘルプを検索', 'Type a keyword, for example: tunnel, log or font': 'キーワードを入力 (例: トンネル、ログ、フォント)',
+  'Menu commands': 'メニュー コマンド', 'Help topics': 'ヘルプ トピック', 'All help topics': 'すべてのヘルプ トピック', 'Results': '結果',
+  'Nothing matches. Try another word.': '一致するものがありません。別の言葉で試してください。',
+  'Connect to a server': 'サーバーに接続する',
+  'Use Quick Connect to type a host name, port and user name, or type user@host in the connect bar and press Enter. Tick "Save session" to keep it in the Session Manager.':
+    'クイック接続でホスト名、ポート、ユーザー名を入力するか、接続バーに user@host と入力して Enter を押します。「セッションを保存」にチェックを入れると、セッション マネージャーに残ります。',
+  'Save and organize sessions': 'セッションを保存して整理する',
+  'The Session Manager lists saved sessions in folders. Double-click a session to connect, drag it to another folder, or right-click it to change its properties, rename, duplicate or delete it.':
+    'セッション マネージャーには、保存したセッションがフォルダーごとに表示されます。ダブルクリックで接続、ドラッグで別のフォルダーへ移動、右クリックでプロパティの変更、名前の変更、複製、削除ができます。',
+  'Passwords and public keys': 'パスワードと公開鍵',
+  'Each session lists the sign-in methods to try in order. Pick a key file on the Authentication page, or create and manage keys in the Key Manager. Saved passwords are encrypted by your operating system.':
+    'セッションごとに、試すサインイン方法を順番に指定します。鍵ファイルは [認証] ページで選ぶか、キー マネージャーで作成・管理します。保存したパスワードは OS によって暗号化されます。',
+  'SSH agent and agent forwarding': 'SSH エージェントとエージェント転送',
+  'The built-in agent holds unlocked keys for the whole app. Turn on agent forwarding for a session to use those keys on the server you connect to.':
+    '内蔵エージェントは、ロックを解除した鍵をアプリ全体で保持します。セッションでエージェント転送をオンにすると、接続先のサーバーでもその鍵を使えます。',
+  'Trusted host keys': '信頼済みホスト キー',
+  'The first time you connect, the app shows the server\'s fingerprint and asks whether to trust it. A changed key is refused until you remove the old one in Trusted Host Keys.':
+    '初めて接続するときは、サーバーのフィンガープリントを表示して信頼するかどうかを確認します。キーが変わった場合は、[信頼済みホスト キー] で古いキーを削除するまで接続を拒否します。',
+  'Port forwarding and tunnels': 'ポート転送とトンネル',
+  'Add local, remote or dynamic (SOCKS) forwards on a session\'s Port Forwarding page. They start when the session connects and stop when it closes.':
+    'セッションの [ポート転送] ページで、ローカル、リモート、ダイナミック (SOCKS) 転送を追加します。セッションの接続時に開始し、終了時に停止します。',
+  'Jump hosts and proxies': '踏み台ホストとプロキシ',
+  'On a session\'s Proxy page, connect through another saved session (a jump host) or through a SOCKS or HTTP proxy. This works for every network protocol.':
+    'セッションの [プロキシ] ページで、保存済みの別のセッション (踏み台ホスト) や SOCKS / HTTP プロキシを経由して接続できます。すべてのネットワーク プロトコルで使えます。',
+  'Transfer files with SFTP': 'SFTP でファイルを転送する',
+  'Open an SFTP tab for the current session to browse the server\'s files. Drag files between the two panes or from your desktop to upload them. FTP and FTPS sessions open the same browser.':
+    '現在のセッションの SFTP タブを開くと、サーバーのファイルを参照できます。2 つのペイン間やデスクトップからファイルをドラッグしてアップロードします。FTP / FTPS のセッションも同じブラウザーで開きます。',
+  'ZMODEM, XMODEM, YMODEM and Kermit': 'ZMODEM、XMODEM、YMODEM、Kermit',
+  'Run rz or sz on the server and the transfer starts by itself, or use the Transfer menu. Received files go to the download folder set in Transfer Options.':
+    'サーバーで rz または sz を実行すると転送が自動で始まります。[転送] メニューからも使えます。受信したファイルは [転送のオプション] で設定したダウンロード フォルダーに保存されます。',
+  'Log a session to a file': 'セッションをファイルに記録する',
+  'Start or stop logging from the Tools menu. Set the file name and what to log on a session\'s Logging page; relative names go in the logs folder in your Documents.':
+    'ログの開始と停止は [ツール] メニューから行います。ファイル名と記録内容はセッションの [ログ] ページで設定します。相対パスはドキュメント内のログ フォルダーに保存されます。',
+  'Run scripts': 'スクリプトを実行する',
+  'Scripts written in JavaScript or Python can send text, wait for prompts and read the screen. Run one from the Tools menu, or record your typing as a new script.':
+    'JavaScript や Python のスクリプトで、テキストの送信、プロンプトの待機、画面の読み取りができます。[ツール] メニューから実行するか、入力を記録して新しいスクリプトにします。',
+  'Button bar and saved commands': 'ボタン バーと保存したコマンド',
+  'Buttons send text or run a script with one click. Keep longer commands in the Command Manager and send them from the picker.':
+    'ボタンはワンクリックでテキストを送信したりスクリプトを実行したりします。長いコマンドはコマンド マネージャーに保存して、一覧から送信します。',
+  'Send to several sessions at once': '複数のセッションに同時に送信する',
+  'The Command Window lets you type a whole line before sending it. Choose "All sessions" as the target to send it to every open session at once.':
+    'コマンド ウィンドウでは、1 行を入力してから送信できます。送信先に「すべてのセッション」を選ぶと、開いているすべてのセッションに同時に送信します。',
+  'Highlight keywords': 'キーワードを強調表示する',
+  'Keyword Highlighting colors words such as "error" in every session. Highlight a Word marks one word in the current tab only.':
+    'キーワードの強調表示は、「error」などの単語をすべてのセッションで色分けします。[単語を強調表示] は現在のタブだけで 1 つの単語を目立たせます。',
+  'Find text in the scrollback': 'スクロールバック内のテキストを検索する',
+  'Find searches the current tab\'s screen and scrollback. Clear Scrollback empties it.':
+    '検索は現在のタブの画面とスクロールバックを対象にします。[スクロールバックを消去] で中身を空にします。',
+  'Keyboard mapping': 'キー マッピング',
+  'Key Mapping changes what a key sends, for example Backspace or Alt as Meta. Menu shortcuts are listed next to each command in this search.':
+    'キー マッピングでは、Backspace や Alt を Meta として扱うなど、キーが送る内容を変更します。メニューのショートカットは、この検索の各コマンドの横に表示されます。',
+  'Colors, fonts and language': '色、フォント、言語',
+  'Appearance sets the terminal color scheme, the app theme and the interface language. Font, font size, spacing and colors for one session are on its Terminal page; Default Session sets them for new sessions.':
+    '[外観] では端末の配色、アプリのテーマ、表示言語を設定します。セッションごとのフォント、フォント サイズ、間隔、配色は [端末] ページで、新しいセッションの既定値は [既定のセッション] で設定します。',
+  'Tabs and tiled layouts': 'タブと並べて表示',
+  'Show sessions as tabs or tile them side by side, stacked or in a grid from the View menu. Save the open tabs as a workspace to open them all again later.':
+    '[表示] メニューで、セッションをタブ表示にするか、左右・上下・グリッドに並べて表示します。開いているタブをワークスペースとして保存すると、後でまとめて開き直せます。',
+  'Telnet, serial and other connections': 'Telnet、シリアルなどの接続',
+  'Choose the protocol on a session\'s Connection page: SSH2, Telnet, RLogin, Raw TCP, Serial, Local shell, Remote Desktop, TN3270 or FTP.':
+    'プロトコルはセッションの [接続] ページで選びます: SSH2、Telnet、RLogin、Raw TCP、シリアル、ローカル シェル、リモート デスクトップ、TN3270、FTP。',
+  'Master password and locking': 'マスター パスワードとロック',
+  'A master password protects saved passwords with a password of your own. Lock a tab or all tabs to stop typing into them until you unlock them.':
+    'マスター パスワードは、保存したパスワードを自分で決めたパスワードで保護します。タブまたはすべてのタブをロックすると、ロックを解除するまで入力できなくなります。',
+  'Import and export settings': '設定のインポートとエクスポート',
+  'Export saves your sessions and settings to a file without passwords. Import reads such a file, or your OpenSSH config, on another computer.':
+    'エクスポートでは、セッションと設定をパスワードを除いてファイルに保存します。インポートでは、そのファイルや OpenSSH の設定を別のコンピューターで読み込みます。',
+  'Command line': 'コマンド ライン',
+  'The keysgate command lists sessions, runs a command or script over SSH and copies files with SFTP, using your saved sessions, without opening a window.':
+    'keysgate コマンドは、保存したセッションを使って、ウィンドウを開かずにセッションの一覧表示、SSH でのコマンドやスクリプトの実行、SFTP でのファイルのコピーを行います。',
+  'Portable mode': 'ポータブル モード',
+  'Put a file named "portable" next to the program to keep settings in a "data" folder beside it. Open Settings Folder shows where settings are kept.':
+    'プログラムと同じ場所に「portable」という名前のファイルを置くと、設定がその横の「data」フォルダーに保存されます。[設定フォルダーを開く] で保存場所を確認できます。',
+  'Updates': '更新',
+  'Check for Updates looks for a newer release and asks before downloading it.':
+    '[更新の確認] は新しいリリースを探し、ダウンロードする前に確認します。',
 };
