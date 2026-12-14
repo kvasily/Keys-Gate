@@ -6,6 +6,7 @@ const api: SkrtApi = {
   saveSessions: (tree) => ipcRenderer.invoke('sessions:save', tree),
   encryptSecret: (plain) => ipcRenderer.invoke('secret:encrypt', plain),
   chooseKeyFile: () => ipcRenderer.invoke('dialog:key-file'),
+  listSerialPorts: () => ipcRenderer.invoke('serial:list'),
   appInfo: () => ipcRenderer.invoke('app:info'),
 
   open: (session, cols, rows) => ipcRenderer.invoke('conn:open', session, cols, rows),

@@ -107,7 +107,7 @@ export function filterTree(folder: FolderNode, query: string): FolderNode {
   for (const c of folder.children) {
     if (c.type === 'session') {
       const s = c.session;
-      if ([s.name, s.host, s.username].some((v) => v.toLowerCase().includes(q))) children.push(c);
+      if ([s.name, s.host, s.username, s.serial?.path ?? ''].some((v) => v.toLowerCase().includes(q))) children.push(c);
     } else {
       const sub = filterTree(c, q);
       if (sub.children.length || c.name.toLowerCase().includes(q)) children.push(sub);

@@ -2,17 +2,19 @@ import { app, BrowserWindow, dialog, ipcMain, Menu, safeStorage, shell, type Men
 import { randomUUID } from 'node:crypto';
 import { join } from 'node:path';
 import type { MenuAction } from '../shared/api';
-import type { SessionConfig, SessionTree } from '../shared/types';
+import type { HostKeyDecision, SessionConfig, SessionTree } from '../shared/types';
 import { KnownHostsStore } from './knownHostsStore';
 import { SessionStore } from './sessionStore';
-import { SshConnection, type ConnectionHost, type HostKeyDecision } from './sshConnection';
+import type { Connection, ConnectionHost } from './connection';
+import { createConnection } from './connectionFactory';
+import { listSerialPorts } from './serialConnection';
 
 const APP_NAME = 'SecureKeyRT';
 app.setName(APP_NAME);
 
 let sessions: SessionStore;
 let knownHosts: KnownHostsStore;
-const connections = new Map<string, { conn: SshConnection; owner: WebContents }>();
+const connections = new Map<string, { conn: Connection; owner: WebContents }>();
 const pending = new Map<string, (answer: unknown) => void>();
 
 function ask<T>(owner: WebContents, channel: string, payload: { requestId: string }): Promise<T> {
@@ -61,11 +63,12 @@ function registerIpc(): void {
     });
     return r.canceled ? null : r.filePaths[0];
   });
+  ipcMain.handle('serial:list', () => listSerialPorts().catch(() => []));
   ipcMain.handle('app:info', () => ({ name: APP_NAME, version: app.getVersion(), platform: process.platform }));
 
   ipcMain.handle('conn:open', (e, session: SessionConfig, cols: number, rows: number) => {
     const id = randomUUID();
-    const conn = new SshConnection(id, session, hostFor(e.sender), { cols, rows });
+    const conn = createConnection(id, session, hostFor(e.sender), { cols, rows });
     connections.set(id, { conn, owner: e.sender });
     conn.connect();
     return id;
@@ -95,7 +98,7 @@ function buildMenu(): void {
         { label: 'New Session...', click: act('new-session') },
         { type: 'separator' },
         { label: 'Reconnect', accelerator: 'Alt+R', click: act('reconnect') },
-        { label: 'Duplicate Tab', accelerator: 'CmdOrCtrl+Shift+T', click: act('duplicate-tab') },
+        { label: 'Clone Session', accelerator: 'CmdOrCtrl+Shift+T', click: act('duplicate-tab') },
         { label: 'Close Tab', accelerator: 'CmdOrCtrl+Shift+W', click: act('close-tab') },
         { type: 'separator' },
         isMac ? { role: 'close' } : { role: 'quit', label: 'E&xit' },
@@ -118,6 +121,11 @@ function buildMenu(): void {
         { label: 'Zoom In', accelerator: 'CmdOrCtrl+=', click: act('zoom-in') },
         { label: 'Zoom Out', accelerator: 'CmdOrCtrl+-', click: act('zoom-out') },
         { label: 'Actual Size', accelerator: 'CmdOrCtrl+0', click: act('zoom-reset') },
+        { type: 'separator' },
+        { label: 'Tabbed', accelerator: 'Alt+1', click: act('layout-tabs') },
+        { label: 'Tile Side by Side', accelerator: 'Alt+2', click: act('layout-tile-v') },
+        { label: 'Tile Stacked', accelerator: 'Alt+3', click: act('layout-tile-h') },
+        { label: 'Tile Grid', accelerator: 'Alt+4', click: act('layout-grid') },
         { type: 'separator' },
         { role: 'togglefullscreen' },
         { role: 'toggleDevTools' },

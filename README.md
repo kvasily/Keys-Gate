@@ -4,7 +4,7 @@ A free, open-source, cross-platform SSH and terminal client with a session manag
 
 ![SecureKeyRT connected to a session](docs/screenshot.png)
 
-> **Status:** early development (Phase 1). Expect breaking changes.
+> **Status:** early development (Phase 2). Expect breaking changes.
 
 ## Features
 
@@ -12,7 +12,9 @@ Available now:
 
 - **Session manager**: folders, saved sessions, filter, drag and drop, rename, duplicate, context menu, keyboard navigation
 - **Quick Connect**: connect without saving, or save in one step
-- **Tabbed SSH2 sessions** with reconnect, duplicate tab, drag-to-reorder tabs and status indicators
+- **Protocols**: SSH2, Telnet (with terminal type and window size negotiation), RLogin, and Serial (baud rate, data bits, parity, stop bits, flow control, port discovery)
+- **Tabbed sessions** with reconnect, clone session, drag-to-reorder tabs and status indicators
+- **Tiled layouts**: show every open session at once side by side, stacked, or in a grid (Alt+1 to Alt+4)
 - **Terminal emulation** via xterm.js: xterm/VT100/VT220/ANSI, 256 and true color, mouse reporting, scrollback search, clickable links, zoom
 - **Authentication**: public key (with passphrase prompt), keyboard-interactive, password, SSH agent (Pageant on Windows), in a per-session order
 - **Host key verification** (trust on first use) with a loud warning when a key changes
@@ -22,12 +24,14 @@ Available now:
 
 | Phase | Scope |
 | --- | --- |
-| 1 | Session manager, tabbed SSH2 terminal *(this release)* |
-| 2 | Telnet, RLogin, Serial; tiled and split sessions; clone session |
+| 1 | Session manager, tabbed SSH2 terminal *(done)* |
+| 2 | Telnet, RLogin, Serial; tiled sessions; clone session *(this release)* |
 | 3 | Key manager (generate/import keys, agent forwarding); local, remote and dynamic port forwarding |
 | 4 | SFTP tab and drag-and-drop file transfer |
 | 5 | Button bar, command window (send to one or all tabs), session logging, keyword highlighting |
 | 6 | Scripting API, themes, settings import and export |
+
+RLogin servers usually only accept clients from a reserved source port (below 1024). SecureKeyRT tries one first, which works on Windows or with elevated rights, and falls back to a normal port otherwise.
 
 SSH1 is intentionally not supported: the protocol is broken and no maintained library implements it.
 
@@ -57,6 +61,8 @@ node scripts/dev-ssh-server.mjs
 | Copy / paste | Ctrl+Shift+C / Ctrl+Shift+V (or right-click) |
 | Find in scrollback | Ctrl+Shift+F |
 | Close tab | Ctrl+Shift+W |
+| Clone session | Ctrl+Shift+T |
+| Tabbed / side by side / stacked / grid | Alt+1 / Alt+2 / Alt+3 / Alt+4 |
 
 ## Development
 
@@ -68,7 +74,7 @@ npm run dist      # build installers with electron-builder
 
 Layout:
 
-- `src/main` Electron main process: window, menus, IPC, session storage, SSH connections
+- `src/main` Electron main process: window, menus, IPC, session storage, and one connection class per protocol behind a common `Connection` interface
 - `src/preload` the narrow, typed bridge the UI is allowed to use
 - `src/renderer` the UI: session manager, tabs, dialogs, terminal
 - `src/shared` types and pure logic shared by both sides

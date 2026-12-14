@@ -1,0 +1,72 @@
+// The common shape of every connection type, and the host callbacks they report through.
+// Electron-free so connections can be tested in plain Node.
+import type { KnownHosts } from '../shared/knownHosts';
+import type { ConnectionStatus, CredentialPrompt, HostKeyDecision, HostKeyPrompt, SessionConfig } from '../shared/types';
+
+export interface ConnectionHost {
+  knownHosts(): KnownHosts;
+  trustHostKey(host: string, port: number, keyType: string, fingerprint: string): void;
+  askHostKey(prompt: HostKeyPrompt): Promise<HostKeyDecision>;
+  /** Resolves with one answer per prompt, or null if the user cancelled. */
+  askCredentials(prompt: CredentialPrompt): Promise<string[] | null>;
+  decryptPassword(encrypted: string): string | null;
+  onData(connectionId: string, data: Uint8Array): void;
+  onStatus(connectionId: string, status: ConnectionStatus, message?: string): void;
+}
+
+export interface Connection {
+  readonly id: string;
+  connect(): void;
+  write(data: string): void;
+  resize(cols: number, rows: number): void;
+  close(): void;
+}
+
+/** Shared status bookkeeping: exactly one final status (disconnected or error) is reported. */
+export abstract class BaseConnection implements Connection {
+  protected closedByUser = false;
+  protected opened = false;
+  private ended = false;
+  protected cols: number;
+  protected rows: number;
+
+  constructor(
+    readonly id: string,
+    protected readonly session: SessionConfig,
+    protected readonly host: ConnectionHost,
+    size?: { cols: number; rows: number },
+  ) {
+    this.cols = size?.cols ?? session.terminal.cols;
+    this.rows = size?.rows ?? session.terminal.rows;
+  }
+
+  abstract connect(): void;
+  abstract write(data: string): void;
+  abstract close(): void;
+
+  resize(cols: number, rows: number): void {
+    this.cols = cols;
+    this.rows = rows;
+  }
+
+  protected connecting(message: string): void {
+    this.host.onStatus(this.id, 'connecting', message);
+  }
+
+  protected connected(message: string): void {
+    this.opened = true;
+    this.host.onStatus(this.id, 'connected', message);
+  }
+
+  protected data(bytes: Uint8Array): void {
+    if (bytes.length) this.host.onData(this.id, bytes);
+  }
+
+  /** Reports the final status once. An error after a user-initiated close counts as a disconnect. */
+  protected finish(error?: string): void {
+    if (this.ended) return;
+    this.ended = true;
+    if (error && !this.closedByUser) this.host.onStatus(this.id, 'error', error);
+    else this.host.onStatus(this.id, 'disconnected', this.opened ? 'Connection closed.' : 'Disconnected.');
+  }
+}
