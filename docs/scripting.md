@@ -37,6 +37,24 @@ The script body runs as an `async` function, so you can use `await` at the top l
 | `tab.send(text)`, `tab.sendLine(text)`, `tab.waitFor(textOrRegex, timeoutMs?)`, `tab.screen()` | As above, for that tab. Output is collected for every tab in the window from the moment the script starts. |
 | `await tab.disconnect()` / `await skrt.disconnect()` | Disconnects that tab / the script's own tab. A `waitFor` on a tab that disconnects throws. |
 
+### SFTP
+
+For SSH2 sessions, `skrt.sftp` (and `tab.sftp` for another tab) works with files on the server over the same connection. Paths on the server are absolute or relative to your home folder there.
+
+| Call | What it does |
+| --- | --- |
+| `await skrt.sftp.list(path)` | Lists a folder: `[{ name, type, size, modified, mode }]`, where `type` is `file`, `dir`, `link` or `other`. |
+| `await skrt.sftp.upload(localPath, remotePath)` | Copies a file from this computer to the server. |
+| `await skrt.sftp.download(remotePath, localPath)` | Copies a file from the server to this computer. |
+| `await skrt.sftp.mkdir(path)` / `remove(path)` / `rename(from, to)` | Makes a folder, deletes a file or folder (with what is inside), or renames. |
+| `await skrt.sftp.exists(path)` / `stat(path)` / `realpath(path)` | Checks a path, returns `{ size, modified, mode, isDirectory }`, or the absolute path. |
+
+```js
+// Back up a device's config file with the date in its name.
+const day = new Date().toISOString().slice(0, 10);
+await skrt.sftp.download('/etc/app/config.yaml', `C:/backups/${skrt.session.host}-${day}.yaml`);
+```
+
 ### Clipboard and files
 
 | Call | What it does |

@@ -100,6 +100,14 @@ export class ProductivityUi {
     await this.save();
   }
 
+  get autoLockMinutes(): number {
+    return this.settings?.autoLockMinutes ?? 0;
+  }
+
+  get checkUpdates(): boolean {
+    return !!this.settings?.checkUpdates;
+  }
+
   get restoreTabs(): boolean {
     return !!this.settings?.restoreTabs;
   }
@@ -378,7 +386,7 @@ export class ProductivityUi {
 
   async editTerminalOptions(): Promise<void> {
     const b = { ...this.behavior };
-    const result = await modal<{ b: TerminalBehavior; restore: boolean } | null>((done) => {
+    const result = await modal<{ b: TerminalBehavior; restore: boolean; updates: boolean; autoLock: number } | null>((done) => {
       const check = (v: boolean) => h('input', { type: 'checkbox', checked: v });
       const sel = <T extends string>(pairs: [T, string][], v: T) => h('select', {}, ...pairs.map(([k, l]) => h('option', { value: k, selected: k === v }, l)));
       const alt = check(b.altSendsMeta);
@@ -391,9 +399,13 @@ export class ProductivityUi {
       const cursor = sel([['block', 'Block'], ['underline', 'Underline'], ['bar', 'Bar']], b.cursorStyle);
       const blink = check(b.cursorBlink);
       const restore = check(this.restoreTabs);
+      const updates = check(this.checkUpdates);
+      const autoLock = sel([['0', 'Off'], ['5', 'After 5 minutes'], ['10', 'After 10 minutes'], ['15', 'After 15 minutes'], ['30', 'After 30 minutes'], ['60', 'After 1 hour']], String(this.autoLockMinutes));
       const row = (label: string, field: HTMLElement, note?: string) => [h('label', {}, label), note ? h('div', { class: 'inline' }, field, h('span', {}, note)) : field];
       const ok = () => done({
         restore: restore.checked,
+        updates: updates.checked,
+        autoLock: Number(autoLock.value),
         b: {
           altSendsMeta: alt.checked, copyOnSelect: copySel.checked, rightClick: right.value as TerminalBehavior['rightClick'],
           middleClickPaste: middle.checked, confirmMultilinePaste: confirmPaste.checked, wordSeparators: words.value,
@@ -413,7 +425,10 @@ export class ProductivityUi {
           ...row('Bell', bell),
           ...row('Cursor', cursor),
           ...row('', blink, 'Blinking cursor'),
-          ...row('Startup', restore, 'Reopen the tabs that were open when the app closed'))),
+          ...row('Startup', restore, 'Reopen the tabs that were open when the app closed'),
+          ...row('', updates, 'Check for a new version when the app starts'),
+          ...row('Auto lock', autoLock),
+          h('span', {}), h('span', { class: 'muted small' }, 'Locks every tab after that long without keyboard or mouse use (needs a master or lock password; File > Lock All Tabs sets one).'))),
         h('div', { class: 'dlg-foot' },
           h('button', { class: 'btn', onclick: () => done(null) }, 'Cancel'),
           h('button', { class: 'btn primary', onclick: ok }, 'OK')),
@@ -422,6 +437,8 @@ export class ProductivityUi {
     if (!result) return;
     this.settings.behavior = result.b;
     this.settings.restoreTabs = result.restore;
+    this.settings.checkUpdates = result.updates;
+    this.settings.autoLockMinutes = result.autoLock;
     await this.save();
     this.onBehaviorChange();
   }

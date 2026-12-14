@@ -19,6 +19,10 @@ import { LAUNCH_HELP, parseLaunchArgs } from '../shared/launchArgs';
 import { SessionLogger } from './sessionLogger';
 import { ScriptRun } from './scriptRunner';
 import { sshCatalog } from './sshCatalog';
+import { LockPassword } from './lockPassword';
+import { checkForUpdates } from './updater';
+import { chooseDataDir } from '../shared/portable';
+import { runSftpOp, type ScriptSftpOp } from './scriptSftp';
 import { ScriptRecorder } from '../shared/scriptRecorder';
 import { LoginStore, SettingsStore, WorkspaceStore } from './settingsStore';
 import { stripSecrets, type Workspace } from '../shared/terminalPrefs';
@@ -111,6 +115,7 @@ function decryptSecret(enc: string): string | null {
 // ---------- master password ----------
 
 let vault: SecretVault;
+let lockPassword: LockPassword;
 let vaultPath: string;
 
 function loadVault(): SecretVault {
@@ -246,6 +251,8 @@ function newId(prefix: string): string {
 }
 
 function logDir(): string {
+  // A portable copy keeps its logs with its settings.
+  if (isPortable) return join(app.getPath('userData'), 'Logs');
   return join(app.getPath('documents'), 'SecureKeyRT Logs');
 }
 
@@ -292,6 +299,12 @@ function startScript(id: string, path: string): Result<string> {
       return r.id;
     },
     disconnect: (cid) => inWindow(cid)?.conn.close(),
+    sftp: async (op, args, cid = id) => {
+      const c = inWindow(cid);
+      if (!c) throw new Error('That tab is not connected.');
+      if (!(c.conn instanceof SshConnection)) throw new Error('SFTP needs an SSH2 session.');
+      return runSftpOp(await c.conn.sftpChannel(), op as ScriptSftpOp, args);
+    },
     clipboardRead: () => clipboard.readText(),
     clipboardWrite: (text) => clipboard.writeText(text),
     prompt: async (message, secret) => {
@@ -452,6 +465,15 @@ function registerIpc(): void {
   ipcMain.handle('sessions:save', (_e, tree: SessionTree) => sessions.save(tree));
   ipcMain.handle('secret:encrypt', (_e, plain: string) => vault.encrypt(plain));
   ipcMain.handle('links:register', () => registerLinkHandler());
+  ipcMain.handle('lock:status', () => ({ hasPassword: vault.hasMaster || lockPassword.isSet, usesMaster: vault.hasMaster }));
+  ipcMain.handle('lock:set', (_e, password: string) => wrap(() => {
+    if (vault.hasMaster) throw new Error('Tabs unlock with your master password.');
+    if (lockPassword.isSet) throw new Error('A lock password is already set.');
+    lockPassword.set(password);
+  }));
+  ipcMain.handle('lock:verify', (_e, password: string) => lockPassword.verify(password, vault.hasMaster ? (p) => vault.verify(p) : undefined));
+  ipcMain.handle('updates:check', (e, quiet: boolean) => checkForUpdates(BrowserWindow.fromWebContents(e.sender), { quiet, portable: isPortable }));
+  ipcMain.handle('app:data-dir', () => ({ dir: app.getPath('userData'), reason: dataDirChoice?.reason ?? 'default', logs: logDir() }));
   ipcMain.handle('vault:status', () => ({ hasMaster: vault.hasMaster, locked: vault.locked, keychain: safeStorage.isEncryptionAvailable() }));
   ipcMain.handle('vault:unlock', (_e, password: string) => vault.unlock(password));
   ipcMain.handle('vault:lock', () => { vault.lock(); });
@@ -624,6 +646,9 @@ function buildMenu(): void {
         { label: 'Import Sessions and Settings...', click: act('import-settings') },
         { label: 'Export Sessions and Settings...', click: act('export-settings') },
         { type: 'separator' },
+        { label: 'Lock Tab', click: act('lock-tab') },
+        { label: 'Lock All Tabs', accelerator: 'CmdOrCtrl+Alt+L', click: act('lock-all') },
+        { type: 'separator' },
         { label: 'Reconnect', accelerator: 'Alt+R', click: act('reconnect') },
         { label: 'Clone Session', accelerator: 'CmdOrCtrl+Shift+T', click: act('duplicate-tab') },
         { label: 'Close Tab', accelerator: 'CmdOrCtrl+Shift+W', click: act('close-tab') },
@@ -727,6 +752,8 @@ function buildMenu(): void {
       label: '&Help',
       submenu: [
         { label: 'Project Website', click: () => shell.openExternal('https://github.com/kvasily/SecureKeyRT') },
+        { label: 'Check for Updates...', click: () => void checkForUpdates(BrowserWindow.getFocusedWindow(), { quiet: false, portable: isPortable }) },
+        { label: 'Open Settings Folder', click: () => void shell.openPath(app.getPath('userData')) },
         { label: `About ${APP_NAME}`, click: act('about') },
       ],
     },
@@ -774,6 +801,22 @@ function createWindow(): void {
     if (p) setTimeout(() => deliverLaunch(p), 300);
   });
 }
+
+// ---------- settings folder (portable mode) ----------
+
+const dataDirChoice = chooseDataDir({
+  argv: process.argv,
+  env: process.env,
+  exeDir: process.env.PORTABLE_EXECUTABLE_DIR || (process.env.APPIMAGE ? dirname(process.env.APPIMAGE) : dirname(process.execPath)),
+  exists: existsSync,
+  join,
+  resolve,
+});
+if (dataDirChoice) {
+  mkdirSync(dataDirChoice.dir, { recursive: true });
+  app.setPath('userData', dataDirChoice.dir);
+}
+const isPortable = dataDirChoice?.reason === 'portable';
 
 // ---------- command line and links ----------
 
@@ -837,6 +880,7 @@ app.whenReady().then(() => {
   workspaces = new WorkspaceStore(join(data, 'workspaces.json'));
   vaultPath = join(data, 'vault.json');
   vault = loadVault();
+  lockPassword = new LockPassword(join(data, 'lock.json'));
   passphrases.setLifetime(settings.load().passphraseCacheMinutes);
   registerIpc();
   buildMenu();

@@ -20,7 +20,7 @@ export type MenuAction =
   | 'layout-tabs' | 'layout-tile-v' | 'layout-tile-h' | 'layout-grid' | 'layout-cycle'
   | TransferAction | 'cancel-transfer' | 'send-break' | 'transfer-options' | 'toggle-hex-view'
   | 'default-session' | 'bulk-edit' | 'command-manager' | 'command-picker' | 'active-sessions' | 'focus-connect-bar'
-  | 'quick-highlight' | 'clear-highlights' | 'master-password' | 'lock-vault' | 'pause-logging' | 'record-script' | 'register-links';
+  | 'quick-highlight' | 'clear-highlights' | 'lock-tab' | 'lock-all' | 'master-password' | 'lock-vault' | 'pause-logging' | 'record-script' | 'register-links';
 
 export type TransferAction =
   | 'zmodem-send' | 'xmodem-send' | 'xmodem-1k-send' | 'ymodem-send'
@@ -51,6 +51,12 @@ export interface SkrtApi {
   chooseKeyFile(): Promise<string | null>;
   listSerialPorts(): Promise<{ path: string; description: string }[]>;
   listShells(): Promise<import('./types').ShellInfo[]>;
+  lockStatus(): Promise<{ hasPassword: boolean; usesMaster: boolean }>;
+  setLockPassword(password: string): Promise<Result<void>>;
+  /** waitMs: too many wrong tries; wait before the next one. */
+  verifyLock(password: string): Promise<{ ok: boolean; waitMs?: number }>;
+  checkUpdates(quiet: boolean): Promise<void>;
+  dataDir(): Promise<{ dir: string; reason: 'default' | 'command-line' | 'environment' | 'portable'; logs: string }>;
   sshAlgorithms(): Promise<import('./sshAlgorithms').AlgorithmCatalog>;
   listKeys(): Promise<{ dirs: string[]; defaultDir: string; keys: KeyInfo[] }>;
   generateKey(req: GenerateKeyRequest): Promise<{ key?: KeyInfo; error?: string }>;
