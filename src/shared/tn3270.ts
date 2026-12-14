@@ -3,6 +3,7 @@
 // (Read Modified, Read Buffer, query replies). Drawn as ANSI text so a normal terminal tab shows it.
 // Pure, so testable; the telnet side is in src/main/tn3270Connection.ts.
 import { charToEbcdic, ebcdicToChar } from './ebcdic';
+import { DFT_BUFFER, SF_TRANSFER } from './indFile';
 
 export interface Model3270 { model: 2 | 3 | 4 | 5; rows: number; cols: number }
 export const MODELS: Model3270[] = [
@@ -66,6 +67,11 @@ export class Screen3270 {
   message = '';
   private aid = AID.none;
   private sa: CellAttr = NO_ATTR;
+
+  /** Handles file transfer structured fields (IND$FILE) while a transfer runs. */
+  dft: ((sf: Uint8Array) => Uint8Array | null) | null = null;
+  /** Extra text for the status line, such as file transfer progress. */
+  note = '';
 
   constructor(readonly model: Model3270 = MODELS[0]) {
     this.rows = model.rows;
@@ -274,6 +280,7 @@ export class Screen3270 {
         if (CMD.RB.includes(c)) reply = this.readBuffer(this.aid);
         else if (CMD.RM.includes(c) || CMD.RMA.includes(c)) reply = this.readModified(this.aid, CMD.RMA.includes(c));
       } else if (id === 0x03) this.clear((sf[1] & 0x80) !== 0); // Erase/Reset
+      else if (id === SF_TRANSFER) { const r = this.dft?.(sf); if (r) reply = r; } // IND$FILE
       else if (id === 0x40) { // Outbound 3270DS: partition, command, then a normal write
         const c = sf[2];
         const kind = CMD.EW.includes(c) ? 'ew' : CMD.EWA.includes(c) ? 'ewa' : CMD.W.includes(c) ? 'w' : null;
@@ -290,11 +297,12 @@ export class Screen3270 {
     const qr = (code: number, body: number[]) => [...be16(body.length + 4), 0x81, code, ...body];
     const m = this.model;
     const replies = [
-      qr(0x80, [0x80, 0x81, 0x86, 0x87, 0x88, 0xa6]), // summary
+      qr(0x80, [0x80, 0x81, 0x86, 0x87, 0x88, 0x95, 0xa6]), // summary
       qr(0x81, [0x01, 0x00, ...be16(m.cols), ...be16(m.rows), 0x01, 0x00, 0x0a, 0x02, 0xe5, 0x00, 0x02, 0x00, 0x6f, 0x09, 0x0c, ...be16(m.rows * m.cols)]), // usable area
       qr(0x86, [0x00, 0x08, 0x00, 0xf4, 0xf1, 0xf1, 0xf2, 0xf2, 0xf3, 0xf3, 0xf4, 0xf4, 0xf5, 0xf5, 0xf6, 0xf6, 0xf7, 0xf7]), // color
       qr(0x87, [0x04, 0x00, 0xf0, 0xf1, 0xf1, 0xf2, 0xf2, 0xf4, 0xf4]), // highlighting
       qr(0x88, [0x00, 0x01, 0x02]), // reply modes
+      qr(0x95, [0x00, 0x00, ...be16(DFT_BUFFER), ...be16(DFT_BUFFER), 0x01, 0x01]), // DDM: file transfer (IND$FILE)
       qr(0xa6, [0x00, 0x00, 0x0b, 0x01, 0x00, ...be16(80), ...be16(24), ...be16(m.cols), ...be16(m.rows)]), // implicit partition
     ];
     this.aid = AID.none;
@@ -479,7 +487,7 @@ export class Screen3270 {
   status(): string {
     const r = Math.floor(this.cursor / this.cols) + 1;
     const c = (this.cursor % this.cols) + 1;
-    const left = `4A  ${this.message || (this.locked ? 'X SYSTEM' : '')}`;
+    const left = `4A  ${this.message || (this.locked ? 'X SYSTEM' : '')}${this.note ? `  ${this.note}` : ''}`;
     const right = `${this.insert ? 'INS  ' : ''}${String(r).padStart(3, '0')}/${String(c).padStart(3, '0')}`;
     return left.padEnd(Math.max(left.length + 1, this.cols - right.length)) + right;
   }

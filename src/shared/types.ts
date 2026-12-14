@@ -120,6 +120,12 @@ export interface TerminalOptions {
   answerback?: string;
   /** Character encoding of the host's text, such as iso-8859-1 or shift_jis. Unset means UTF-8. */
   encoding?: string;
+  /** Line height as a multiple of the font's (1 to 2). Unset means 1. */
+  lineHeight?: number;
+  /** Extra space between letters, in pixels (0 to 10). Unset means 0. */
+  letterSpacing?: number;
+  /** Ask for passwords, passphrases and one-time codes in the terminal instead of a dialog. */
+  promptsInTerminal?: boolean;
 }
 
 export type ForwardType = 'local' | 'remote' | 'dynamic';

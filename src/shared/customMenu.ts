@@ -95,7 +95,7 @@ export const ACTION_CHOICES: [MenuAction, string][] = [
   ['quick-connect', 'Quick Connect'], ['connect-selected', 'Connect selected session'], ['new-local-shell', 'New local shell'],
   ['reconnect', 'Reconnect'], ['close-tab', 'Close tab'], ['duplicate-tab', 'Clone tab'], ['open-sftp', 'Open SFTP tab'],
   ['toggle-logging', 'Start or stop logging'], ['run-script', 'Run script...'], ['stop-script', 'Stop script'],
-  ['command-picker', 'Send saved command...'], ['send-break', 'Send break'], ['clear-scrollback', 'Clear scrollback'],
+  ['command-picker', 'Send saved command...'], ['send-break', 'Send break'], ['ind-file', 'Mainframe file transfer (IND$FILE)...'], ['clear-scrollback', 'Clear scrollback'],
   ['print-screen', 'Print screen'], ['find', 'Find'], ['lock-all', 'Lock all tabs'], ['layout-cycle', 'Next layout'],
   ['key-manager', 'Key Manager'], ['ssh-agent', 'SSH Agent'], ['host-keys', 'Trusted Host Keys'], ['active-sessions', 'Active sessions'],
   ['toggle-button-bar', 'Show or hide the button bar'], ['toggle-command-window', 'Show or hide the command window'],

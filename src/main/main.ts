@@ -24,6 +24,8 @@ import { Cli } from './cli';
 import { terminalIo } from './cliTerminal';
 import { RemoteFs, TransferQueue, listLocal, localMkdir, localRemove, localRename, localRoots } from './fileOps';
 import { SshConnection } from './sshConnection';
+import { Tn3270Connection } from './tn3270Connection';
+import type { IndFileOptions } from '../shared/indFile';
 import { isSafeName, type TransferRequest } from '../shared/sftp';
 import type { LaunchPayload, Result, ScriptConnectRequest } from '../shared/api';
 import { LAUNCH_HELP, parseLaunchArgs } from '../shared/launchArgs';
@@ -722,7 +724,12 @@ function registerIpc(): void {
     return conn.sendBreak ? conn.sendBreak() : 'This connection type has no break signal.';
   });
   ipcMain.handle('transfer:start', (e, id: string, action: TransferAction) => wrap(() => startTransfer(e.sender, id, action)));
-  ipcMain.handle('transfer:cancel', (_e, id: string) => transfers.get(id)?.cancel() ?? false);
+  ipcMain.handle('transfer:cancel', (_e, id: string) => {
+    const c = connections.get(id)?.conn;
+    if (c instanceof Tn3270Connection && c.cancelIndFile()) return true;
+    return transfers.get(id)?.cancel() ?? false;
+  });
+  ipcMain.handle('tn3270:transfer', (e, id: string, o: IndFileOptions) => wrap(() => startIndFile(e.sender, id, o)));
   ipcMain.on('transfer:open-folder', () => { const d = downloadDir(); mkdirSync(d, { recursive: true }); void shell.openPath(d); });
   ipcMain.on('conn:resize', (_e, id: string, cols: number, rows: number) => connections.get(id)?.conn.resize(cols, rows));
   ipcMain.on('conn:close', (_e, id: string) => connections.get(id)?.conn.close());
@@ -772,6 +779,29 @@ function tftpConfig(): TftpConfig {
 }
 
 /** Asks for the files involved, then starts the transfer. Returns false if the user cancelled. */
+/** IND$FILE in a TN3270 tab: asks for the local file, then types the host command. */
+async function startIndFile(owner: WebContents, id: string, o: IndFileOptions): Promise<boolean> {
+  const conn = connections.get(id)?.conn;
+  if (!(conn instanceof Tn3270Connection)) throw new Error('IND$FILE works in TN3270 tabs only.');
+  const win = BrowserWindow.fromWebContents(owner);
+  if (!win) return false;
+  let path: string | undefined;
+  if (o.direction === 'get') {
+    const base = o.hostFile.trim().replace(/^'|'$/g, '').split(/[\s/]+/).filter(Boolean).slice(0, 2).join('.').toLowerCase() || 'host-file';
+    const r = await dialog.showSaveDialog(win, { title: 'Save the host file as', defaultPath: join(downloadDir(), o.ascii ? `${base}.txt` : base) });
+    path = r.canceled ? undefined : r.filePath;
+  } else {
+    const r = await dialog.showOpenDialog(win, { title: 'Choose the file to send to the host', properties: ['openFile'] });
+    path = r.canceled ? undefined : r.filePaths[0];
+  }
+  if (!path) return false;
+  const file = path;
+  conn.startIndFile(o, file, (r) => {
+    if (!owner.isDestroyed()) owner.send('transfer:done', id, { protocol: 'IND$FILE', ok: r.ok, files: [file], error: r.message });
+  });
+  return true;
+}
+
 async function startTransfer(owner: WebContents, id: string, action: TransferAction): Promise<boolean> {
   const t = transfers.get(id);
   if (!t) throw new Error('This tab is not connected.');
@@ -931,6 +961,8 @@ function buildMenu(): void {
         { label: 'Receive YMODEM', click: act('ymodem-receive') },
         { label: 'Send Kermit...', click: act('kermit-send') },
         { label: 'Receive Kermit', click: act('kermit-receive') },
+        { type: 'separator' },
+        { label: 'Mainframe File Transfer (IND$FILE)...', click: act('ind-file') },
         { label: 'Cancel Transfer', click: act('cancel-transfer') },
         { type: 'separator' },
         { label: 'Send Break', accelerator: 'CmdOrCtrl+Shift+B', click: act('send-break') },

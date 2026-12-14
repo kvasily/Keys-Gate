@@ -1,7 +1,7 @@
 // Renderer entry: wires the toolbar, session manager, tabs, status bar and prompts together.
 import type { MenuAction } from '../shared/api';
 import { DEFAULT_PORTS, PROTOCOL_LABELS, newSession, type KeyInfo, type SessionConfig } from '../shared/types';
-import { alertDialog, chooseDialog, confirmDialog, credentialDialog, hostKeyDialog, sessionDialog, textDialog, type SessionDialogDeps } from './dialogs';
+import { alertDialog, chooseDialog, confirmDialog, credentialDialog, hostKeyDialog, indFileDialog, sessionDialog, textDialog, type SessionDialogDeps } from './dialogs';
 import { savedLoginsDialog } from './loginsUi';
 import { h, icon, uid } from './dom';
 import { keyManagerDialog } from './keyManager';
@@ -301,7 +301,12 @@ function productivityLayout(): void {
 
 api.onTransfer((p) => { const t = byConnection.get(p.connectionId); if (t instanceof SftpTab) t.onProgress(p); });
 api.onHostKeyPrompt(async (p) => api.answerHostKey(p.requestId, await hostKeyDialog(p)));
-api.onCredentialPrompt(async (p) => api.answerCredentials(p.requestId, await credentialDialog(p)));
+api.onCredentialPrompt(async (p) => {
+  const t = byConnection.get(p.connectionId);
+  const inline = t instanceof TerminalTab && t.session.terminal.promptsInTerminal && p.prompts.length > 0;
+  if (inline) activate(t);
+  api.answerCredentials(p.requestId, inline ? await t.readPrompts(p) : await credentialDialog(p));
+});
 
 // ---------- session dialogs ----------
 
@@ -818,6 +823,18 @@ async function runAction(action: MenuAction): Promise<void> {
       if (!t?.connectionId || t.status !== 'connected') { await alertDialog('File transfer', 'Connect a terminal tab first.'); return; }
       const r = await api.startTransfer(t.connectionId, action);
       if (!r.ok) await alertDialog('File transfer', r.error);
+      t.term.focus();
+      return;
+    }
+    case 'ind-file': {
+      const t = termTab();
+      if (!t?.connectionId || t.status !== 'connected' || t.session.protocol !== 'tn3270') { await alertDialog('Mainframe File Transfer', 'Connect a TN3270 tab first.'); return; }
+      const o = await indFileDialog();
+      if (o) {
+        const r = await api.indFileTransfer(t.connectionId, o);
+        if (!r.ok) await alertDialog('Mainframe File Transfer', r.error);
+        else if (r.value) setStatusText('IND$FILE transfer started. Progress shows on the 3270 status line.');
+      }
       t.term.focus();
       return;
     }

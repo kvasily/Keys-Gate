@@ -8,7 +8,8 @@ import { SearchAddon } from '@xterm/addon-search';
 import { WebLinksAddon } from '@xterm/addon-web-links';
 import { Terminal } from '@xterm/xterm';
 import { schemeById, toXtermTheme } from '../shared/themes';
-import { PROTOCOL_LABELS, reconnectDelay, sessionTarget, type ConnectionStatus, type SessionConfig } from '../shared/types';
+import { PROTOCOL_LABELS, reconnectDelay, sessionTarget, type ConnectionStatus, type CredentialPrompt, type SessionConfig } from '../shared/types';
+import { LineReader, promptText } from '../shared/linePrompt';
 import { DEFAULT_BEHAVIOR, findMapping, fontForColumns, webSearchLink, type KeyMapping, type TerminalBehavior } from '../shared/terminalPrefs';
 import { unescapeSendText } from '../shared/productivity';
 import { PrintCapture, printableText } from '../shared/printCapture';
@@ -25,6 +26,8 @@ export class TerminalTab {
   private readonly paneDot: HTMLSpanElement;
   private paneName!: HTMLSpanElement;
   readonly tabEl: HTMLDivElement;
+  /** Set while a sign-in prompt reads an answer in the terminal. */
+  private lineInput: ((data: string) => void) | null = null;
   connectionId: string | null = null;
   status: ConnectionStatus = 'disconnected';
   statusMessage = '';
@@ -80,6 +83,8 @@ export class TerminalTab {
     this.term = new Terminal({
       fontFamily: session.terminal.fontFamily,
       fontSize: session.terminal.fontSize,
+      lineHeight: session.terminal.lineHeight ?? 1,
+      letterSpacing: session.terminal.letterSpacing ?? 0,
       scrollback: session.terminal.scrollback,
       cursorBlink: true,
       allowProposedApi: true,
@@ -127,6 +132,7 @@ export class TerminalTab {
     this.tabEl.addEventListener('dblclick', () => events.onAction?.('rename-tab'));
 
     this.term.onData((d) => {
+      if (this.lineInput) return this.lineInput(d);
       if (this.locked) return;
       if (this.connectionId && this.status === 'connected') window.skrt.write(this.connectionId, translateKeys(this.emulation, d));
       else if (this.status === 'disconnected' || this.status === 'error') {
@@ -310,6 +316,36 @@ export class TerminalTab {
     this.updateLogBadge();
   }
 
+  /**
+   * Asks sign-in questions in the terminal: the title and instructions as the host sent them
+   * (so MFA QR codes keep their shape), then one line per prompt. Null when cancelled (Ctrl+C or Esc).
+   */
+  async readPrompts(p: CredentialPrompt): Promise<string[] | null> {
+    const t = this.term;
+    const intro = [p.title, p.instructions].filter((x) => x && x.trim()).map((x) => promptText(x.replace(/\s+$/, ''))).join('\r\n');
+    if (intro) t.write(`\r\n${intro}\r\n`);
+    const answers: string[] = [];
+    for (const q of p.prompts) {
+      t.write(promptText(q.prompt));
+      const value = await new Promise<string | null>((resolve) => {
+        const reader = new LineReader(q.echo);
+        this.lineInput = (d) => {
+          const r = reader.feed(d);
+          if (r.echo) t.write(r.echo);
+          if (r.done) { this.lineInput = null; resolve(r.done.value); }
+        };
+      });
+      if (value === null) return null;
+      answers.push(value);
+    }
+    return answers;
+  }
+
+  /** Stops a prompt in progress (the connection closed). */
+  cancelPrompt(): void {
+    this.lineInput?.('\x03');
+  }
+
   setRecording(connectionId: string | null): void {
     this.recording = connectionId;
     this.recBadge2.hidden = !connectionId;
@@ -335,6 +371,7 @@ export class TerminalTab {
     else if (status !== 'connected') this.connectedAt = null;
     const was = this.status;
     this.status = status;
+    if (status === 'disconnected' || status === 'error') this.cancelPrompt();
     this.statusMessage = message;
     this.dot.className = `dot ${status}`;
     this.paneDot.className = `dot ${status}`;
