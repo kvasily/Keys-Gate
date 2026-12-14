@@ -8,7 +8,7 @@ $ErrorActionPreference = 'Stop'
 Add-Type -TypeDefinition @'
 using System;
 using System.Runtime.InteropServices;
-public static class SkrtSspi {
+public static class KgSspi {
   [StructLayout(LayoutKind.Sequential)] struct SecHandle { public IntPtr Lower; public IntPtr Upper; }
   [StructLayout(LayoutKind.Sequential)] struct SecBuffer { public int cbBuffer; public int BufferType; public IntPtr pvBuffer; }
   [StructLayout(LayoutKind.Sequential)] struct SecBufferDesc { public int ulVersion; public int cBuffers; public IntPtr pBuffers; }
@@ -118,10 +118,10 @@ while ($null -ne ($line = [Console]::In.ReadLine())) {
   try {
     $m = ConvertFrom-Json $line
     switch ($m.op) {
-      'init' { $v = [SkrtSspi]::Init([string]$m.target) }
-      'step' { $v = [SkrtSspi]::Step([string]$m.token) }
-      'mic' { $v = [SkrtSspi]::Mic([string]$m.data) }
-      'close' { [SkrtSspi]::Close(); exit 0 }
+      'init' { $v = [KgSspi]::Init([string]$m.target) }
+      'step' { $v = [KgSspi]::Step([string]$m.token) }
+      'mic' { $v = [KgSspi]::Mic([string]$m.data) }
+      'close' { [KgSspi]::Close(); exit 0 }
     }
     [Console]::Out.WriteLine((ConvertTo-Json -Compress @{ value = $v }))
   } catch {

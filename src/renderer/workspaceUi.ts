@@ -8,7 +8,7 @@ import { h, uid } from './dom';
  * Resolves with the workspace to open, or null.
  */
 export function workspaceDialog(mode: 'open' | 'save', current: WorkspaceTab[], layout: string): Promise<Workspace | null> {
-  const api = window.skrt;
+  const api = window.kg;
   return modal<Workspace | null>((done) => {
     const body = h('div', { class: 'dlg-body' });
     const foot = h('div', { class: 'dlg-foot' });

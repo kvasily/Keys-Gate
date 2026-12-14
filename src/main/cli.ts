@@ -1,4 +1,4 @@
-// The headless command line (`securekeyrt --cli ...`, see shared/cliArgs.ts). Connects with the
+// The headless command line (`keysgate --cli ...`, see shared/cliArgs.ts). Connects with the
 // app's own connection classes and saved data, prints to stdout/stderr and returns an exit status.
 // Electron-free: main.ts passes in the stores, the secret decryption and the terminal I/O.
 import { randomUUID } from 'node:crypto';
@@ -69,7 +69,7 @@ export class Cli {
         case 'put': return await this.transfer('put', command.remote, command.local, opts);
       }
     } catch (err) {
-      this.io.err(`skrt: ${(err as Error).message}\n`);
+      this.io.err(`keysgate: ${(err as Error).message}\n`);
       return 1;
     }
   }
@@ -103,7 +103,7 @@ export class Cli {
 
   private session(spec: string, opts: CliOptions): SessionConfig {
     const s = this.resolve(spec, opts);
-    if (!s) throw new CliError(`No saved session or host called "${spec}". Try skrt list.`);
+    if (!s) throw new CliError(`No saved session or host called "${spec}". Try keysgate list.`);
     const blocked = sessionBlocked(s, this.deps.policy);
     if (blocked) throw new CliError(blocked);
     return applySessionPolicy(s, this.deps.policy);
@@ -263,7 +263,7 @@ export class Cli {
     const timer = c.timeoutSec > 0 ? setTimeout(() => { (run as ScriptRun | null)?.stop(`Timed out after ${c.timeoutSec} seconds.`); if (!run) finished(1); }, c.timeoutSec * 1000) : null;
     const status = await result;
     if (timer) clearTimeout(timer);
-    if (startError) this.io.err(`skrt: ${startError}\n`);
+    if (startError) this.io.err(`keysgate: ${startError}\n`);
     conn.close();
     return status;
   }

@@ -1,0 +1,18 @@
+#!/bin/sh
+# Runs the KeysGate command line (see `keysgate --help`). Set KEYSGATE_APP to the app's executable if
+# this script can't find it.
+DIR=$(cd "$(dirname "$0")" && pwd)
+FLAGS="--ozone-platform=headless --disable-gpu --log-level=3"
+if [ -n "$KEYSGATE_APP" ]; then
+  exec "$KEYSGATE_APP" $FLAGS --cli "$@"
+elif [ -x "$DIR/../node_modules/electron/dist/electron" ]; then
+  # A development checkout: run the built app with the Electron from node_modules.
+  exec "$DIR/../node_modules/electron/dist/electron" "$DIR/.." $FLAGS --cli "$@"
+elif [ -x "$DIR/../../MacOS/KeysGate" ]; then
+  exec "$DIR/../../MacOS/KeysGate" --disable-gpu --log-level=3 --cli "$@"
+elif [ -x "$DIR/../../keysgate" ]; then
+  exec "$DIR/../../keysgate" $FLAGS --cli "$@"
+else
+  echo "keysgate: can't find KeysGate. Set KEYSGATE_APP to its executable." >&2
+  exit 1
+fi

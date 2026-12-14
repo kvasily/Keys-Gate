@@ -6,7 +6,7 @@ index 0120779..6e9ddb2 100644
      }
    }
  
-+  // SecureKeyRT patch: sends an RFC 4335 break. Returns false if the
++  // KeysGate patch: sends an RFC 4335 break. Returns false if the
 +  // channel can't carry one.
 +  sendBreak(lengthMs = 500) {
 +    if (this.server)
@@ -31,7 +31,7 @@ index 7291c2c..51da061 100644
              });
            }
          },
-+        // SecureKeyRT patch: GSSAPI exchange (RFC 4462)
++        // KeysGate patch: GSSAPI exchange (RFC 4462)
 +        USERAUTH_GSSAPI: (p, type, data) => {
 +          if (!curAuth || curAuth.type !== 'gssapi-with-mic')
 +            return;
@@ -93,7 +93,7 @@ index 7291c2c..51da061 100644
              break;
            }
 +          case 'gssapi-with-mic': {
-+            // SecureKeyRT patch: { gssapi: { mechOid, step(token), complete,
++            // KeysGate patch: { gssapi: { mechOid, step(token), complete,
 +            // getMic(data) } }
 +            const { gssapi } = nextAuth;
 +            if (!gssapi || typeof gssapi.step !== 'function'
@@ -128,7 +128,7 @@ index 7302488..d69df6c 100644
 -      signature = convertSignature(signature, keyType);
 -      if (signature === false)
 -        throw new Error('Error while converting handshake signature');
-+      // SecureKeyRT patch: a signer may return the complete SSH signature
++      // KeysGate patch: a signer may return the complete SSH signature
 +      // blob ({ sshSignatureBlob }). Certificates sign with the base key's
 +      // algorithm name, and FIDO (sk-) keys add flags and a counter, so the
 +      // blob can't be built from `keyAlgo` and the raw signature here.
@@ -180,7 +180,7 @@ index 7302488..d69df6c 100644
      this._debug && this._debug('Outbound: Sending USERAUTH_REQUEST (none)');
      sendPacket(this, this._packetRW.write.finalize(packet));
    }
-+  // SecureKeyRT patch: GSSAPI user authentication (RFC 4462). The client
++  // KeysGate patch: GSSAPI user authentication (RFC 4462). The client
 +  // drives the security context; these only frame the messages.
 +  authGSSAPI(username, mechOid) {
 +    if (this._server)
@@ -230,7 +230,7 @@ index 7302488..d69df6c 100644
      );
      sendPacket(this, this._packetRW.write.finalize(packet));
    }
-+  // SecureKeyRT patch: RFC 4335 "break" channel request (no reply wanted).
++  // KeysGate patch: RFC 4335 "break" channel request (no reply wanted).
 +  breakRequest(chan, lengthMs) {
 +    if (this._server)
 +      throw new Error('Client-only method called in server mode');
@@ -259,7 +259,7 @@ index 24580be..5e3392b 100644
          break;
        }
 +      case 'gssapi-with-mic': {
-+        // SecureKeyRT patch: SSH_MSG_USERAUTH_GSSAPI_RESPONSE (string oid)
++        // KeysGate patch: SSH_MSG_USERAUTH_GSSAPI_RESPONSE (string oid)
 +        bufferParser.init(payload, 1);
 +        const oid = bufferParser.readString();
 +        bufferParser.clear();
@@ -275,7 +275,7 @@ index 24580be..5e3392b 100644
        string    response[num-responses] (ISO-10646 UTF-8)
      */
 +    if (self._authsQueue[0] === 'gssapi-with-mic') {
-+      // SecureKeyRT patch: SSH_MSG_USERAUTH_GSSAPI_TOKEN (string token)
++      // KeysGate patch: SSH_MSG_USERAUTH_GSSAPI_TOKEN (string token)
 +      bufferParser.init(payload, 1);
 +      const token = bufferParser.readString();
 +      bufferParser.clear();
@@ -290,7 +290,7 @@ index 24580be..5e3392b 100644
    },
  
    // Connection protocol -- generic ============================================
-+  // SecureKeyRT patch: SSH_MSG_USERAUTH_GSSAPI_ERROR and _ERRTOK
++  // KeysGate patch: SSH_MSG_USERAUTH_GSSAPI_ERROR and _ERRTOK
 +  64: (self, payload) => {
 +    bufferParser.init(payload, 1);
 +    bufferParser.readUInt32BE();

@@ -107,7 +107,7 @@ function host(answers: string[], cache?: PassphraseCache) {
 
 describe('install public key', () => {
   it('adds the key once, creating .ssh, and keeps existing lines', async () => {
-    const root = mkdtempSync(join(tmpdir(), 'skrt-home-'));
+    const root = mkdtempSync(join(tmpdir(), 'kg-home-'));
     const port = await server(root);
     const t = host(['s3cret']);
     const conn = new SshConnection('c', newSession({ id: 's', host: '127.0.0.1', port, username: 'alice', authMethods: ['password'] }), t.h, undefined, 'sftp');
@@ -134,13 +134,13 @@ describe('install public key', () => {
 
 describe('encrypted keys', () => {
   it('asks for a passphrase once, retries a wrong one, then uses the cache', { timeout: 30000 }, async () => {
-    const dir = mkdtempSync(join(tmpdir(), 'skrt-keys-'));
+    const dir = mkdtempSync(join(tmpdir(), 'kg-keys-'));
     mkdirSync(dir, { recursive: true });
     const pair = keyPair('ed25519', { passphrase: 'open sesame', cipher: 'aes256-ctr', rounds: 4 });
     const keyPath = join(dir, 'id_ed25519');
     writeFileSync(keyPath, pair.private);
     const pubBlob = Buffer.from(pair.public.split(' ')[1], 'base64');
-    const port = await server(mkdtempSync(join(tmpdir(), 'skrt-root-')), pubBlob);
+    const port = await server(mkdtempSync(join(tmpdir(), 'kg-root-')), pubBlob);
     const cache = new PassphraseCache(0);
     const session = newSession({ id: 's', host: '127.0.0.1', port, username: 'bob', authMethods: ['publickey'], privateKeyPath: keyPath });
 

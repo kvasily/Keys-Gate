@@ -14,7 +14,7 @@ export interface LaunchParse {
   errors: string[];
 }
 
-export const LAUNCH_HELP = `Usage: securekeyrt [options] [target...]
+export const LAUNCH_HELP = `Usage: keysgate [options] [target...]
   user@host[:port]        Connect with SSH2
   ssh://user@host:port    Connect with SSH2 (telnet:// and rlogin:// work too)
   -s, --session NAME      Open a saved session by name (repeatable)

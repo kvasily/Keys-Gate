@@ -3,7 +3,7 @@
 import { alertDialog, modal } from './dialogs';
 import { h, icon } from './dom';
 
-const api = window.skrt;
+const api = window.kg;
 
 export interface LockableTab {
   locked: boolean;

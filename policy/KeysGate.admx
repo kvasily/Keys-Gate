@@ -1,0 +1,79 @@
+<?xml version="1.0" encoding="utf-8"?>
+<policyDefinitions xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" revision="1.0" schemaVersion="1.0" xmlns="http://schemas.microsoft.com/GroupPolicy/2006/07/PolicyDefinitions">
+  <policyNamespaces>
+    <target prefix="keysgate" namespace="KeysGate.Policies" />
+    <using prefix="windows" namespace="Microsoft.Policies.Windows" />
+  </policyNamespaces>
+  <resources minRequiredRevision="1.0" />
+  <supportedOn>
+    <definitions>
+      <definition name="SUPPORTED_ANY" displayName="$(string.SUPPORTED_ANY)" />
+    </definitions>
+  </supportedOn>
+  <categories>
+    <category name="KeysGate" displayName="$(string.Category)" />
+  </categories>
+  <policies>
+    <policy name="DisableSavedPasswords" class="Both" displayName="$(string.DisableSavedPasswords)" explainText="$(string.DisableSavedPasswords_Help)" key="Software\Policies\KeysGate" valueName="DisableSavedPasswords">
+      <parentCategory ref="KeysGate" />
+      <supportedOn ref="SUPPORTED_ANY" />
+      <enabledValue><decimal value="1" /></enabledValue>
+      <disabledValue><decimal value="0" /></disabledValue>
+    </policy>
+    <policy name="DisableUpdateCheck" class="Both" displayName="$(string.DisableUpdateCheck)" explainText="$(string.DisableUpdateCheck_Help)" key="Software\Policies\KeysGate" valueName="DisableUpdateCheck">
+      <parentCategory ref="KeysGate" />
+      <supportedOn ref="SUPPORTED_ANY" />
+      <enabledValue><decimal value="1" /></enabledValue>
+      <disabledValue><decimal value="0" /></disabledValue>
+    </policy>
+    <policy name="StrictHostKeys" class="Both" displayName="$(string.StrictHostKeys)" explainText="$(string.StrictHostKeys_Help)" key="Software\Policies\KeysGate" valueName="StrictHostKeys">
+      <parentCategory ref="KeysGate" />
+      <supportedOn ref="SUPPORTED_ANY" />
+      <enabledValue><decimal value="1" /></enabledValue>
+      <disabledValue><decimal value="0" /></disabledValue>
+    </policy>
+    <policy name="BlockChangedHostKeys" class="Both" displayName="$(string.BlockChangedHostKeys)" explainText="$(string.BlockChangedHostKeys_Help)" key="Software\Policies\KeysGate" valueName="BlockChangedHostKeys">
+      <parentCategory ref="KeysGate" />
+      <supportedOn ref="SUPPORTED_ANY" />
+      <enabledValue><decimal value="1" /></enabledValue>
+      <disabledValue><decimal value="0" /></disabledValue>
+    </policy>
+    <policy name="DisableScripts" class="Both" displayName="$(string.DisableScripts)" explainText="$(string.DisableScripts_Help)" key="Software\Policies\KeysGate" valueName="DisableScripts">
+      <parentCategory ref="KeysGate" />
+      <supportedOn ref="SUPPORTED_ANY" />
+      <enabledValue><decimal value="1" /></enabledValue>
+      <disabledValue><decimal value="0" /></disabledValue>
+    </policy>
+    <policy name="DisableLocalShell" class="Both" displayName="$(string.DisableLocalShell)" explainText="$(string.DisableLocalShell_Help)" key="Software\Policies\KeysGate" valueName="DisableLocalShell">
+      <parentCategory ref="KeysGate" />
+      <supportedOn ref="SUPPORTED_ANY" />
+      <enabledValue><decimal value="1" /></enabledValue>
+      <disabledValue><decimal value="0" /></disabledValue>
+    </policy>
+    <policy name="DisablePortForwarding" class="Both" displayName="$(string.DisablePortForwarding)" explainText="$(string.DisablePortForwarding_Help)" key="Software\Policies\KeysGate" valueName="DisablePortForwarding">
+      <parentCategory ref="KeysGate" />
+      <supportedOn ref="SUPPORTED_ANY" />
+      <enabledValue><decimal value="1" /></enabledValue>
+      <disabledValue><decimal value="0" /></disabledValue>
+    </policy>
+    <policy name="DisableAgentForwarding" class="Both" displayName="$(string.DisableAgentForwarding)" explainText="$(string.DisableAgentForwarding_Help)" key="Software\Policies\KeysGate" valueName="DisableAgentForwarding">
+      <parentCategory ref="KeysGate" />
+      <supportedOn ref="SUPPORTED_ANY" />
+      <enabledValue><decimal value="1" /></enabledValue>
+      <disabledValue><decimal value="0" /></disabledValue>
+    </policy>
+    <policy name="Kiosk" class="Both" displayName="$(string.Kiosk)" explainText="$(string.Kiosk_Help)" key="Software\Policies\KeysGate" valueName="Kiosk">
+      <parentCategory ref="KeysGate" />
+      <supportedOn ref="SUPPORTED_ANY" />
+      <enabledValue><decimal value="1" /></enabledValue>
+      <disabledValue><decimal value="0" /></disabledValue>
+    </policy>
+    <policy name="AllowedProtocols" class="Both" displayName="$(string.AllowedProtocols)" explainText="$(string.AllowedProtocols_Help)" presentation="$(presentation.AllowedProtocols)" key="Software\Policies\KeysGate">
+      <parentCategory ref="KeysGate" />
+      <supportedOn ref="SUPPORTED_ANY" />
+      <elements>
+        <text id="AllowedProtocolsList" valueName="AllowedProtocols" required="true" />
+      </elements>
+    </policy>
+  </policies>
+</policyDefinitions>

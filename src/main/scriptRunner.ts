@@ -58,7 +58,7 @@ export interface ScriptSessionInfo {
 
 const MAX_BUFFER = 1024 * 1024;
 
-// The worker bootstraps the `skrt` API and runs the script body as an async function.
+// The worker bootstraps the `kg` API and runs the script body as an async function.
 const WORKER_SOURCE = `
 const { parentPort, workerData } = require('node:worker_threads');
 let seq = 0;
@@ -91,7 +91,7 @@ const tabCalls = (tid) => ({
   sftp: sftpCalls(tid),
 });
 const tabObject = (info) => Object.freeze({ ...info, ...tabCalls(info.id) });
-const skrt = Object.freeze({
+const kg = Object.freeze({
   session: Object.freeze(workerData.session),
   ...tabCalls(null),
   sleep: (ms) => new Promise((r) => setTimeout(r, Number(ms) || 0)),
@@ -122,11 +122,11 @@ const skrt = Object.freeze({
 const AsyncFunction = Object.getPrototypeOf(async function () {}).constructor;
 let fn;
 try {
-  fn = new AsyncFunction('skrt', 'console', workerData.code);
+  fn = new AsyncFunction('kg', 'console', workerData.code);
 } catch (e) {
   parentPort.postMessage({ op: 'done', error: 'Syntax error: ' + e.message });
 }
-if (fn) fn(skrt, { log, info: log, warn: log, error: log }).then(
+if (fn) fn(kg, { log, info: log, warn: log, error: log }).then(
   () => parentPort.postMessage({ op: 'done' }),
   (e) => parentPort.postMessage({ op: 'done', error: (e && e.message) || String(e) }),
 );
@@ -184,9 +184,9 @@ export function isPythonScript(name: string): boolean {
   return /\.pyw?$/i.test(name);
 }
 
-/** Interpreters to try, in order. SKRT_PYTHON names one explicitly. */
+/** Interpreters to try, in order. KEYSGATE_PYTHON names one explicitly. */
 export function pythonCandidates(env: NodeJS.ProcessEnv = process.env, platform = process.platform): string[] {
-  if (env.SKRT_PYTHON) return [env.SKRT_PYTHON];
+  if (env.KEYSGATE_PYTHON) return [env.KEYSGATE_PYTHON];
   return platform === 'win32' ? ['py', 'python', 'python3'] : ['python3', 'python'];
 }
 
@@ -206,7 +206,7 @@ function pythonRuntime(code: string, name: string, path: string | undefined, ses
   const start = (i: number): void => {
     if (stopped) return;
     if (i >= candidates.length) {
-      onExit('Python was not found. Install Python 3, or set SKRT_PYTHON to the interpreter to use.');
+      onExit('Python was not found. Install Python 3, or set KEYSGATE_PYTHON to the interpreter to use.');
       return;
     }
     const argv = candidates[i] === 'py' ? ['-3', '-u', '-c', PYTHON_BOOT] : ['-u', '-c', PYTHON_BOOT];
@@ -262,7 +262,7 @@ export class ScriptRun {
   /**
    * homeId: the connection the script was started in; output fed without an id goes there.
    * A name ending in .py runs as Python; path, when given, is added to Python's import path.
-   * args are the script's arguments (skrt.args).
+   * args are the script's arguments (kg.args).
    */
   constructor(readonly name: string, code: string, session: ScriptSessionInfo, private readonly host: ScriptHost, readonly homeId = '', path?: string, args: string[] = []) {
     this.channels.set(homeId, new Channel());

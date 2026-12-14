@@ -28,7 +28,7 @@ import { lockVault, masterPasswordDialog, resetUnlockSkip, unlockPrompt } from '
 
 type Tab = TerminalTab | SftpTab;
 
-const api = window.skrt;
+const api = window.kg;
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 
 const tabs: Tab[] = [];

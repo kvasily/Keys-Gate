@@ -1,4 +1,4 @@
-// The API the preload script exposes to the renderer as window.skrt.
+// The API the preload script exposes to the renderer as window.kg.
 import type { GenerateKeyRequest, KeyInfo } from './types';
 import type { Listing, TransferProgress, TransferRequest } from './sftp';
 import type { AppSettings } from './productivity';
@@ -56,7 +56,7 @@ export interface VaultStatus { hasMaster: boolean; locked: boolean; keychain: bo
 
 export interface TransferSummary { protocol: string; ok: boolean; files: string[]; error?: string }
 
-export interface SkrtApi {
+export interface KgApi {
   loadSessions(): Promise<SessionTree>;
   saveSessions(tree: SessionTree): Promise<void>;
   encryptSecret(plain: string): Promise<string | null>;
@@ -188,6 +188,6 @@ export interface SkrtApi {
 
 declare global {
   interface Window {
-    skrt: SkrtApi;
+    kg: KgApi;
   }
 }

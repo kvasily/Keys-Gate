@@ -12,7 +12,7 @@ import type { PortForward } from '../src/shared/types';
 
 describe('key store', () => {
   it('generates, lists, describes and imports keys', () => {
-    const dir = mkdtempSync(join(tmpdir(), 'skrt-keys-'));
+    const dir = mkdtempSync(join(tmpdir(), 'kg-keys-'));
     const ed = generateKey({ algorithm: 'ed25519', comment: 'me@laptop', path: join(dir, 'id_ed25519') });
     expect(ed.type).toBe('ssh-ed25519');
     expect(ed.comment).toBe('me@laptop');
@@ -29,7 +29,7 @@ describe('key store', () => {
     writeFileSync(join(dir, 'notes.txt'), 'hello');
     expect(listKeys([dir, join(dir, 'missing')]).map((k) => k.type).sort()).toEqual(['ecdsa-sha2-nistp256', 'ssh-ed25519']);
 
-    const other = mkdtempSync(join(tmpdir(), 'skrt-import-'));
+    const other = mkdtempSync(join(tmpdir(), 'kg-import-'));
     const imported = importKey(ed.path, other);
     expect(imported.fingerprint).toBe(ed.fingerprint);
     expect(() => importKey(join(dir, 'notes.txt'), other)).toThrow();

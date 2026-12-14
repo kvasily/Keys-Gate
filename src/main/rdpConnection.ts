@@ -65,7 +65,7 @@ export class RdpConnection extends BaseConnection {
     this.connecting(`Starting ${plan.label} for ${this.session.host}...`);
     let args = plan.args;
     if (plan.file) {
-      this.dir = mkdtempSync(join(tmpdir(), 'skrt-rdp-'));
+      this.dir = mkdtempSync(join(tmpdir(), 'kg-rdp-'));
       const path = join(this.dir, plan.file.name);
       writeFileSync(path, plan.file.content, { mode: 0o600 });
       args = args.map((a) => (a === '{file}' ? path : a));
