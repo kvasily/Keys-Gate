@@ -129,6 +129,7 @@ const AUTH_LABELS: Record<AuthMethod, string> = {
   'keyboard-interactive': 'Keyboard interactive',
   password: 'Password',
   agent: 'SSH agent',
+  smartcard: 'Smart card (PKCS#11)',
 };
 export const TERM_TYPES = ['xterm-256color', 'xterm', 'vt100', 'vt102', 'vt220', 'ansi', 'linux', 'screen-256color'];
 
@@ -213,6 +214,8 @@ export function sessionDialog(
     };
     renderAuth();
     const keyPath = el('input', { type: 'text', value: s.privateKeyPath ?? '', spellcheck: 'false', placeholder: '~/.ssh/id_ed25519' });
+    const p11Lib = el('input', { type: 'text', value: s.pkcs11?.library ?? '', spellcheck: 'false', placeholder: 'Empty: find OpenSC automatically' });
+    const p11Token = el('input', { type: 'text', value: s.pkcs11?.token ?? '', spellcheck: 'false', placeholder: 'Empty: the first card found' });
     const certPath = el('input', { type: 'text', value: s.certificatePath ?? '', spellcheck: 'false', placeholder: 'Optional: <key>-cert.pub is used if present' });
     const browseCert = h('button', { type: 'button', class: 'btn', onclick: async () => {
       const p = await chooseKey();
@@ -238,6 +241,7 @@ export function sessionDialog(
     const savePw = el('input', { type: 'checkbox', checked: !!s.encryptedPassword });
     const password = el('input', { type: 'password', autocomplete: 'off', placeholder: s.encryptedPassword ? '(saved, type to replace)' : '' });
 
+    const answerback = el('input', { type: 'text', value: s.terminal.answerback ?? '', spellcheck: 'false', placeholder: 'No reply' });
     const termType = el('select');
     for (const t of new Set([s.terminal.terminalType, ...TERM_TYPES])) termType.append(h('option', { value: t, selected: t === s.terminal.terminalType }, t));
     const fontFamily = el('input', { type: 'text', value: s.terminal.fontFamily });
@@ -471,6 +475,9 @@ export function sessionDialog(
         h('label', {}, 'Private key'), h('div', { class: 'inline' }, keyPath, browse),
         h('label', {}, 'Certificate'), h('div', { class: 'inline' }, certPath, browseCert),
         h('span', {}), h('span', { class: 'muted small' }, 'Certificates and security keys (FIDO) held by your SSH agent are used automatically with the SSH agent method.'),
+        h('label', {}, 'Smart card library'), p11Lib,
+        h('label', {}, 'Card'), p11Token,
+        h('span', {}), h('span', { class: 'muted small' }, 'For the Smart card method: the PKCS#11 library of your card middleware (such as opensc-pkcs11). The PIN is asked for each login and never saved.'),
         h('label', {}, 'Save password'), h('div', { class: 'inline' }, savePw, h('span', {}, 'Encrypted with your OS keychain')),
         h('label', {}, 'Password'), password,
         h('label', {}, 'Agent forwarding'), h('div', { class: 'inline' }, agentFwd, h('span', {}, 'Let the server use your local SSH agent (only for servers you trust)'))),
@@ -500,7 +507,9 @@ export function sessionDialog(
         h('label', {}, 'Colors'), scheme,
         h('label', {}, 'Font'), fontFamily,
         h('label', {}, 'Font size'), fontSize,
-        h('label', {}, 'Scrollback lines'), scrollback),
+        h('label', {}, 'Scrollback lines'), scrollback,
+        h('label', {}, 'Answerback'), answerback,
+        h('span', {}), h('span', { class: 'muted small' }, 'Text sent when the host asks for the terminal\'s identity (ENQ). \\r and \\n work.')),
       Advanced: h('div', { class: 'form-grid' },
         h('label', {}, 'Keepalive (sec)'), keepAlive,
         h('span', { class: 'full', style: 'color: var(--muted)' }, '0 turns keepalive off.'),
@@ -621,6 +630,7 @@ export function sessionDialog(
         forwards: pr === 'ssh2' && forwards.length ? forwards : undefined,
         privateKeyPath: keyPath.value.trim() || undefined,
         certificatePath: pr === 'ssh2' ? certPath.value.trim() || undefined : undefined,
+        pkcs11: pr === 'ssh2' && (p11Lib.value.trim() || p11Token.value.trim()) ? { library: p11Lib.value.trim() || undefined, token: p11Token.value.trim() || undefined } : undefined,
         sshAlgorithms: pr === 'ssh2' ? (algoEditor ? algoEditor.read() : s.sshAlgorithms) : undefined,
         encryptedPassword,
         loginId: pr === 'ssh2' || pr === 'telnet' || pr === 'rlogin' ? loginSel.value || undefined : undefined,
@@ -634,6 +644,7 @@ export function sessionDialog(
           fontFamily: fontFamily.value.trim() || s.terminal.fontFamily,
           fontSize: Math.min(48, Math.max(6, Number(fontSize.value) || 14)),
           scrollback: Math.max(0, Number(scrollback.value) || 0),
+          answerback: answerback.value || undefined,
         },
       });
     };
