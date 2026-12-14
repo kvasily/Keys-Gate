@@ -222,7 +222,7 @@ describe('IND$FILE over a TN3270 session', () => {
     conn.connect();
     await until(() => screen.includes('READY'));
 
-    const dir = mkdtempSync(join(tmpdir(), 'skrt-ind-'));
+    const dir = mkdtempSync(join(tmpdir(), 'kg-ind-'));
     const results: IndFileResult[] = [];
     conn.startIndFile({ direction: 'get', host: 'tso', hostFile: 'MY.TEXT', ascii: true }, join(dir, 'my.txt'), (r) => results.push(r));
     expect(() => conn.startIndFile({ direction: 'get', host: 'tso', hostFile: 'X', ascii: true }, join(dir, 'x'), () => undefined)).toThrow(/already running/);

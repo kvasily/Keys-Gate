@@ -1,5 +1,5 @@
 // Where settings live: the normal per-user folder, a folder named on the command line or in
-// SKRT_DATA_DIR, or (portable mode) a "data" folder next to the program. Pure, so testable.
+// KEYSGATE_DATA_DIR, or (portable mode) a "data" folder next to the program. Pure, so testable.
 
 export interface DataDirInput {
   argv: string[];
@@ -24,10 +24,31 @@ export function chooseDataDir(input: DataDirInput): DataDirChoice | null {
     const m = /^--data-dir=(.+)$/.exec(a);
     if (m) return { dir: input.resolve(m[1]), reason: 'command-line' };
   }
-  const env = input.env.SKRT_DATA_DIR?.trim();
+  const env = input.env.KEYSGATE_DATA_DIR?.trim();
   if (env) return { dir: input.resolve(env), reason: 'environment' };
   if (PORTABLE_MARKERS.some((f) => input.exists(input.join(input.exeDir, f)))) {
     return { dir: input.join(input.exeDir, 'data'), reason: 'portable' };
   }
   return null;
+}
+
+export interface LegacyDirFs {
+  exists: (path: string) => boolean;
+  rename: (from: string, to: string) => void;
+  copy: (from: string, to: string) => void;
+}
+
+/**
+ * Returns the settings folder to use, moving the folder of an install from before the app was
+ * renamed into place first when the new one doesn't exist yet. Falls back to copying when the
+ * folder can't be moved (for example, another program holds a file open).
+ */
+export function adoptLegacyDataDir(legacy: string, current: string, fs: LegacyDirFs): string {
+  if (fs.exists(current) || !fs.exists(legacy)) return current;
+  try {
+    fs.rename(legacy, current);
+  } catch {
+    try { fs.copy(legacy, current); } catch { /* start fresh */ }
+  }
+  return current;
 }

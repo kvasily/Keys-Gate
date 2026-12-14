@@ -7,8 +7,8 @@ import { confirmDialog, textDialog } from './dialogs';
 import { h } from './dom';
 
 type Side = 'local' | 'remote';
-const api = () => window.skrt;
-const DRAG_TYPE = 'application/x-skrt-files';
+const api = () => window.kg;
+const DRAG_TYPE = 'application/x-kg-files';
 
 interface TabEvents {
   onActivate(t: SftpTab): void;

@@ -39,13 +39,13 @@ describe('script recorder', () => {
     const script = r.toScript();
     expect(script).not.toContain('hunter2');
     expect(script.split('\n').filter((l) => l.startsWith('await'))).toEqual([
-      'await skrt.waitFor("Username:", 30000);',
-      'await skrt.sendLine("admin");',
-      'await skrt.waitFor("Password:", 30000);',
-      'await skrt.sendLine(await skrt.prompt("Password:", { secret: true }));',
-      'await skrt.waitFor("router#", 30000);',
-      'await skrt.sendLine("show ver");',
-      'await skrt.send("\\u0003");',
+      'await kg.waitFor("Username:", 30000);',
+      'await kg.sendLine("admin");',
+      'await kg.waitFor("Password:", 30000);',
+      'await kg.sendLine(await kg.prompt("Password:", { secret: true }));',
+      'await kg.waitFor("router#", 30000);',
+      'await kg.sendLine("show ver");',
+      'await kg.send("\\u0003");',
     ]);
   });
 });

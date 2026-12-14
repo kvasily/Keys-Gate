@@ -12,7 +12,7 @@ const { Server, utils } = ssh2;
 const port = Number(process.argv[2] ?? 2222);
 const hostKey = utils.generateKeyPairSync('ed25519').private;
 // SFTP serves a scratch folder so nothing real is touched.
-const sftpRoot = join(tmpdir(), 'securekeyrt-dev-sftp');
+const sftpRoot = join(tmpdir(), 'keysgate-dev-sftp');
 mkdirSync(join(sftpRoot, 'docs'), { recursive: true });
 writeFileSync(join(sftpRoot, 'readme.txt'), 'Files here live in ' + sftpRoot + '\n');
 
@@ -41,7 +41,7 @@ new Server({ hostKeys: [hostKey] }, (client) => {
         session.on('shell', (ok) => {
           const s = ok();
           const prompt = () => s.write('\x1b[1;36mdemo\x1b[0m@\x1b[1;33mdev\x1b[0m$ ');
-          s.write('\x1b[1mSecureKeyRT dev server.\x1b[0m Try: \x1b[32mcolors\x1b[0m, \x1b[32msize\x1b[0m, \x1b[32mexit\x1b[0m\r\n');
+          s.write('\x1b[1mKey’s Gate dev server.\x1b[0m Try: \x1b[32mcolors\x1b[0m, \x1b[32msize\x1b[0m, \x1b[32mexit\x1b[0m\r\n');
           prompt();
           let line = '';
           s.on('data', (buf) => {

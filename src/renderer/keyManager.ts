@@ -19,7 +19,7 @@ const CACHE_CHOICES: [number, string][] = [[0, 'until the app closes'], [15, 'fo
  * onInstall is called (after the dialog closes) when the user wants to put a key on a server.
  */
 export function keyManagerDialog(opts: { pick?: boolean; onInstall?: (k: KeyInfo) => void } = {}): Promise<string | null> {
-  const api = window.skrt;
+  const api = window.kg;
   return modal<string | null>((done) => {
     const title = h('div', { class: 'dlg-title' }, 'Key Manager');
     const body = h('div', { class: 'dlg-body' });

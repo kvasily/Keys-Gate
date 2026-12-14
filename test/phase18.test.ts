@@ -202,11 +202,11 @@ describe('script dialogs', () => {
   it('gives JavaScript scripts arguments, message boxes, questions and file pickers', async () => {
     const d = dialogs();
     const r = runScript('t.js', `
-      skrt.log(skrt.args.join('|'));
-      await skrt.messageBox('Done', { title: 'Backup' });
-      skrt.log(await skrt.confirm('say yes'), await skrt.confirm('nope'));
-      skrt.log(await skrt.chooseFile({ save: true, extensions: ['.txt'], title: 'Save as' }));
-      skrt.log(await skrt.chooseFile({ folder: true }));
+      kg.log(kg.args.join('|'));
+      await kg.messageBox('Done', { title: 'Backup' });
+      kg.log(await kg.confirm('say yes'), await kg.confirm('nope'));
+      kg.log(await kg.chooseFile({ save: true, extensions: ['.txt'], title: 'Save as' }));
+      kg.log(await kg.chooseFile({ folder: true }));
     `, d.host, ['one', 'two words']);
     expect(await r.finished).toBeUndefined();
     expect(r.logs).toEqual(['one|two words', 'true false', '/tmp/out.txt', 'null']);
@@ -220,12 +220,12 @@ describe('script dialogs', () => {
   it.skipIf(!python)('gives Python scripts the same', async () => {
     const d = dialogs();
     const r = runScript('t.py', [
-      'import skrt',
-      'print("|".join(skrt.args))',
-      'skrt.message_box("Done", title="Backup")',
-      'print(skrt.confirm("say yes"), skrt.confirm("nope"))',
-      'print(skrt.choose_file(save=True, extensions=["csv"]))',
-      'print(skrt.chooseFile(folder=True))',
+      'import kg',
+      'print("|".join(kg.args))',
+      'kg.message_box("Done", title="Backup")',
+      'print(kg.confirm("say yes"), kg.confirm("nope"))',
+      'print(kg.choose_file(save=True, extensions=["csv"]))',
+      'print(kg.chooseFile(folder=True))',
     ].join('\n'), d.host, ['a', 'b c']);
     expect(await r.finished).toBeUndefined();
     expect(r.logs).toEqual(['a|b c', 'True False', '/tmp/out.txt', 'None']);
@@ -234,7 +234,7 @@ describe('script dialogs', () => {
   });
 
   it('fails clearly where dialogs are not available', async () => {
-    const r = runScript('t.js', `await skrt.confirm('x')`, {}, []);
+    const r = runScript('t.js', `await kg.confirm('x')`, {}, []);
     expect(await r.finished).toBe('Questions are not available here.');
   });
 });

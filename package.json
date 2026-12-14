@@ -1,10 +1,10 @@
 {
-  "name": "securekeyrt",
+  "name": "keysgate",
   "version": "1.0.0",
   "description": "A free, open-source tabbed SSH and terminal client with a session manager.",
   "main": "dist/main/main.js",
   "license": "MIT",
-  "author": "SecureKeyRT contributors",
+  "author": "KeysGate contributors",
   "scripts": {
     "build": "node scripts/build.mjs",
     "start": "npm run build && electron .",
@@ -15,8 +15,8 @@
     "postinstall": "patch-package"
   },
   "build": {
-    "appId": "io.github.securekeyrt",
-    "productName": "SecureKeyRT",
+    "appId": "io.github.keysgate",
+    "productName": "KeysGate",
     "files": [
       "dist/**",
       "package.json"
@@ -63,16 +63,24 @@
         }
       ],
       "category": "public.app-category.developer-tools",
-      "artifactName": "${productName}-${version}-${arch}.${ext}"
+      "artifactName": "${productName}-${version}-${arch}.${ext}",
+      "extendInfo": {
+        "CFBundleDisplayName": "Key’s Gate"
+      }
     },
     "linux": {
-      "target": "AppImage"
+      "target": "AppImage",
+      "desktop": {
+        "entry": {
+          "Name": "Key’s Gate"
+        }
+      }
     },
     "publish": [
       {
         "provider": "github",
         "owner": "kvasily",
-        "repo": "SecureKeyRT"
+        "repo": "KeysGate"
       }
     ],
     "extraResources": [
@@ -84,7 +92,9 @@
     "nsis": {
       "artifactName": "${productName}-Setup-${version}.${ext}",
       "oneClick": false,
-      "allowToChangeInstallationDirectory": true
+      "allowToChangeInstallationDirectory": true,
+      "shortcutName": "Key’s Gate",
+      "uninstallDisplayName": "Key’s Gate ${version}"
     },
     "portable": {
       "artifactName": "${productName}-${version}-portable.${ext}"

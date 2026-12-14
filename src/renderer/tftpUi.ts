@@ -4,7 +4,7 @@ import type { TftpConfig, TftpLogEntry } from '../shared/api';
 import { modal } from './dialogs';
 import { h } from './dom';
 
-const api = window.skrt;
+const api = window.kg;
 let listeners: ((e: TftpLogEntry, running: boolean) => void)[] = [];
 let subscribed = false;
 /** Shown in the status bar while the server runs. */

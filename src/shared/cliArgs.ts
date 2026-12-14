@@ -1,4 +1,4 @@
-// The headless command line: `securekeyrt --cli <command> ...` (or the `skrt` wrapper). It uses the
+// The headless command line: `keysgate --cli <command> ...` (or the `keysgate` wrapper). It uses the
 // app's saved sessions, saved logins, keys, agent and trusted host keys, without opening a window.
 // Pure, so testable.
 
@@ -19,8 +19,8 @@ export interface CliOptions {
 
 export type CliParse = { ok: true; command: CliCommand; options: CliOptions } | { ok: false; error: string };
 
-export const CLI_HELP = `Usage: skrt <command> [options]
-       securekeyrt --cli <command> [options]
+export const CLI_HELP = `Usage: keysgate <command> [options]
+       keysgate --cli <command> [options]
 
 Commands:
   list [--json]                       List saved sessions
@@ -84,7 +84,7 @@ export function parseCliArgs(argv: string[]): CliParse {
     }
   }
   const [cmd, ...args] = words;
-  const need = (n: number, usage: string): string | null => (args.length < n ? `Usage: skrt ${usage}` : null);
+  const need = (n: number, usage: string): string | null => (args.length < n ? `Usage: keysgate ${usage}` : null);
   switch (cmd) {
     case undefined: case 'help': return { ok: true, command: { cmd: 'help' }, options: opts };
     case 'list': return { ok: true, command: { cmd: 'list', json }, options: opts };
@@ -108,7 +108,7 @@ export function parseCliArgs(argv: string[]): CliParse {
       if (!args[1].includes(':')) return { ok: false, error: 'Give the remote file as SESSION:PATH.' };
       return { ok: true, command: { cmd: 'put', local: args[0], remote: args[1] }, options: opts };
     }
-    default: return { ok: false, error: `Unknown command: ${cmd}. Try skrt --help.` };
+    default: return { ok: false, error: `Unknown command: ${cmd}. Try keysgate --help.` };
   }
 }
 

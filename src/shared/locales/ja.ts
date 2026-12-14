@@ -121,7 +121,7 @@ export const ja: Record<string, string> = {
   'Shortcut, e.g. Ctrl+Alt+1': 'ショートカット (例: Ctrl+Alt+1)', 'Change this setting': 'この設定を変更', 'Open Link': 'リンクを開く', 'Open Links': 'リンクを開く',
   'Stop highlighting': '強調表示を解除', 'Repeat': '繰り返し', 'seconds': '秒', 'redial': '再ダイヤル', 'times, every': '回、間隔',
   'Waits 2, 4, 8, 16, then 30 seconds between tries': '試行の間隔は 2、4、8、16 秒、以降 30 秒です', 'File transfer': 'ファイル転送', 'Script': 'スクリプト',
-  'Arguments': '引数', 'Script file (.js or .py)': 'スクリプト ファイル (.js または .py)', 'Optional arguments (skrt.args)': '引数 (省略可、skrt.args)',
+  'Arguments': '引数', 'Script file (.js or .py)': 'スクリプト ファイル (.js または .py)', 'Optional arguments (kg.args)': '引数 (省略可、kg.args)',
   'Default shell': '既定のシェル', 'Destination host': '転送先ホスト', 'Listen address': '待ち受けアドレス', 'Add rule': 'ルールを追加', 'hostname or IP': 'ホスト名または IP',
   'same as hostname': 'ホスト名と同じ',
 

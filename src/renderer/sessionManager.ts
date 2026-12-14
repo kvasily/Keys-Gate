@@ -43,7 +43,7 @@ export class SessionManager {
     this.list.addEventListener('drop', (e) => {
       if (e.target !== this.list) return;
       e.preventDefault();
-      const id = e.dataTransfer?.getData('application/x-skrt-node');
+      const id = e.dataTransfer?.getData('application/x-kg-node');
       if (id) this.move(id, this.tree.root.id);
     });
     document.addEventListener('mousedown', (e) => { if (!this.menu.contains(e.target as Node)) this.hideMenu(); });
@@ -51,7 +51,7 @@ export class SessionManager {
   }
 
   async load(): Promise<void> {
-    this.tree = await window.skrt.loadSessions();
+    this.tree = await window.kg.loadSessions();
     this.render();
   }
 
@@ -90,7 +90,7 @@ export class SessionManager {
 
   private async persist(): Promise<void> {
     this.render();
-    await window.skrt.saveSessions(this.tree);
+    await window.kg.saveSessions(this.tree);
   }
 
   private select(id: string | null): void {
@@ -128,14 +128,14 @@ export class SessionManager {
     });
     row.addEventListener('dblclick', () => (isFolder ? this.toggle(node.id) : this.events.connect(node.session)));
     row.addEventListener('contextmenu', (e) => { e.preventDefault(); e.stopPropagation(); this.select(node.id); this.showMenu(e, node); });
-    row.addEventListener('dragstart', (e) => { e.dataTransfer!.setData('application/x-skrt-node', node.id); e.dataTransfer!.effectAllowed = 'move'; });
+    row.addEventListener('dragstart', (e) => { e.dataTransfer!.setData('application/x-kg-node', node.id); e.dataTransfer!.effectAllowed = 'move'; });
     if (isFolder) {
       row.addEventListener('dragover', (e) => { e.preventDefault(); row.classList.add('drop-target'); });
       row.addEventListener('dragleave', () => row.classList.remove('drop-target'));
       row.addEventListener('drop', (e) => {
         e.preventDefault();
         row.classList.remove('drop-target');
-        const id = e.dataTransfer?.getData('application/x-skrt-node');
+        const id = e.dataTransfer?.getData('application/x-kg-node');
         if (id && id !== node.id) this.move(id, node.id);
       });
     }

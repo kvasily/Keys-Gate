@@ -5,7 +5,7 @@ import { modal } from './dialogs';
 import { h, uid } from './dom';
 
 export function savedLoginsDialog(sessions: SessionConfig[]): Promise<void> {
-  const api = window.skrt;
+  const api = window.kg;
   return modal<void>((done) => {
     const title = h('div', { class: 'dlg-title' }, 'Saved Logins');
     const body = h('div', { class: 'dlg-body' });

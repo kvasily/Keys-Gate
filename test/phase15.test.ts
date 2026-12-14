@@ -14,7 +14,7 @@ import { PrintCapture, printableText } from '../src/shared/printCapture';
 import { parseConnectTarget } from '../src/shared/sessionTools';
 import { newSession, type ConnectionStatus, type HostKeyDecision, type HostKeyPrompt, type SessionConfig } from '../src/shared/types';
 
-// A self-signed certificate made for these tests only (CN skrt-test.local).
+// A self-signed certificate made for these tests only (CN kg-test.local).
 const cert = readFileSync(join(__dirname, 'fixtures', 'tls-test-cert.pem'));
 const key = readFileSync(join(__dirname, 'fixtures', 'tls-test-key.pem'));
 
@@ -92,11 +92,11 @@ describe('TLS for Raw TCP and Telnet', () => {
     c.connect();
     await h.until(() => h.out().includes(Buffer.from('hello')), 'greeting');
     expect(h.prompts).toHaveLength(1);
-    expect(h.prompts[0]).toMatchObject({ keyType: TLS_KEY_TYPE, certificate: { subject: 'skrt-test.local' } });
+    expect(h.prompts[0]).toMatchObject({ keyType: TLS_KEY_TYPE, certificate: { subject: 'kg-test.local' } });
     const der = Buffer.from(cert.toString().replace(/-----[^-]+-----|\s/g, ''), 'base64');
     expect(h.prompts[0].fingerprint).toBe(certificateFingerprint(der));
     expect(h.trusted).toHaveLength(1);
-    expect(h.infos[0]).toMatchObject({ tls: { protocol: expect.stringMatching(/^TLS/), subject: 'skrt-test.local', trusted: false } });
+    expect(h.infos[0]).toMatchObject({ tls: { protocol: expect.stringMatching(/^TLS/), subject: 'kg-test.local', trusted: false } });
     c.write('ping');
     await h.until(() => h.out().includes(Buffer.from('ping')), 'echo over TLS');
     c.close();

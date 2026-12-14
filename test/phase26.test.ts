@@ -214,7 +214,7 @@ async function exercise(over: Partial<SessionConfig>, opts: FakeOptions) {
   expect(await fs.exists('/nope')).toBe(false);
 
   // Transfers through the same queue the SFTP browser uses.
-  const dir = mkdtempSync(join(tmpdir(), 'skrt-ftp-'));
+  const dir = mkdtempSync(join(tmpdir(), 'kg-ftp-'));
   const progress: TransferProgress[] = [];
   const q = new TransferQueue('f', fs, (p) => progress.push(p));
   q.enqueue({ direction: 'download', source: '/pub/hello.txt', targetDir: dir });

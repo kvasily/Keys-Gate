@@ -16,18 +16,18 @@ import { chooseDataDir } from '../src/shared/portable';
 import { newSession, type ConnectionStatus } from '../src/shared/types';
 
 describe('settings folder', () => {
-  const base = { env: {}, exeDir: '/apps/skrt', exists: () => false, join, resolve };
-  it('prefers --data-dir, then SKRT_DATA_DIR, then a portable marker', () => {
-    expect(chooseDataDir({ ...base, argv: ['skrt', '--data-dir=/srv/share/skrt'] })).toEqual({ dir: resolve('/srv/share/skrt'), reason: 'command-line' });
-    expect(chooseDataDir({ ...base, argv: [], env: { SKRT_DATA_DIR: '/x' } })).toEqual({ dir: resolve('/x'), reason: 'environment' });
-    expect(chooseDataDir({ ...base, argv: [], exists: (p) => p === join('/apps/skrt', 'portable.txt') })).toEqual({ dir: join('/apps/skrt', 'data'), reason: 'portable' });
-    expect(chooseDataDir({ ...base, argv: ['skrt', '--data-dir'] })).toBeNull();
+  const base = { env: {}, exeDir: '/apps/kg', exists: () => false, join, resolve };
+  it('prefers --data-dir, then KEYSGATE_DATA_DIR, then a portable marker', () => {
+    expect(chooseDataDir({ ...base, argv: ['kg', '--data-dir=/srv/share/kg'] })).toEqual({ dir: resolve('/srv/share/kg'), reason: 'command-line' });
+    expect(chooseDataDir({ ...base, argv: [], env: { KEYSGATE_DATA_DIR: '/x' } })).toEqual({ dir: resolve('/x'), reason: 'environment' });
+    expect(chooseDataDir({ ...base, argv: [], exists: (p) => p === join('/apps/kg', 'portable.txt') })).toEqual({ dir: join('/apps/kg', 'data'), reason: 'portable' });
+    expect(chooseDataDir({ ...base, argv: ['kg', '--data-dir'] })).toBeNull();
   });
 });
 
 describe('tab lock password', () => {
   it('stores only a hash, checks it and slows down guessing', () => {
-    const dir = mkdtempSync(join(tmpdir(), 'skrt-lock-'));
+    const dir = mkdtempSync(join(tmpdir(), 'kg-lock-'));
     const file = join(dir, 'lock.json');
     let now = 1000;
     const lp = new LockPassword(file, 1 << 10, () => now);
@@ -96,10 +96,10 @@ async function shellWithSftp(root: string): Promise<SshConnection> {
   return conn;
 }
 
-describe('skrt.sftp', () => {
+describe('kg.sftp', () => {
   it('lists, uploads, downloads, renames and removes over the shell connection', async () => {
-    const root = mkdtempSync(join(tmpdir(), 'skrt-remote-'));
-    const local = mkdtempSync(join(tmpdir(), 'skrt-local-'));
+    const root = mkdtempSync(join(tmpdir(), 'kg-remote-'));
+    const local = mkdtempSync(join(tmpdir(), 'kg-local-'));
     mkdirSync(join(root, 'etc'));
     writeFileSync(join(root, 'etc', 'app.conf'), 'port=22\n');
     writeFileSync(join(local, 'up.txt'), 'hello server');
@@ -107,16 +107,16 @@ describe('skrt.sftp', () => {
     const logs: string[] = [];
     const finished = new Promise<string | undefined>((done) => {
       new ScriptRun('sftp.js', `
-        const l = await skrt.sftp.list('/etc');
-        skrt.log(l.map((e) => e.name + ':' + e.type + ':' + e.size).join(','));
-        await skrt.sftp.download('/etc/app.conf', ${JSON.stringify(join(local, 'app.conf'))});
-        await skrt.sftp.mkdir('/backup');
-        await skrt.sftp.upload(${JSON.stringify(join(local, 'up.txt'))}, '/backup/up.txt');
-        await skrt.sftp.rename('/backup/up.txt', '/backup/renamed.txt');
-        skrt.log(await skrt.sftp.exists('/backup/renamed.txt'), (await skrt.sftp.stat('/backup/renamed.txt')).size);
-        await skrt.sftp.remove('/etc');
-        skrt.log(await skrt.sftp.exists('/etc'));
-        try { await skrt.sftp.download('/nope', 'x'); } catch (e) { skrt.log('error ok'); }
+        const l = await kg.sftp.list('/etc');
+        kg.log(l.map((e) => e.name + ':' + e.type + ':' + e.size).join(','));
+        await kg.sftp.download('/etc/app.conf', ${JSON.stringify(join(local, 'app.conf'))});
+        await kg.sftp.mkdir('/backup');
+        await kg.sftp.upload(${JSON.stringify(join(local, 'up.txt'))}, '/backup/up.txt');
+        await kg.sftp.rename('/backup/up.txt', '/backup/renamed.txt');
+        kg.log(await kg.sftp.exists('/backup/renamed.txt'), (await kg.sftp.stat('/backup/renamed.txt')).size);
+        await kg.sftp.remove('/etc');
+        kg.log(await kg.sftp.exists('/etc'));
+        try { await kg.sftp.download('/nope', 'x'); } catch (e) { kg.log('error ok'); }
       `, { name: 's', host: 'h', protocol: 'ssh2', username: 'u' }, {
         send: () => true, prompt: async () => null, log: (l) => logs.push(l), done,
         sftp: async (op, args) => runSftpOp(await conn.sftpChannel(), op as ScriptSftpOp, args),

@@ -1,6 +1,6 @@
 name: Release
 # Builds the installers on each platform:
-#   Windows: SecureKeyRT-Setup-<version>.exe (installer) and SecureKeyRT-<version>-portable.exe
+#   Windows: KeysGate-Setup-<version>.exe (installer) and KeysGate-<version>-portable.exe
 #   macOS:   .pkg installer, .dmg disk image and .zip, for Intel (x64) and Apple silicon (arm64)
 #   Linux:   .AppImage
 # Pushing a version tag (for example v1.0.0) attaches them to a draft GitHub release, which the

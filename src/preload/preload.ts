@@ -1,7 +1,7 @@
 import { contextBridge, ipcRenderer, webUtils } from 'electron';
-import type { SkrtApi } from '../shared/api';
+import type { KgApi } from '../shared/api';
 
-const api: SkrtApi = {
+const api: KgApi = {
   loadSessions: () => ipcRenderer.invoke('sessions:load'),
   saveSessions: (tree) => ipcRenderer.invoke('sessions:save', tree),
   encryptSecret: (plain) => ipcRenderer.invoke('secret:encrypt', plain),
@@ -112,4 +112,4 @@ const api: SkrtApi = {
   onMenu: (cb) => void ipcRenderer.on('menu', (_e, action) => cb(action)),
 };
 
-contextBridge.exposeInMainWorld('skrt', api);
+contextBridge.exposeInMainWorld('kg', api);

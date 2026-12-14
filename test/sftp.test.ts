@@ -75,8 +75,8 @@ function waitFor(progress: TransferProgress[], id: string): Promise<TransferProg
 
 describe('SFTP over SshConnection', () => {
   it('lists, creates, renames, uploads, downloads and deletes', async () => {
-    const remoteRoot = mkdtempSync(join(tmpdir(), 'skrt-remote-'));
-    const localRoot = mkdtempSync(join(tmpdir(), 'skrt-local-'));
+    const remoteRoot = mkdtempSync(join(tmpdir(), 'kg-remote-'));
+    const localRoot = mkdtempSync(join(tmpdir(), 'kg-local-'));
     mkdirSync(join(remoteRoot, 'zdir'));
     writeFileSync(join(remoteRoot, 'b.txt'), 'remote file');
     writeFileSync(join(remoteRoot, 'A.txt'), 'x');
@@ -105,7 +105,7 @@ describe('SFTP over SshConnection', () => {
     expect(readFileSync(join(remoteRoot, 'new', 'up', 'inner', 'big.bin')).equals(big)).toBe(true);
 
     // Download a single file and a folder.
-    const dl = mkdtempSync(join(tmpdir(), 'skrt-dl-'));
+    const dl = mkdtempSync(join(tmpdir(), 'kg-dl-'));
     expect((await waitFor(progress, q.enqueue({ direction: 'download', source: '/b.txt', targetDir: dl }))).state).toBe('done');
     expect(readFileSync(join(dl, 'b.txt'), 'utf8')).toBe('remote file');
     expect((await waitFor(progress, q.enqueue({ direction: 'download', source: '/new', targetDir: dl }))).state).toBe('done');
@@ -120,13 +120,13 @@ describe('SFTP over SshConnection', () => {
   });
 
   it('cancels queued transfers', async () => {
-    const remoteRoot = mkdtempSync(join(tmpdir(), 'skrt-remote-'));
+    const remoteRoot = mkdtempSync(join(tmpdir(), 'kg-remote-'));
     writeFileSync(join(remoteRoot, 'f.txt'), 'x');
     const sftp = await connectSftp(remoteRoot);
     const fs = new RemoteFs(sftp);
     const progress: TransferProgress[] = [];
     const q = new TransferQueue('f1', fs, (p) => progress.push(p));
-    const dl = mkdtempSync(join(tmpdir(), 'skrt-dl-'));
+    const dl = mkdtempSync(join(tmpdir(), 'kg-dl-'));
     const a = q.enqueue({ direction: 'download', source: '/f.txt', targetDir: dl });
     const b = q.enqueue({ direction: 'download', source: '/f.txt', targetDir: join(dl) });
     q.cancel(b);
@@ -137,7 +137,7 @@ describe('SFTP over SshConnection', () => {
 
 describe('local file ops', () => {
   it('lists, makes, renames and removes', async () => {
-    const root = mkdtempSync(join(tmpdir(), 'skrt-lfs-'));
+    const root = mkdtempSync(join(tmpdir(), 'kg-lfs-'));
     await localMkdir(join(root, 'd'));
     writeFileSync(join(root, 'd', 'x.txt'), 'x');
     await localRename(join(root, 'd'), join(root, 'e'));

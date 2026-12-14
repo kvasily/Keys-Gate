@@ -1,8 +1,8 @@
-# SecureKeyRT
+# Key’s Gate
 
 A free, open-source, cross-platform SSH and terminal client with a session manager, tabbed sessions and a full xterm-compatible terminal.
 
-![SecureKeyRT connected to a session](docs/screenshot.png)
+![Key’s Gate connected to a session](docs/screenshot.png)
 
 > **Status:** phases 1 to 27 are implemented. Expect rough edges. Expect breaking changes.
 
@@ -51,12 +51,12 @@ Available now:
 - **Key manager** (Tools > Key Manager, Alt+K): generate Ed25519, RSA or ECDSA keys with an optional passphrase, import existing keys (PuTTY `.ppk` files, versions 2 and 3, are converted to OpenSSH format with the same passphrase), see fingerprints, copy the public key, or **install it on a server** in one step (adds it to `~/.ssh/authorized_keys` over SFTP and offers to switch the session to the key)
 - **Key passphrase cache**: unlock an encrypted key once and it stays unlocked until the app closes, or for 15 minutes to 8 hours, or never; kept in memory only (Tools > Forget Cached Key Passphrases clears it)
 - **Saved logins** (Tools > Saved Logins): a username with an optional password and key that many sessions share; change the password once and every session using it follows
-- **Kerberos single sign-on** (tick Kerberos (GSSAPI) in the session's Authentication page): logs in with the ticket you already have from `kinit` or your Linux or macOS login, with no password prompt. Without a ticket, SecureKeyRT asks for your Kerberos password once, gets a ticket itself and keeps it in memory until the app closes. Reads `krb5.conf` / `krb5.ini` and the MIT file ticket cache; AES encryption types only (RFC 3962 and RFC 8009). The user and server principals can be set per session. On Windows, the ticket from your domain sign-in is used through the system's own Kerberos (SSPI), with no password prompt
+- **Kerberos single sign-on** (tick Kerberos (GSSAPI) in the session's Authentication page): logs in with the ticket you already have from `kinit` or your Linux or macOS login, with no password prompt. Without a ticket, Key’s Gate asks for your Kerberos password once, gets a ticket itself and keeps it in memory until the app closes. Reads `krb5.conf` / `krb5.ini` and the MIT file ticket cache; AES encryption types only (RFC 3962 and RFC 8009). The user and server principals can be set per session. On Windows, the ticket from your domain sign-in is used through the system's own Kerberos (SSPI), with no password prompt
 - **Port forwarding** per session: local, remote, and dynamic (SOCKS5 proxy), with results shown when you connect
 - **Agent forwarding** (opt-in per session)
 - **Built-in SSH agent** (Tools > SSH Agent): holds unlocked keys in memory so the SSH agent login method and agent forwarding work without Pageant or ssh-agent. Add keys from the key list, or have each key added after it is used to log in; keys can expire after a set time and can ask before every use (handy when forwarding to a server you trust less). Choose whether logins use this agent, the system agent, or this one only when it holds keys
 - **Trusted host keys** (Tools > Trusted Host Keys): see, filter and remove the server keys you have accepted, and import or export them as an OpenSSH `known_hosts` file (hashed host names can't be read back and are skipped)
-- **Command line** (`skrt`): list saved sessions, run a command over SSH, run a script against a session, or copy files over SFTP without opening a window, using the same saved sessions, logins, keys and trusted host keys as the app (see [Command line](#command-line))
+- **Command line** (`keysgate`): list saved sessions, run a command over SSH, run a script against a session, or copy files over SFTP without opening a window, using the same saved sessions, logins, keys and trusted host keys as the app (see [Command line](#command-line))
 - **Custom menu and toolbar** (Options > Customize Menus and Toolbar): add your own menu of commands, text to send and scripts (with optional shortcuts), and hide toolbar buttons you don't use
 - **Kiosk mode**: a locked-down profile for shared or operator machines that only connects saved sessions; session editing, settings, local shells and Quick Connect are hidden
 - **Admin policy**: administrators can turn off saved passwords, update checks, scripts, local shells and forwarding, accept only trusted host keys, limit protocols or force kiosk mode for everyone on a computer, with a policy file or Group Policy (see [For administrators](#for-administrators))
@@ -80,14 +80,14 @@ Available now:
 - **Scripting** (Tools > Run Script, Alt+S, a button, or a per-session logon script): JavaScript or Python (your own Python 3) with arguments, message boxes, yes/no questions, file pickers, `send`, `waitFor`, `prompt`, other tabs (`tabs`, `connect`), SFTP file transfers, the clipboard and text files; see [docs/scripting.md](docs/scripting.md)
 - **Script recorder** (Tools > Start or Stop Recording Script): type in a session as usual and save it as a script that waits for each prompt and sends the same lines; answers to password prompts are never saved
 - **Status bar**: protocol, terminal type, the negotiated SSH cipher (hover for MAC, key exchange and host key type), cursor line and column, size, and time connected
-- **Command line and links**: `securekeyrt -s "Core switch"`, `securekeyrt admin@10.0.0.1:2222`, `--telnet host:23`, `--local`, `-l user`, `-p port`. A second launch opens its tabs in the running window. Tools > Open ssh:// and telnet:// Links with This App makes it the handler for those links; it asks before each connection a link starts
+- **Command line and links**: `keysgate -s "Core switch"`, `keysgate admin@10.0.0.1:2222`, `--telnet host:23`, `--local`, `-l user`, `-p port`. A second launch opens its tabs in the running window. Tools > Open ssh:// and telnet:// Links with This App makes it the handler for those links; it asks before each connection a link starts
 - **Themes** (Tools > Appearance): six original terminal color schemes, a per-session override, and a dark, light or system app theme
 - **Import and export** (File menu): import hosts from your OpenSSH `~/.ssh/config` (including forwards), and export or import sessions and settings as JSON (saved passwords are never exported)
 - **Host key verification** (trust on first use) with a loud warning when a key changes
 - **Saved passwords encrypted** with the OS keychain (DPAPI, Keychain, libsecret), never stored in plain text
 - **Tab lock** (File > Lock Tab, Lock All Tabs Ctrl+Alt+L, or automatically after a set idle time in Tools > Terminal Options): hides a tab's contents and blocks typing while the session stays connected; unlock with the master password or a lock password (only a salted hash of it is stored)
 - **Updates** (Help > Check for Updates, or at start-up if turned on in Terminal Options): finds a newer release on GitHub, and downloads and installs it only when you say so
-- **Portable mode**: put an empty file named `portable` next to the program and its settings, sessions and logs live in a `data` folder beside it, for a USB stick or share. `--data-dir=PATH` or the `SKRT_DATA_DIR` variable choose another folder. Saved passwords use the OS keychain of the computer they were saved on, so set a master password to carry them between computers
+- **Portable mode**: put an empty file named `portable` next to the program and its settings, sessions and logs live in a `data` folder beside it, for a USB stick or share. `--data-dir=PATH` or the `KEYSGATE_DATA_DIR` variable choose another folder. Saved passwords use the OS keychain of the computer they were saved on, so set a master password to carry them between computers
 - **Master password** (Tools > Master Password): encrypt saved passwords with a key derived from a password only you know (scrypt and AES-256-GCM) instead of the OS keychain, and unlock them once per start. Tools > Lock Saved Passwords locks them again. Works on computers without a keychain
 
 ## Roadmap
@@ -122,7 +122,7 @@ Available now:
 | 26 | FTP/FTPS in the file browser, TN3270 printer sessions *(done)* |
 | 27 | Answerback variables, more key mapping presets *(this release)* |
 
-RLogin servers usually only accept clients from a reserved source port (below 1024). SecureKeyRT tries one first, which works on Windows or with elevated rights, and falls back to a normal port otherwise.
+RLogin servers usually only accept clients from a reserved source port (below 1024). Key’s Gate tries one first, which works on Windows or with elevated rights, and falls back to a normal port otherwise.
 
 Kermit transfers are stop-and-wait (no sliding windows), which is plenty over terminal links.
 
@@ -145,21 +145,21 @@ node scripts/dev-ssh-server.mjs
 
 ### Command line
 
-`bin/skrt` (`bin\skrt.cmd` on Windows; installed copies have it in the app's `resources/bin` folder) runs the app without a window:
+`bin/keysgate` (`bin\kg.cmd` on Windows; installed copies have it in the app's `resources/bin` folder) runs the app without a window:
 
 ```sh
-skrt list                                   # saved sessions, as Folder/Name
-skrt exec "Lab/Core switch" show version    # exit status is the remote command's
-skrt run router1 backup.js --full           # a .js or .py script, as in the app; --quiet hides the session output
-skrt get router1:/etc/hosts .               # download over SFTP
-skrt put config.txt router1:/tmp/           # upload
+keysgate list                                   # saved sessions, as Folder/Name
+keysgate exec "Lab/Core switch" show version    # exit status is the remote command's
+keysgate run router1 backup.js --full           # a .js or .py script, as in the app; --quiet hides the session output
+keysgate get router1:/etc/hosts .               # download over SFTP
+keysgate put config.txt router1:/tmp/           # upload
 ```
 
-A session is a saved session's name or folder path, or `user@host[:port]`. Passwords and passphrases are asked on the terminal when they aren't saved. A host key the app hasn't seen is asked about too, or refused when there is no terminal; `--accept-new` trusts it. A changed host key is always refused. `skrt --help` lists every option. Use `--data-dir=DIR` to point at another settings folder. Set `SKRT_APP` to the app's executable if the wrapper can't find it.
+A session is a saved session's name or folder path, or `user@host[:port]`. Passwords and passphrases are asked on the terminal when they aren't saved. A host key the app hasn't seen is asked about too, or refused when there is no terminal; `--accept-new` trusts it. A changed host key is always refused. `keysgate --help` lists every option. Use `--data-dir=DIR` to point at another settings folder. Set `KEYSGATE_APP` to the app's executable if the wrapper can't find it.
 
 ### For administrators
 
-A policy applies to everyone on the computer and can't be changed in the app. Write it as JSON to `/etc/securekeyrt/policy.json` (Linux), `/Library/Application Support/SecureKeyRT/policy.json` (macOS) or `%ProgramData%\SecureKeyRT\policy.json` (Windows); see `policy/policy.example.json`. On Windows you can use Group Policy instead: copy `policy/SecureKeyRT.admx` to `C:\Windows\PolicyDefinitions` and `policy/en-US/SecureKeyRT.adml` to its `en-US` folder; the settings are written to `Software\Policies\SecureKeyRT`.
+A policy applies to everyone on the computer and can't be changed in the app. Write it as JSON to `/etc/keysgate/policy.json` (Linux), `/Library/Application Support/KeysGate/policy.json` (macOS) or `%ProgramData%\KeysGate\policy.json` (Windows); see `policy/policy.example.json`. On Windows you can use Group Policy instead: copy `policy/KeysGate.admx` to `C:\Windows\PolicyDefinitions` and `policy/en-US/KeysGate.adml` to its `en-US` folder; the settings are written to `Software\Policies\KeysGate`.
 
 | Setting | Effect |
 | --- | --- |
@@ -222,10 +222,10 @@ Layout:
 - `src/renderer` the UI: session manager, tabs, dialogs, terminal
 - `src/shared` types and pure logic shared by both sides
 
-Session data is stored in your user data folder (`sessions.json`, `known_hosts.json`, `settings.json`). Logs go to `Documents/SecureKeyRT Logs` unless you choose another place. New keys go to `~/.ssh`; imported keys are copied to `keys/` in the user data folder.
+Session data is stored in your user data folder (`sessions.json`, `known_hosts.json`, `settings.json`). Logs go to `Documents/KeysGate Logs` unless you choose another place. New keys go to `~/.ssh`; imported keys are copied to `keys/` in the user data folder.
 
 ## Legal
 
-SecureKeyRT is an independent project written from scratch. It is not affiliated with, endorsed by, or derived from any commercial terminal emulator, and it contains no third-party proprietary code or assets. All product names and trademarks belong to their respective owners.
+Key’s Gate is an independent project written from scratch. It is not affiliated with, endorsed by, or derived from any commercial terminal emulator, and it contains no third-party proprietary code or assets. All product names and trademarks belong to their respective owners.
 
 Licensed under the [MIT License](LICENSE). It builds on open-source libraries under their own licenses, among them xterm.js, ssh2, node-pty, serialport and zmodem.js (Apache-2.0, used for ZMODEM). The XMODEM, YMODEM, Kermit, TFTP and X11 forwarding code is our own, written from the public protocol descriptions.
