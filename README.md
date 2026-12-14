@@ -4,7 +4,7 @@ A free, open-source, cross-platform SSH and terminal client with a session manag
 
 ![SecureKeyRT connected to a session](docs/screenshot.png)
 
-> **Status:** phases 1 to 21 are implemented. Expect rough edges. Expect breaking changes.
+> **Status:** phases 1 to 22 are implemented. Expect rough edges. Expect breaking changes.
 
 ## Features
 
@@ -30,7 +30,9 @@ Available now:
 - **Terminal options** (Tools > Terminal Options): Alt sends Meta for Emacs and readline, copy on select, right-click behaviour (copy/paste or a menu), middle-click paste, a check before multi-line pastes, word characters for double-click, visual or audible bell (a dot marks background tabs that rang), and cursor shape
 - **Tabbed sessions** with reconnect, clone session, drag-to-reorder tabs and status indicators
 - **Tiled layouts**: show every open session at once side by side, stacked, or in a grid (Alt+1 to Alt+4)
-- **Terminal emulation** via xterm.js: xterm/VT100/VT220/ANSI, 256 and true color, mouse reporting, scrollback search, clickable links, zoom
+- **Terminal emulation** via xterm.js: xterm/VT100/VT220/ANSI, 256 and true color, mouse reporting, scrollback search, clickable links, zoom, and double-width and double-height lines (used by VT menus and banners)
+- **Wyse 50, Wyse 60, TeleVideo 910/925 and SCO ANSI emulation**: pick `wy50`, `wy60`, `tvi910`, `tvi925` or `scoansi` as the session's terminal type. Their cursor addressing, erase, insert/delete and video attribute codes are translated for the screen, and arrows, Home, function keys (F1 to F12, shifted too) and editing keys send what those terminals send. Use a Latin-1 or code page 437 encoding for SCO line drawing
+- **Modem dialing** (serial sessions, Connection page): dial out through a Hayes-compatible modem with an init string, tone or pulse dialing, automatic redial on busy or no answer, and hang up when the session closes. Works on every platform, no telephony drivers needed
 - **132 columns**: hosts that switch between 80 and 132 columns (DECCOLM, used by VMS and menu systems) get them; the text shrinks to fit when the window is too narrow. View > 132 Columns switches by hand
 - **Search the Web** (Edit menu, Ctrl+Shift+G, or the terminal's right-click menu): looks up the selected text, such as an error message, with DuckDuckGo or any search address you set in Terminal Options
 - **Tray icon** (Tools > Terminal Options): saved sessions, by folder, in the system tray, plus Quick Connect and a local shell; with it on, closing the window keeps the app in the tray
@@ -106,7 +108,8 @@ Available now:
 | 18 | Character encodings, connection trace, script dialogs and arguments, NTLM proxy login *(done)* |
 | 19 | Windows sign-in Kerberos, tray icon, web search for selected text, 132-column mode, remote desktop launcher *(done)* |
 | 20 | Built-in SSH agent, trusted host key manager, PKCS#12 key import *(done)* |
-| 21 | Command-line tool, custom menus and toolbar, kiosk mode, admin policy *(this release)* |
+| 21 | Command-line tool, custom menus and toolbar, kiosk mode, admin policy *(done)* |
+| 22 | Double-size lines, Wyse/TeleVideo/SCO ANSI emulations, modem dialer *(this release)* |
 
 RLogin servers usually only accept clients from a reserved source port (below 1024). SecureKeyRT tries one first, which works on Windows or with elevated rights, and falls back to a normal port otherwise.
 

@@ -1,5 +1,7 @@
 // Modal dialogs: all built on one <dialog> element, one at a time, queued.
 import type { AuthMethod, CredentialPrompt, ForwardType, HostKeyDecision, HostKeyPrompt, PortForward, Protocol, ProxyConfig, ProxyType, SerialOptions, SessionConfig, ShellInfo } from '../shared/types';
+import { DEFAULT_MODEM, dialString } from '../shared/modem';
+import { EMULATION_TERMS } from '../shared/emulation';
 import { validateForward } from '../shared/forwarding';
 import { DEFAULT_LOG, type LogOptions } from '../shared/productivity';
 import { ENCODINGS } from '../shared/encodings';
@@ -133,7 +135,9 @@ const AUTH_LABELS: Record<AuthMethod, string> = {
   smartcard: 'Smart card (PKCS#11)',
   kerberos: 'Kerberos (GSSAPI)',
 };
-export const TERM_TYPES = ['xterm-256color', 'xterm', 'vt100', 'vt102', 'vt220', 'ansi', 'linux', 'screen-256color'];
+export const TERM_TYPES = ['xterm-256color', 'xterm', 'vt100', 'vt102', 'vt220', 'ansi', 'linux', 'screen-256color', ...EMULATION_TERMS.map(([t]) => t)];
+/** Option text: the TERM value, with the terminal's name for the emulations. */
+const termLabel = (t: string) => { const e = EMULATION_TERMS.find(([term]) => term === t); return e ? `${t} (${e[2]})` : t; };
 
 export interface SessionDialogResult {
   session: SessionConfig;
@@ -252,7 +256,7 @@ export function sessionDialog(
     if (!ENCODINGS.some((e) => e.id === curEnc)) encoding.append(h('option', { value: curEnc, selected: true }, curEnc));
     const trace = el('input', { type: 'checkbox', checked: !!s.trace });
     const termType = el('select');
-    for (const t of new Set([s.terminal.terminalType, ...TERM_TYPES])) termType.append(h('option', { value: t, selected: t === s.terminal.terminalType }, t));
+    for (const t of new Set([s.terminal.terminalType, ...TERM_TYPES])) termType.append(h('option', { value: t, selected: t === s.terminal.terminalType }, termLabel(t)));
     const fontFamily = el('input', { type: 'text', value: s.terminal.fontFamily });
     const scheme = el('select');
     scheme.append(h('option', { value: '', selected: !s.terminal.scheme }, 'App default'), ...SCHEMES.map((c) => h('option', { value: c.id, selected: c.id === s.terminal.scheme }, c.name)));
@@ -361,6 +365,15 @@ export function sessionDialog(
     newline.append(...([['cr', 'CR (carriage return)'], ['crlf', 'CR LF'], ['lf', 'LF (line feed)']] as const)
       .map(([v, l]) => h('option', { value: v, selected: v === (ser.newline ?? 'cr') }, l)));
     const localEcho = el('input', { type: 'checkbox', checked: !!ser.localEcho });
+    const mdm = { ...DEFAULT_MODEM, ...ser.modem };
+    const useModem = el('input', { type: 'checkbox', checked: !!ser.modem?.phone });
+    const phone = el('input', { type: 'text', value: mdm.phone, spellcheck: 'false', placeholder: 'e.g. 1-555-0100 or 9,5550100' });
+    const modemInit = el('input', { type: 'text', value: mdm.init, spellcheck: 'false', placeholder: 'ATZ' });
+    const dialMode = el('select');
+    dialMode.append(h('option', { value: 'tone', selected: mdm.dialMode === 'tone' }, 'Tone'), h('option', { value: 'pulse', selected: mdm.dialMode === 'pulse' }, 'Pulse'));
+    const redials = el('input', { type: 'number', value: mdm.redials, min: 0, max: 99 });
+    const redialDelay = el('input', { type: 'number', value: mdm.redialDelay, min: 1, max: 3600 });
+    const modemHangup = el('input', { type: 'checkbox', checked: mdm.hangup });
     const row = (label: string, field: Node) => h('div', { class: 'row' }, h('label', {}, label), field);
 
     // Local shell
@@ -456,7 +469,15 @@ export function sessionDialog(
       row('Data bits', dataBits), row('Parity', parity), row('Stop bits', stopBits), row('Flow control', flow),
       row('Enter sends', newline),
       row('Local echo', h('div', { class: 'inline' }, localEcho, h('span', {}, 'Show what you type (for devices that do not echo)'))),
+      row('Modem', h('div', { class: 'inline' }, useModem, h('span', {}, 'Dial out through a modem on this port first'))),
+      row('Phone number', phone),
+      row('Init string', modemInit),
+      row('Dialing', h('div', { class: 'inline' }, dialMode, h('span', { class: 'muted' }, 'redial'), redials, h('span', { class: 'muted' }, 'times, every'), redialDelay, h('span', { class: 'muted' }, 'seconds'))),
+      row('Hang up', h('div', { class: 'inline' }, modemHangup, h('span', {}, 'Hang up when the session closes'))),
     ];
+    const modemRows = serialRows.slice(-4);
+    const applyModem = () => { for (const r of modemRows) r.hidden = protocol.value !== 'serial' || !useModem.checked; };
+    useModem.addEventListener('change', applyModem);
     let currentProtocol = s.protocol;
     const applyProtocol = () => {
       const pr = protocol.value as Protocol;
@@ -467,6 +488,7 @@ export function sessionDialog(
       for (const r of rdpRows) r.hidden = pr !== 'rdp';
       syncTls();
       for (const r of serialRows) r.hidden = pr !== 'serial';
+      applyModem();
       for (const r of localRows) r.hidden = pr !== 'local';
       for (const b of tabs.children) {
         const t = b.textContent;
@@ -574,9 +596,17 @@ export function sessionDialog(
             flowControl: flow.value as SerialOptions['flowControl'],
             newline: newline.value as SerialOptions['newline'],
             localEcho: localEcho.checked,
+            ...(useModem.checked ? {
+              modem: {
+                phone: phone.value.trim(), init: modemInit.value.trim(), dialMode: dialMode.value as 'tone' | 'pulse',
+                redials: Math.max(0, Math.floor(Number(redials.value) || 0)), redialDelay: Math.max(1, Math.floor(Number(redialDelay.value) || 30)),
+                connectTimeout: mdm.connectTimeout, hangup: modemHangup.checked,
+              },
+            } : {}),
           }
         : undefined;
       if (serial && !serial.path && mode !== 'default') { show('Connection'); error.textContent = 'Enter a serial port.'; return null; }
+      if (serial?.modem && !dialString(serial.modem.phone) && mode !== 'default') { show('Connection'); error.textContent = 'Enter the phone number to dial (digits, spaces, dashes, and , * # W).'; return null; }
       if (serial && !(serial.baudRate > 0)) { show('Connection'); error.textContent = 'Enter a baud rate.'; return null; }
       if (isNet && !hostname && mode !== 'default') { show('Connection'); error.textContent = 'Enter a hostname.'; return null; }
       if (isNet && (!Number.isInteger(p) || p < 1 || p > 65535)) { show('Connection'); error.textContent = 'Port must be 1 to 65535.'; return null; }
