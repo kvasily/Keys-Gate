@@ -3,6 +3,7 @@ import type { MenuAction } from '../shared/api';
 import { PROTOCOL_LABELS, newSession, type SessionConfig } from '../shared/types';
 import { alertDialog, credentialDialog, hostKeyDialog, sessionDialog } from './dialogs';
 import { h, icon, uid } from './dom';
+import { keyManagerDialog } from './keyManager';
 import { SessionManager } from './sessionManager';
 import { TerminalTab } from './terminalTab';
 
@@ -149,6 +150,7 @@ function buildToolbar(): void {
   btn('reconnect', 'reconnect', 'Reconnect', 'Reconnect the current tab (Alt+R)', () => run('reconnect'));
   btn('disconnect', 'disconnect', 'Disconnect', 'Disconnect the current tab', () => active?.disconnect());
   btn('clone', 'clone', 'Clone', 'Open another tab for the same session (Ctrl+Shift+T)', () => run('duplicate-tab'));
+  btn('keys', 'key', 'Keys', 'Key Manager (Alt+K)', () => run('key-manager'));
   btn('layout', 'tile', 'Layout', 'Switch between tabbed and tiled layouts (Alt+1 to Alt+4)', () => run('layout-cycle'));
   sep();
   btn('copy', 'copy', '', 'Copy (Ctrl+Shift+C)', () => run('copy'));
@@ -252,6 +254,7 @@ async function run(action: MenuAction): Promise<void> {
     case 'zoom-in': return active?.setZoom(1);
     case 'zoom-out': return active?.setZoom(-1);
     case 'zoom-reset': return active?.setZoom('reset');
+    case 'key-manager': await keyManagerDialog(); return;
     case 'layout-tabs': return applyLayout('tabs');
     case 'layout-tile-v': return applyLayout('tile-v');
     case 'layout-tile-h': return applyLayout('tile-h');

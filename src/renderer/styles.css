@@ -150,3 +150,27 @@ dialog::backdrop { background: #0008; }
 .auth-item .grow { flex: 1; }
 .auth-item button { background: none; border: none; color: var(--muted); cursor: pointer; }
 .field-error { color: var(--danger); font-size: 12px; min-height: 16px; margin-top: 8px; }
+
+/* Key manager */
+.muted { color: var(--muted); }
+.small { font-size: 11px; }
+.mono { font-family: Consolas, Menlo, monospace; word-break: break-all; }
+.key-list { display: flex; flex-direction: column; gap: 6px; }
+.key-row { display: flex; gap: 10px; align-items: center; padding: 8px 10px; background: var(--bg); border: 1px solid var(--border); border-radius: 6px; }
+.key-row.highlight { border-color: var(--accent); }
+.key-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.key-actions { display: flex; flex-direction: column; gap: 4px; }
+.key-actions .btn { padding: 4px 10px; font-size: 12px; }
+.badge { margin-left: 6px; padding: 1px 6px; border-radius: 8px; font-size: 10px; background: var(--panel-2); color: var(--warn); }
+dialog:has(.key-list) { max-width: 720px; }
+
+/* Port forwarding table */
+.fwd-table { display: flex; flex-direction: column; gap: 6px; }
+.fwd-row { display: grid; grid-template-columns: 20px 92px 1fr 70px 16px 1fr 70px 24px; gap: 4px; align-items: center; }
+.fwd-row input[type='text'], .fwd-row input[type='number'], .fwd-row select { width: 100%; padding: 4px 6px; background: var(--bg); color: var(--text); border: 1px solid var(--border); border-radius: 4px; font: inherit; font-size: 12px; }
+.fwd-row input:disabled { opacity: 0.35; }
+.fwd-head { color: var(--muted); font-size: 11px; }
+.fwd-row .arrow { color: var(--muted); text-align: center; }
+.fwd-row .del { background: none; border: none; color: var(--muted); cursor: pointer; font-size: 16px; }
+.fwd-row .del:hover { color: var(--danger); }
+dialog:has(.fwd-table) { max-width: 760px; }
