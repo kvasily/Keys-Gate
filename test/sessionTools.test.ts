@@ -62,7 +62,7 @@ describe('connect bar', () => {
   ])('parses %s', (text, expected) => {
     expect(parseConnectTarget(text)).toMatchObject(expected);
   });
-  it.each(['', 'two words', 'ftp://x', 'host:99999', 'bad host!'])('rejects %j', (text) => {
+  it.each(['', 'two words', 'gopher://x', 'host:99999', 'bad host!'])('rejects %j', (text) => {
     expect(parseConnectTarget(text)).toBeNull();
   });
   it('finds saved sessions, best match first', () => {

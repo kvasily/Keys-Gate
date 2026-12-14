@@ -24,7 +24,22 @@ const p = <T>(fn: (cb: (err: Error | null | undefined, v: T) => void) => void) =
 
 // ---------- remote ----------
 
-export class RemoteFs {
+/** A remote file system the file browser and transfer queue can use (SFTP or FTP). */
+export interface FileBackend {
+  realpath(path: string): Promise<string>;
+  list(path: string): Promise<Listing>;
+  mkdir(path: string): Promise<void>;
+  rename(from: string, to: string): Promise<void>;
+  remove(path: string): Promise<void>;
+  exists(path: string): Promise<boolean>;
+  /** Folder or file, and its size. */
+  info(path: string): Promise<{ kind: FileKind; size: number }>;
+  /** Copies a remote file to a local path; `onBytes` gets the running total. */
+  get(remote: string, local: string, onBytes: (n: number) => void): Promise<void>;
+  put(local: string, remote: string, onBytes: (n: number) => void): Promise<void>;
+}
+
+export class RemoteFs implements FileBackend {
   constructor(private readonly sftp: SFTPWrapper) {}
 
   realpath(path: string): Promise<string> {
@@ -72,6 +87,19 @@ export class RemoteFs {
 
   async exists(path: string): Promise<boolean> {
     try { await this.stat(path); return true; } catch { return false; }
+  }
+
+  async info(path: string): Promise<{ kind: FileKind; size: number }> {
+    const st = await this.stat(path);
+    return { kind: kindOf(st.mode), size: st.size };
+  }
+
+  get(remote: string, local: string, onBytes: (n: number) => void): Promise<void> {
+    return p<void>((cb) => this.sftp.fastGet(remote, local, { step: (done) => onBytes(done) }, cb as never));
+  }
+
+  put(local: string, remote: string, onBytes: (n: number) => void): Promise<void> {
+    return p<void>((cb) => this.sftp.fastPut(local, remote, { step: (done) => onBytes(done) }, cb as never));
   }
 }
 
@@ -136,8 +164,7 @@ export class TransferQueue {
 
   constructor(
     private readonly connectionId: string,
-    private readonly remote: RemoteFs,
-    private readonly sftp: SFTPWrapper,
+    private readonly remote: FileBackend,
     private readonly onProgress: (p: TransferProgress) => void,
   ) {}
 
@@ -211,8 +238,7 @@ export class TransferQueue {
       return;
     }
     job.total += st.size;
-    const base = job.transferred;
-    await this.copy(job, (step) => this.sftp.fastPut(local, target, { step }, (e) => step(-1, -1, -1, e)), base);
+    await this.copy(job, (onBytes) => this.remote.put(local, target, onBytes));
   }
 
   private async download(job: Job, remote: string, localDir: string): Promise<void> {
@@ -220,35 +246,25 @@ export class TransferQueue {
     const name = remote.replace(/\/+$/, '').split('/').pop()!;
     if (!isSafeName(name)) throw new Error(`Bad file name: ${name}`);
     const target = join(localDir, name);
-    const st = await this.remote.stat(remote);
-    if (kindOf(st.mode) === 'dir') {
+    const st = await this.remote.info(remote);
+    if (st.kind === 'dir') {
       await fsp.mkdir(target, { recursive: true });
       const { entries } = await this.remote.list(remote);
       for (const e of entries) await this.download(job, joinRemote(remote, e.name), target);
       return;
     }
     job.total += st.size;
-    const base = job.transferred;
-    await this.copy(job, (step) => this.sftp.fastGet(remote, target, { step }, (e) => step(-1, -1, -1, e)), base);
+    await this.copy(job, (onBytes) => this.remote.get(remote, target, onBytes));
   }
 
-  /** Runs one fastGet/fastPut, translating its step callback into progress and completion. */
-  private copy(
-    job: Job,
-    start: (step: (done: number, chunk: number, total: number, err?: Error | null) => void) => void,
-    base: number,
-  ): Promise<void> {
-    return new Promise((resolvePromise, reject) => {
-      let last = 0;
-      start((done, _chunk, _total, err) => {
-        if (done === -1) {
-          if (err) return reject(err);
-          return resolvePromise();
-        }
-        job.transferred = base + done;
-        const now = Date.now();
-        if (now - last > 100) { last = now; this.emit(job); }
-      });
+  /** Runs one file copy, turning its byte count into (throttled) progress. */
+  private async copy(job: Job, run: (onBytes: (n: number) => void) => Promise<void>): Promise<void> {
+    const base = job.transferred;
+    let last = 0;
+    await run((n) => {
+      job.transferred = base + n;
+      const now = Date.now();
+      if (now - last > 100) { last = now; this.emit(job); }
     });
   }
 }
