@@ -1,5 +1,6 @@
 import { app, BrowserWindow, dialog, ipcMain, Menu, safeStorage, shell, type MenuItemConstructorOptions, type WebContents } from 'electron';
 import { randomUUID } from 'node:crypto';
+import { mkdirSync } from 'node:fs';
 import { basename, dirname, isAbsolute, join } from 'node:path';
 import type { MenuAction } from '../shared/api';
 import type { GenerateKeyRequest, HostKeyDecision, SessionConfig, SessionTree } from '../shared/types';
@@ -13,13 +14,18 @@ import { RemoteFs, TransferQueue, listLocal, localMkdir, localRemove, localRenam
 import { SshConnection } from './sshConnection';
 import { isSafeName, type TransferRequest } from '../shared/sftp';
 import type { Result } from '../shared/api';
+import { SessionLogger } from './sessionLogger';
+import { SettingsStore } from './settingsStore';
+import { DEFAULT_LOG, expandLogPath, type AppSettings } from '../shared/productivity';
 
 const APP_NAME = 'SecureKeyRT';
 app.setName(APP_NAME);
 
 let sessions: SessionStore;
 let knownHosts: KnownHostsStore;
-const connections = new Map<string, { conn: Connection; owner: WebContents }>();
+let settings: SettingsStore;
+const loggers = new Map<string, SessionLogger>();
+const connections = new Map<string, { conn: Connection; owner: WebContents; session: SessionConfig }>();
 const pending = new Map<string, (answer: unknown) => void>();
 const sftpState = new Map<string, { fs: RemoteFs; queue: TransferQueue }>();
 
@@ -68,10 +74,20 @@ function hostFor(owner: WebContents): ConnectionHost {
         return null; // saved on another machine or user account: ask instead
       }
     },
-    onData: (id, data) => send('conn:data', id, data),
+    onData: (id, data) => {
+      send('conn:data', id, data);
+      loggers.get(id)?.write(data);
+    },
     onStatus: (id, status, message) => {
       send('conn:status', id, status, message);
+      const session = connections.get(id)?.session;
+      if (status === 'connected' && session?.logging?.auto && !(connections.get(id)?.conn instanceof SshConnection && (connections.get(id)!.conn as SshConnection).sftp)) {
+        const path = defaultLogPath(session);
+        const r = startLogger(id, session, path);
+        send('log:status', id, r.ok ? path : null, r.ok ? undefined : r.error);
+      }
       if (status === 'disconnected' || status === 'error') {
+        if (loggers.has(id)) { stopLogger(id); send('log:status', id, null); }
         connections.delete(id);
         sftpState.get(id)?.queue.cancelAll();
         sftpState.delete(id);
@@ -80,7 +96,51 @@ function hostFor(owner: WebContents): ConnectionHost {
   };
 }
 
+function logDir(): string {
+  return join(app.getPath('documents'), 'SecureKeyRT Logs');
+}
+
+function defaultLogPath(session: SessionConfig): string {
+  const template = session.logging?.pathTemplate || DEFAULT_LOG.pathTemplate;
+  const expanded = expandLogPath(template, session.name, session.host || session.serial?.path || '');
+  return isAbsolute(expanded) ? expanded : join(logDir(), expanded);
+}
+
+function startLogger(id: string, session: SessionConfig, path: string): Result<string> {
+  try {
+    stopLogger(id);
+    const opts = { ...DEFAULT_LOG, ...session.logging };
+    const header = opts.mode === 'plain' ? `\n===== ${session.name} (${session.host || session.serial?.path || ''}) log started ${new Date().toString()} =====\n` : undefined;
+    loggers.set(id, new SessionLogger(path, opts, header));
+    return { ok: true, value: path };
+  } catch (err) {
+    return { ok: false, error: (err as Error).message };
+  }
+}
+
+function stopLogger(id: string): void {
+  const l = loggers.get(id);
+  loggers.delete(id);
+  void l?.close();
+}
+
 function registerIpc(): void {
+  ipcMain.handle('settings:load', () => settings.load());
+  ipcMain.handle('settings:save', (_e, value: AppSettings) => settings.save(value));
+  ipcMain.handle('log:start', async (e, id: string) => {
+    const entry = connections.get(id);
+    if (!entry) return { ok: false, error: 'Not connected.' };
+    const win = BrowserWindow.fromWebContents(e.sender)!;
+    const r = await dialog.showSaveDialog(win, {
+      title: 'Log session to file',
+      defaultPath: defaultLogPath(entry.session),
+      filters: [{ name: 'Log files', extensions: ['log', 'txt'] }, { name: 'All files', extensions: ['*'] }],
+    });
+    if (r.canceled || !r.filePath) return null;
+    return startLogger(id, entry.session, r.filePath);
+  });
+  ipcMain.handle('log:stop', (_e, id: string) => stopLogger(id));
+
   ipcMain.handle('sessions:load', () => sessions.load());
   ipcMain.handle('sessions:save', (_e, tree: SessionTree) => sessions.save(tree));
   ipcMain.handle('secret:encrypt', (_e, plain: string) =>
@@ -130,14 +190,14 @@ function registerIpc(): void {
   ipcMain.handle('conn:open', (e, session: SessionConfig, cols: number, rows: number) => {
     const id = randomUUID();
     const conn = createConnection(id, session, hostFor(e.sender), { cols, rows });
-    connections.set(id, { conn, owner: e.sender });
+    connections.set(id, { conn, owner: e.sender, session });
     conn.connect();
     return id;
   });
   ipcMain.handle('sftp:open', (e, session: SessionConfig) => {
     const id = randomUUID();
     const conn = new SshConnection(id, { ...session, forwards: undefined }, hostFor(e.sender), undefined, 'sftp');
-    connections.set(id, { conn, owner: e.sender });
+    connections.set(id, { conn, owner: e.sender, session });
     conn.connect();
     return id;
   });
@@ -208,6 +268,9 @@ function buildMenu(): void {
         { label: 'Zoom Out', accelerator: 'CmdOrCtrl+-', click: act('zoom-out') },
         { label: 'Actual Size', accelerator: 'CmdOrCtrl+0', click: act('zoom-reset') },
         { type: 'separator' },
+        { label: 'Button Bar', accelerator: 'Alt+B', click: act('toggle-button-bar') },
+        { label: 'Command Window', accelerator: 'Alt+C', click: act('toggle-command-window') },
+        { type: 'separator' },
         { label: 'Tabbed', accelerator: 'Alt+1', click: act('layout-tabs') },
         { label: 'Tile Side by Side', accelerator: 'Alt+2', click: act('layout-tile-v') },
         { label: 'Tile Stacked', accelerator: 'Alt+3', click: act('layout-tile-h') },
@@ -222,6 +285,12 @@ function buildMenu(): void {
       submenu: [
         { label: 'Key Manager...', accelerator: 'Alt+K', click: act('key-manager') },
         { label: 'Open SFTP Tab', accelerator: 'Alt+P', click: act('open-sftp') },
+        { type: 'separator' },
+        { label: 'Start or Stop Logging...', accelerator: 'Alt+L', click: act('toggle-logging') },
+        { label: 'Open Log Folder', click: () => { mkdirSync(logDir(), { recursive: true }); void shell.openPath(logDir()); } },
+        { type: 'separator' },
+        { label: 'Keyword Highlighting...', click: act('keywords') },
+        { label: 'Add Button to Button Bar...', click: act('add-button') },
       ],
     },
     {
@@ -273,6 +342,7 @@ app.whenReady().then(() => {
   const data = app.getPath('userData');
   sessions = new SessionStore(join(data, 'sessions.json'));
   knownHosts = new KnownHostsStore(join(data, 'known_hosts.json'));
+  settings = new SettingsStore(join(data, 'settings.json'));
   registerIpc();
   buildMenu();
   createWindow();

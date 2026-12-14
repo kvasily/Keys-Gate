@@ -36,6 +36,12 @@ const api: SkrtApi = {
   localParent: (path) => ipcRenderer.invoke('local:parent', path),
   pathForFile: (file) => webUtils.getPathForFile(file),
 
+  loadSettings: () => ipcRenderer.invoke('settings:load'),
+  saveSettings: (settings) => ipcRenderer.invoke('settings:save', settings),
+  startLog: (id) => ipcRenderer.invoke('log:start', id),
+  stopLog: (id) => ipcRenderer.invoke('log:stop', id),
+  onLogStatus: (cb) => void ipcRenderer.on('log:status', (_e, id, path, error) => cb(id, path, error)),
+
   answerHostKey: (requestId, decision) => ipcRenderer.send('prompt:host-key-answer', requestId, decision),
   answerCredentials: (requestId, answers) => ipcRenderer.send('prompt:credentials-answer', requestId, answers),
 

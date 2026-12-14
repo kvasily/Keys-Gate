@@ -1,6 +1,7 @@
 // Modal dialogs: all built on one <dialog> element, one at a time, queued.
 import type { AuthMethod, CredentialPrompt, ForwardType, HostKeyDecision, HostKeyPrompt, PortForward, Protocol, SerialOptions, SessionConfig } from '../shared/types';
 import { validateForward } from '../shared/forwarding';
+import { DEFAULT_LOG, type LogOptions } from '../shared/productivity';
 import { DEFAULT_PORTS, DEFAULT_SERIAL, PROTOCOL_LABELS, newSession } from '../shared/types';
 import { h, uid } from './dom';
 
@@ -178,6 +179,12 @@ export function sessionDialog(
     const keepAlive = el('input', { type: 'number', value: s.keepAliveSeconds, min: 0, max: 3600 });
     const saveQuick = el('input', { type: 'checkbox', checked: false });
     const agentFwd = el('input', { type: 'checkbox', checked: !!s.agentForwarding });
+    const log: LogOptions = { ...DEFAULT_LOG, ...s.logging };
+    const logAuto = el('input', { type: 'checkbox', checked: log.auto });
+    const logPath = el('input', { type: 'text', value: log.pathTemplate, spellcheck: 'false' });
+    const logMode = el('select');
+    logMode.append(h('option', { value: 'plain', selected: log.mode === 'plain' }, 'Plain text (escape codes removed)'), h('option', { value: 'raw', selected: log.mode === 'raw' }, 'Raw (exact bytes received)'));
+    const logStamps = el('input', { type: 'checkbox', checked: log.timestamps });
 
     // Port forwarding rules
     const forwards: PortForward[] = structuredClone(s.forwards ?? []);
@@ -272,6 +279,12 @@ export function sessionDialog(
         h('label', {}, 'Password'), password,
         h('label', {}, 'Agent forwarding'), h('div', { class: 'inline' }, agentFwd, h('span', {}, 'Let the server use your local SSH agent (only for servers you trust)'))),
       'Port Forwarding': fwdTable,
+      Logging: h('div', { class: 'form-grid' },
+        h('label', {}, 'Log automatically'), h('div', { class: 'inline' }, logAuto, h('span', {}, 'Start logging when this session connects')),
+        h('label', {}, 'File name'), logPath,
+        h('span', {}), h('span', { class: 'muted small' }, 'Relative names go in Documents/SecureKeyRT Logs. %S session, %H host, %Y %M %D date, %h %m %s time.'),
+        h('label', {}, 'Format'), logMode,
+        h('label', {}, 'Timestamps'), h('div', { class: 'inline' }, logStamps, h('span', {}, 'Add the time to each line (plain text only)'))),
       Terminal: h('div', { class: 'form-grid' },
         h('label', {}, 'Terminal type'), termType,
         h('label', {}, 'Font'), fontFamily,
@@ -334,6 +347,7 @@ export function sessionDialog(
         description: description.value.trim() || undefined,
         authMethods: methods.length ? methods : s.authMethods,
         agentForwarding: pr === 'ssh2' ? agentFwd.checked : undefined,
+        logging: { auto: logAuto.checked, pathTemplate: logPath.value.trim() || DEFAULT_LOG.pathTemplate, mode: logMode.value as LogOptions['mode'], timestamps: logStamps.checked },
         forwards: pr === 'ssh2' && forwards.length ? forwards : undefined,
         privateKeyPath: keyPath.value.trim() || undefined,
         encryptedPassword,

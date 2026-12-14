@@ -1,0 +1,190 @@
+// Pure logic for logging, keyword highlighting and button bar text.
+
+export interface LogOptions {
+  auto: boolean; // start logging when the session connects
+  pathTemplate: string; // supports %S %H %Y %M %D %h %m %s
+  mode: 'plain' | 'raw'; // plain strips escape sequences
+  timestamps: boolean; // plain mode only: prefix each line with the time
+}
+
+export const DEFAULT_LOG: LogOptions = {
+  auto: false,
+  pathTemplate: '%S-%Y%M%D-%h%m%s.log',
+  mode: 'plain',
+  timestamps: false,
+};
+
+export interface KeywordRule {
+  id: string;
+  pattern: string;
+  regex: boolean;
+  caseSensitive: boolean;
+  color: string; // #rrggbb
+  enabled: boolean;
+}
+
+export type ButtonTarget = 'current' | 'all';
+
+export interface ButtonDef {
+  id: string;
+  label: string;
+  text: string; // with escapes: \r \n \t \e \\ \xHH
+  target: ButtonTarget;
+}
+
+export interface AppSettings {
+  version: 1;
+  buttons: ButtonDef[];
+  keywords: KeywordRule[];
+  showButtonBar: boolean;
+  showCommandWindow: boolean;
+  commandSendToAll: boolean;
+}
+
+export const DEFAULT_SETTINGS: AppSettings = {
+  version: 1,
+  buttons: [],
+  keywords: [
+    { id: 'kw-error', pattern: '\\b(error|failed|failure|fatal|denied)\\b', regex: true, caseSensitive: false, color: '#e06c6c', enabled: true },
+    { id: 'kw-warn', pattern: '\\b(warn|warning|deprecated)\\b', regex: true, caseSensitive: false, color: '#e3b341', enabled: true },
+    { id: 'kw-ok', pattern: '\\b(ok|success|succeeded|passed)\\b', regex: true, caseSensitive: false, color: '#4cc38a', enabled: true },
+  ],
+  showButtonBar: true,
+  showCommandWindow: false,
+  commandSendToAll: false,
+};
+
+export function normaliseSettings(raw: unknown): AppSettings {
+  const r = (raw ?? {}) as Partial<AppSettings>;
+  return {
+    ...DEFAULT_SETTINGS,
+    ...r,
+    version: 1,
+    buttons: Array.isArray(r.buttons) ? r.buttons : [],
+    keywords: Array.isArray(r.keywords) ? r.keywords : DEFAULT_SETTINGS.keywords,
+  };
+}
+
+/** Expands \r \n \t \e \\ and \xHH escapes in button text. */
+export function unescapeSendText(s: string): string {
+  return s.replace(/\\(x[0-9a-fA-F]{2}|[rnte\\])/g, (_m, c: string) => {
+    switch (c[0]) {
+      case 'r': return '\r';
+      case 'n': return '\n';
+      case 't': return '\t';
+      case 'e': return '\x1b';
+      case '\\': return '\\';
+      default: return String.fromCharCode(parseInt(c.slice(1), 16));
+    }
+  });
+}
+
+/** Expands a log path template. %S session name (made file-safe), %H host, %Y%M%D date, %h%m%s time. */
+export function expandLogPath(template: string, sessionName: string, host: string, now = new Date()): string {
+  const pad = (n: number) => String(n).padStart(2, '0');
+  const safe = (s: string) => s.replace(/[<>:"/\\|?*\x00-\x1f]+/g, '_').trim() || 'session';
+  const map: Record<string, string> = {
+    S: safe(sessionName), H: safe(host), Y: String(now.getFullYear()), M: pad(now.getMonth() + 1), D: pad(now.getDate()),
+    h: pad(now.getHours()), m: pad(now.getMinutes()), s: pad(now.getSeconds()), '%': '%',
+  };
+  return template.replace(/%([SHYMDhms%])/g, (_m, k: string) => map[k]);
+}
+
+/**
+ * Removes terminal escape sequences from a stream of text, keeping state between chunks.
+ * Handles CSI, OSC (BEL or ST terminated), DCS/SOS/PM/APC strings and two-byte ESC sequences.
+ * Carriage returns before newlines are dropped; lone CRs are kept out of the output.
+ */
+export class EscapeStripper {
+  private state: 'text' | 'esc' | 'csi' | 'str' | 'str-esc' = 'text';
+
+  push(input: string): string {
+    let out = '';
+    for (const ch of input) {
+      const c = ch.charCodeAt(0);
+      switch (this.state) {
+        case 'text':
+          if (c === 0x1b) this.state = 'esc';
+          else if (c === 0x9b) this.state = 'csi';
+          else if (ch === '\n' || ch === '\t' || c >= 0x20) out += ch === '\x7f' ? '' : ch;
+          else if (ch === '\b') out = out.slice(0, -1);
+          break;
+        case 'esc':
+          if (ch === '[') this.state = 'csi';
+          else if (ch === ']' || ch === 'P' || ch === 'X' || ch === '^' || ch === '_') this.state = 'str';
+          else if (c >= 0x20 && c <= 0x2f) this.state = 'esc'; // intermediate bytes, e.g. ESC ( B
+          else this.state = 'text';
+          break;
+        case 'csi':
+          if (c >= 0x40 && c <= 0x7e) this.state = 'text';
+          break;
+        case 'str':
+          if (c === 0x07) this.state = 'text';
+          else if (c === 0x1b) this.state = 'str-esc';
+          break;
+        case 'str-esc':
+          this.state = ch === '\\' ? 'text' : 'str';
+          break;
+      }
+    }
+    return out;
+  }
+}
+
+/** Adds a timestamp at the start of every line, remembering whether a line is open across chunks. */
+export class LineStamper {
+  private atLineStart = true;
+
+  constructor(private readonly clock: () => Date = () => new Date()) {}
+
+  push(text: string): string {
+    let out = '';
+    for (const ch of text) {
+      if (this.atLineStart) {
+        out += `[${stamp(this.clock())}] `;
+        this.atLineStart = false;
+      }
+      out += ch;
+      if (ch === '\n') this.atLineStart = true;
+    }
+    return out;
+  }
+}
+
+function stamp(d: Date): string {
+  const pad = (n: number, w = 2) => String(n).padStart(w, '0');
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
+}
+
+export interface KeywordMatch {
+  start: number;
+  end: number; // exclusive
+  color: string;
+}
+
+/** Compiles enabled rules once; invalid regexes are skipped. */
+export function compileKeywords(rules: KeywordRule[]): { re: RegExp; color: string }[] {
+  const out: { re: RegExp; color: string }[] = [];
+  for (const r of rules) {
+    if (!r.enabled || !r.pattern) continue;
+    const source = r.regex ? r.pattern : r.pattern.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    try {
+      out.push({ re: new RegExp(source, r.caseSensitive ? 'g' : 'gi'), color: r.color });
+    } catch { /* invalid pattern: ignore */ }
+  }
+  return out;
+}
+
+/** Finds non-overlapping matches; earlier rules win where matches overlap. */
+export function findKeywordMatches(line: string, compiled: { re: RegExp; color: string }[]): KeywordMatch[] {
+  const taken: KeywordMatch[] = [];
+  for (const { re, color } of compiled) {
+    re.lastIndex = 0;
+    for (let m = re.exec(line); m; m = re.exec(line)) {
+      if (m[0].length === 0) { re.lastIndex++; continue; }
+      const start = m.index, end = m.index + m[0].length;
+      if (!taken.some((t) => start < t.end && end > t.start)) taken.push({ start, end, color });
+    }
+  }
+  return taken.sort((a, b) => a.start - b.start);
+}
