@@ -13,6 +13,7 @@ export type MenuAction =
   | 'zoom-in' | 'zoom-out' | 'zoom-reset' | 'about'
   | 'key-manager' | 'open-sftp'
   | 'toggle-logging' | 'open-log-folder' | 'toggle-button-bar' | 'toggle-command-window' | 'keywords' | 'add-button'
+  | 'appearance' | 'export-settings' | 'import-settings' | 'import-ssh-config' | 'run-script' | 'stop-script'
   | 'layout-tabs' | 'layout-tile-v' | 'layout-tile-h' | 'layout-grid' | 'layout-cycle';
 
 export interface SkrtApi {
@@ -51,6 +52,13 @@ export interface SkrtApi {
   /** Real path of a file dropped from the operating system. */
   pathForFile(file: File): string;
 
+  exportSettings(): Promise<Result<string | null>>;
+  importSettings(): Promise<Result<{ sessions: number } | null>>;
+  importSshConfig(): Promise<Result<{ sessions: number; path: string } | null>>;
+  runScript(id: string): Promise<Result<string> | null>;
+  stopScript(id: string): void;
+  onScriptLog(cb: (id: string, line: string) => void): void;
+  onScriptStatus(cb: (id: string, name: string, state: 'running' | 'done' | 'error', error?: string) => void): void;
   loadSettings(): Promise<AppSettings>;
   saveSettings(settings: AppSettings): Promise<void>;
   startLog(id: string): Promise<Result<string> | null>;

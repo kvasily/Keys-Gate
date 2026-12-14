@@ -39,6 +39,8 @@ export interface AppSettings {
   showButtonBar: boolean;
   showCommandWindow: boolean;
   commandSendToAll: boolean;
+  terminalScheme: string;
+  uiTheme: 'dark' | 'light' | 'system';
 }
 
 export const DEFAULT_SETTINGS: AppSettings = {
@@ -52,6 +54,8 @@ export const DEFAULT_SETTINGS: AppSettings = {
   showButtonBar: true,
   showCommandWindow: false,
   commandSendToAll: false,
+  terminalScheme: 'slate',
+  uiTheme: 'dark',
 };
 
 export function normaliseSettings(raw: unknown): AppSettings {

@@ -8,6 +8,8 @@ Free, open-source SSH/terminal client. Electron + TypeScript + xterm.js + ssh2.
 - `src/shared` and the connection classes in `src/main/*Connection.ts` stay free of Electron imports so they can be unit-tested. New protocols implement `Connection` (see `src/main/connection.ts`) and are registered in `connectionFactory.ts`.
 - `serialport` is a native module loaded lazily; the app must still run when it fails to load.
 
+- Scripts run in a worker thread (`src/main/scriptRunner.ts`); keep the documented `skrt` API in `docs/scripting.md` in sync with it.
+
 ## Commands
 - `npm start` build and run the app
 - `npm test` vitest (includes an SSH integration test against an in-process ssh2 server)
