@@ -1,4 +1,5 @@
 // A tab: one xterm.js terminal bound to one SSH connection.
+import { ByteRing, hexDump } from '../shared/hexView';
 import { FitAddon } from '@xterm/addon-fit';
 import { SearchAddon } from '@xterm/addon-search';
 import { WebLinksAddon } from '@xterm/addon-web-links';
@@ -39,6 +40,10 @@ export class TerminalTab {
   customTitle: string | null = null;
   group: string | null = null;
   private behavior: TerminalBehavior = DEFAULT_BEHAVIOR;
+  /** Raw bytes received, for the hex view. */
+  private readonly received = new ByteRing();
+  private readonly hexEl: HTMLPreElement;
+  private hexTimer: number | null = null;
   private keymap: KeyMapping[] = [];
 
   constructor(
@@ -72,7 +77,8 @@ export class TerminalTab {
     this.host = h('div', { class: 'term-host' },
       h('div', { class: 'pane-title' }, this.paneDot, (this.paneName = h('span', {}, session.name)),
         h('span', { class: 'sub' }, `${PROTOCOL_LABELS[session.protocol]} ${sessionTarget(session)}`)),
-      this.termEl);
+      this.termEl,
+      (this.hexEl = h('pre', { class: 'hex-view', hidden: true, title: 'Bytes received, newest at the bottom' })));
     this.host.addEventListener('mousedown', () => { if (!this.host.classList.contains('active')) events.onActivate(this); });
     this.dot = h('span', { class: 'dot' });
     this.titleEl = h('span', { class: 'title' }, session.name);
@@ -159,7 +165,32 @@ export class TerminalTab {
   }
 
   handleData(data: Uint8Array): void {
+    this.received.push(data);
+    if (this.hexVisible) this.scheduleHex();
     this.term.write(data, () => this.keywords.schedule());
+  }
+
+  get hexVisible(): boolean {
+    return !this.hexEl.hidden;
+  }
+
+  /** Shows or hides a hex dump of the bytes received, under the terminal. */
+  toggleHex(show = !this.hexVisible): void {
+    this.hexEl.hidden = !show;
+    if (show) this.renderHex();
+    this.refit();
+  }
+
+  private scheduleHex(): void {
+    if (this.hexTimer !== null) return;
+    this.hexTimer = window.setTimeout(() => { this.hexTimer = null; this.renderHex(); }, 200);
+  }
+
+  private renderHex(): void {
+    const { offset, bytes } = this.received.tail(4096);
+    const lines = hexDump(bytes, offset);
+    this.hexEl.textContent = lines.length ? lines.join('\n') : 'Nothing received yet.';
+    this.hexEl.scrollTop = this.hexEl.scrollHeight;
   }
 
   /** Sends text as if typed, when connected. Returns whether it was sent. */
@@ -303,6 +334,7 @@ export class TerminalTab {
   }
 
   dispose(): void {
+    if (this.hexTimer !== null) clearTimeout(this.hexTimer);
     this.disconnect();
     this.cancelRetry();
     this.resizeObserver.disconnect();

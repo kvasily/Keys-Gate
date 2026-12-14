@@ -164,6 +164,7 @@ export function parseSshConfig(text: string, newId: (prefix: string) => string):
       username: opts.get('user') ?? '',
       privateKeyPath: opts.get('identityfile'),
       agentForwarding: opts.get('forwardagent')?.toLowerCase() === 'yes' || undefined,
+      x11: ['yes', 'true'].includes(opts.get('forwardx11')?.toLowerCase() ?? '') ? { enabled: true } : undefined,
       forwards: forwards.length ? forwards : undefined,
       proxy: proxyCommand && proxyCommand.toLowerCase() !== 'none' ? { type: 'command', command: proxyCommand } : undefined,
       description: 'Imported from OpenSSH config',

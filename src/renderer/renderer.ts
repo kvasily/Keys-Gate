@@ -532,6 +532,28 @@ async function run(action: MenuAction): Promise<void> {
       else await alertDialog('SFTP', 'Open an SSH2 tab, or select an SSH2 session in the session manager, first.');
       return;
     }
+    case 'zmodem-send': case 'xmodem-send': case 'xmodem-1k-send': case 'xmodem-receive': case 'ymodem-send': case 'ymodem-receive': {
+      const t = termTab();
+      if (!t?.connectionId || t.status !== 'connected') { await alertDialog('File transfer', 'Connect a terminal tab first.'); return; }
+      const r = await api.startTransfer(t.connectionId, action);
+      if (!r.ok) await alertDialog('File transfer', r.error);
+      t.term.focus();
+      return;
+    }
+    case 'cancel-transfer': {
+      const t = termTab();
+      if (t?.connectionId && !(await api.cancelTransfer(t.connectionId))) setStatusText('No transfer is running in this tab.');
+      return;
+    }
+    case 'send-break': {
+      const t = termTab();
+      if (!t?.connectionId || t.status !== 'connected') return;
+      const err = await api.sendBreak(t.connectionId);
+      setStatusText(err ?? 'Break sent.');
+      return;
+    }
+    case 'transfer-options': return productivity.editTransferOptions();
+    case 'toggle-hex-view': return termTab()?.toggleHex();
     case 'layout-tabs': return applyLayout('tabs');
     case 'layout-tile-v': return applyLayout('tile-v');
     case 'layout-tile-h': return applyLayout('tile-h');
@@ -548,6 +570,10 @@ async function run(action: MenuAction): Promise<void> {
 }
 
 api.onMenu((a) => void run(a));
+api.onTransferDone((_id, s) => {
+  const where = s.files[0] && /[\\/]/.test(s.files[0]) ? ` Saved in ${s.files[0].replace(/[\\/][^\\/]*$/, '')}.` : '';
+  setStatusText(s.ok ? `${s.protocol} transfer finished: ${s.files.length} file${s.files.length === 1 ? '' : 's'}.${where}` : `${s.protocol} transfer stopped. ${s.error ?? ''}`);
+});
 document.querySelectorAll<HTMLElement>('[data-action]').forEach((el) =>
   el.addEventListener('click', (e) => { e.preventDefault(); void run(el.dataset.action as MenuAction); }));
 
