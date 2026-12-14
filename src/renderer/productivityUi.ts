@@ -395,6 +395,7 @@ export class ProductivityUi {
       const middle = check(b.middleClickPaste);
       const confirmPaste = check(b.confirmMultilinePaste);
       const hostPrint = check(b.hostPrinting);
+      const reader = check(b.screenReader);
       const words = h('input', { type: 'text', value: b.wordSeparators, spellcheck: 'false' });
       const bell = sel([['none', 'Off'], ['visual', 'Flash the terminal'], ['sound', 'Play a short tone'], ['both', 'Flash and tone']], b.bell);
       const cursor = sel([['block', 'Block'], ['underline', 'Underline'], ['bar', 'Bar']], b.cursorStyle);
@@ -409,7 +410,7 @@ export class ProductivityUi {
         autoLock: Number(autoLock.value),
         b: {
           altSendsMeta: alt.checked, copyOnSelect: copySel.checked, rightClick: right.value as TerminalBehavior['rightClick'],
-          middleClickPaste: middle.checked, confirmMultilinePaste: confirmPaste.checked, wordSeparators: words.value, hostPrinting: hostPrint.checked,
+          middleClickPaste: middle.checked, confirmMultilinePaste: confirmPaste.checked, wordSeparators: words.value, hostPrinting: hostPrint.checked, screenReader: reader.checked,
           bell: bell.value as TerminalBehavior['bell'], cursorStyle: cursor.value as TerminalBehavior['cursorStyle'], cursorBlink: blink.checked,
         },
       });
@@ -421,6 +422,7 @@ export class ProductivityUi {
           ...row('Right click', right),
           ...row('Middle click', middle, 'Paste'),
           ...row('Paste safety', confirmPaste, 'Ask before pasting more than one line'),
+          ...row('Screen reader', reader, 'Let screen readers (NVDA, JAWS, VoiceOver, Orca) read terminal output'),
           ...row('Host printing', hostPrint, 'Let the remote host print (opens the print dialog for each job)'),
           ...row('Word characters', words),
           h('span', {}), h('span', { class: 'muted small' }, 'Double-click selection stops at these characters.'),
@@ -443,6 +445,14 @@ export class ProductivityUi {
     this.settings.autoLockMinutes = result.autoLock;
     await this.save();
     this.onBehaviorChange();
+  }
+
+  /** View > Screen Reader Mode. Returns the new state. */
+  async toggleScreenReader(): Promise<boolean> {
+    this.settings.behavior = { ...this.behavior, screenReader: !this.behavior.screenReader };
+    await this.save();
+    this.onBehaviorChange();
+    return this.settings.behavior.screenReader;
   }
 
   // ---------- file transfer options ----------
