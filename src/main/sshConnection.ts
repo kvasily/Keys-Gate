@@ -2,7 +2,7 @@
 // through the ConnectionHost interface so the class can be tested against a local ssh2 server.
 import { createHash, randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
-import { Client, type AuthenticationType, type ClientChannel, type ConnectConfig, type SFTPWrapper } from 'ssh2';
+import { Client, utils, type AuthenticationType, type ClientChannel, type ConnectConfig, type SFTPWrapper } from 'ssh2';
 import { checkHostKey, keyTypeFromBlob } from '../shared/knownHosts';
 import type { AuthMethod, HostKeyDecision, SessionConfig } from '../shared/types';
 import type { Connection, ConnectionHost } from './connection';
@@ -180,15 +180,11 @@ export class SshConnection implements Connection {
       case 'publickey': {
         if (!s.privateKeyPath) return null;
         const key = readFileSync(s.privateKeyPath);
-        const encrypted = /ENCRYPTED|aes\d+-ctr|bcrypt/.test(key.toString('latin1').slice(0, 4096));
-        let passphrase: string | undefined;
-        if (encrypted) {
-          const answers = await this.ask('Key passphrase', s.privateKeyPath, [
-            { prompt: 'Passphrase:', echo: false },
-          ]);
-          if (!answers) return 'cancel';
-          passphrase = answers[0];
-        }
+        const plain = utils.parseKey(key);
+        if (!(plain instanceof Error)) return { type: 'publickey', username: s.username, key };
+        if (!/passphrase|encrypted/i.test(plain.message)) throw new Error(`Cannot use ${s.privateKeyPath}: ${plain.message}`);
+        const passphrase = await this.unlockKey(s.privateKeyPath, key);
+        if (passphrase === null) return 'cancel';
         return { type: 'publickey', username: s.username, key, passphrase };
       }
       case 'agent': {
@@ -213,6 +209,24 @@ export class SshConnection implements Connection {
           },
         };
     }
+  }
+
+  /** Finds the passphrase for an encrypted key: from the cache, or by asking (three tries). */
+  private async unlockKey(path: string, key: Buffer): Promise<string | null> {
+    const works = (pass: string) => !(utils.parseKey(key, pass) instanceof Error);
+    const cached = this.host.cachedPassphrase?.(path);
+    if (cached !== undefined && works(cached)) return cached;
+    let instructions = path;
+    for (let attempt = 0; attempt < 3; attempt++) {
+      const answers = await this.ask('Key passphrase', instructions, [{ prompt: 'Passphrase:', echo: false }]);
+      if (!answers) return null;
+      if (works(answers[0])) {
+        this.host.rememberPassphrase?.(path, answers[0]);
+        return answers[0];
+      }
+      instructions = `Wrong passphrase. Try again.\n${path}`;
+    }
+    throw new Error('Wrong passphrase for the private key.');
   }
 
   private ask(title: string, instructions: string, prompts: { prompt: string; echo: boolean }[]) {

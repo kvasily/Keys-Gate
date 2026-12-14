@@ -11,6 +11,11 @@ const api: SkrtApi = {
   listKeys: () => ipcRenderer.invoke('keys:list'),
   generateKey: (req) => ipcRenderer.invoke('keys:generate', req),
   importKey: () => ipcRenderer.invoke('keys:import'),
+  importPpk: (token, passphrase) => ipcRenderer.invoke('keys:import-ppk', token, passphrase),
+  installKey: (session, publicKey) => ipcRenderer.invoke('keys:install', session, publicKey),
+  forgetPassphrases: () => ipcRenderer.invoke('keys:forget-passphrases'),
+  loadLogins: () => ipcRenderer.invoke('logins:load'),
+  saveLogins: (logins) => ipcRenderer.invoke('logins:save', logins),
   revealFile: (path) => ipcRenderer.send('file:reveal', path),
   appInfo: () => ipcRenderer.invoke('app:info'),
 

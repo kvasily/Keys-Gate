@@ -53,6 +53,20 @@ export function confirmDialog(title: string, message: string, okLabel = 'OK', da
   ], false);
 }
 
+/** Asks the user to pick one of several options. Resolves with its value, or null. */
+export function chooseDialog(title: string, label: string, options: { value: string; label: string }[], okLabel = 'OK'): Promise<string | null> {
+  return modal<string | null>((done) => {
+    const sel = h('select', {}, ...options.map((o) => h('option', { value: o.value }, o.label)));
+    return [
+      h('div', { class: 'dlg-title' }, title),
+      h('div', { class: 'dlg-body' }, h('p', {}, label), sel),
+      h('div', { class: 'dlg-foot' },
+        h('button', { class: 'btn', onclick: () => done(null) }, 'Cancel'),
+        h('button', { class: 'btn primary', onclick: () => done(sel.value) }, okLabel)),
+    ];
+  }, null);
+}
+
 export function textDialog(title: string, label: string, value: string): Promise<string | null> {
   return modal<string | null>((done) => {
     const input = h('input', { type: 'text', value, autofocus: true, spellcheck: 'false' });
@@ -132,6 +146,7 @@ export interface SessionDialogDeps {
   listShells?: () => Promise<ShellInfo[]>;
   /** Saved sessions, offered as jump hosts. */
   savedSessions?: SessionConfig[];
+  savedLogins?: import('../shared/logins').SavedLogin[];
 }
 
 const PROXY_LABELS: Record<ProxyType, string> = {
@@ -158,7 +173,7 @@ export function sessionDialog(
   mode: 'quick' | 'edit' | 'new',
   deps: SessionDialogDeps,
 ): Promise<SessionDialogResult | null> {
-  const { encrypt, chooseKey, listSerial = async () => [], listShells = async () => [], savedSessions = [] } = deps;
+  const { encrypt, chooseKey, listSerial = async () => [], listShells = async () => [], savedSessions = [], savedLogins = [] } = deps;
   return modal<SessionDialogResult | null>((done) => {
     const s: SessionConfig = structuredClone(initial);
     const el = <K extends keyof HTMLElementTagNameMap>(tag: K, attrs: Record<string, string | number | boolean | undefined> = {}) =>
@@ -196,6 +211,18 @@ export function sessionDialog(
       const p = await chooseKey();
       if (p) keyPath.value = p;
     } }, 'Browse...');
+    const loginSel = el('select');
+    loginSel.append(h('option', { value: '' }, savedLogins.length ? 'None (use the fields below)' : 'None (add one in Tools > Saved Logins)'),
+      ...savedLogins.map((l) => h('option', { value: l.id, selected: l.id === s.loginId }, `${l.name}${l.username ? ` (${l.username})` : ''}`)));
+    const loginNote = h('span', { class: 'muted small' });
+    const applyLoginSel = () => {
+      const l = savedLogins.find((x) => x.id === loginSel.value);
+      loginNote.textContent = l
+        ? `Uses ${[l.username && `username ${l.username}`, l.encryptedPassword && 'its saved password', l.privateKeyPath && 'its key'].filter(Boolean).join(', ') || 'nothing yet'}; fields below fill any gaps.`
+        : '';
+    };
+    loginSel.onchange = applyLoginSel;
+    applyLoginSel();
     const savePw = el('input', { type: 'checkbox', checked: !!s.encryptedPassword });
     const password = el('input', { type: 'password', autocomplete: 'off', placeholder: s.encryptedPassword ? '(saved, type to replace)' : '' });
 
@@ -367,6 +394,8 @@ export function sessionDialog(
         mode === 'quick' ? h('label', {}, 'Save session') : null,
         mode === 'quick' ? h('div', { class: 'inline' }, saveQuick, h('span', {}, 'Add to the session manager')) : null),
       Authentication: h('div', { class: 'form-grid' },
+        h('label', {}, 'Saved login'), loginSel,
+        h('span', {}), loginNote,
         h('label', {}, 'Methods'), authList,
         h('label', {}, 'Private key'), h('div', { class: 'inline' }, keyPath, browse),
         h('label', {}, 'Save password'), h('div', { class: 'inline' }, savePw, h('span', {}, 'Encrypted with your OS keychain')),
@@ -485,6 +514,7 @@ export function sessionDialog(
         forwards: pr === 'ssh2' && forwards.length ? forwards : undefined,
         privateKeyPath: keyPath.value.trim() || undefined,
         encryptedPassword,
+        loginId: pr === 'ssh2' || pr === 'telnet' || pr === 'rlogin' ? loginSel.value || undefined : undefined,
         keepAliveSeconds: Math.max(0, Number(keepAlive.value) || 0),
         logonScript: logonScript.value.trim() || undefined,
         terminal: {
