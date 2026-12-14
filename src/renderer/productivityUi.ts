@@ -4,10 +4,21 @@ import { compileKeywords, unescapeSendText } from '../shared/productivity';
 import { confirmDialog, modal } from './dialogs';
 import { h, uid } from './dom';
 import { SCHEMES } from '../shared/themes';
+import { describeTarget, DEFAULT_BEHAVIOR, KEYMAP_PRESETS, MAPPABLE_ACTIONS, keyCombo, type KeyMapping, type TerminalBehavior } from '../shared/terminalPrefs';
 
 export interface SendTarget {
-  /** Sends to the active terminal or to every connected terminal; returns how many got it. */
-  send(text: string, toAll: boolean): number;
+  /** Sends to the tabs a target names ('current', 'all', 'visible', 'group:<name>'); returns how many got it. */
+  send(text: string, target: string): number;
+  /** Tab group names in use, for the target menus. */
+  groups(): string[];
+}
+
+/** Options for a "send to" menu, keeping `current` even if its group is gone. */
+function targetOptions(groups: string[], current: string): HTMLOptionElement[] {
+  const values: [string, string][] = [['current', 'Active session'], ['all', 'All sessions'], ['visible', 'Visible sessions (tiled)'],
+    ...groups.map((g): [string, string] => [`group:${g}`, `Group: ${g}`])];
+  if (!values.some(([v]) => v === current)) values.push([current, describeTarget(current)]);
+  return values.map(([v, l]) => h('option', { value: v, selected: v === current }, l));
 }
 
 export class ProductivityUi {
@@ -15,7 +26,7 @@ export class ProductivityUi {
   private readonly bar = document.getElementById('buttonbar') as HTMLDivElement;
   private readonly cmd = document.getElementById('command-window') as HTMLDivElement;
   private readonly cmdInput: HTMLTextAreaElement;
-  private readonly cmdAll: HTMLInputElement;
+  private readonly cmdTarget: HTMLSelectElement;
   private readonly cmdHint: HTMLSpanElement;
   private history: string[] = [];
   private historyIndex = -1;
@@ -23,26 +34,46 @@ export class ProductivityUi {
 
   constructor(private readonly target: SendTarget, private readonly onKeywords: (compiled: ReturnType<typeof compileKeywords>) => void, private readonly onLayout: () => void, private readonly onAppearance: (scheme: string, ui: AppSettings['uiTheme']) => void = () => {}) {
     this.cmdInput = h('textarea', { rows: 1, spellcheck: 'false', placeholder: 'Type a command and press Enter to send it. Shift+Enter adds a line.' });
-    this.cmdAll = h('input', { type: 'checkbox' });
+    this.cmdTarget = h('select', { title: 'Where commands are sent' });
     this.cmdHint = h('span', { class: 'cmd-hint' });
     this.cmd.append(
       h('div', { class: 'cmd-head' },
         h('strong', {}, 'Command Window'),
-        h('label', { class: 'inline' }, this.cmdAll, 'Send to all sessions'),
+        h('label', { class: 'inline' }, 'Send to', this.cmdTarget),
         this.cmdHint,
         h('button', { class: 'icon-btn', title: 'Hide (Alt+C)', onclick: () => void this.toggleCommandWindow(false) }, '×')),
       this.cmdInput);
-    this.cmdAll.onchange = () => { this.settings.commandSendToAll = this.cmdAll.checked; void this.save(); };
+    this.cmdTarget.onchange = () => { this.settings.commandTarget = this.cmdTarget.value; void this.save(); };
+    // Groups come and go with tabs, so the list is rebuilt whenever it is opened.
+    this.cmdTarget.addEventListener('mousedown', () => this.refreshTargets());
+    this.cmdTarget.addEventListener('focus', () => this.refreshTargets());
     this.cmdInput.addEventListener('keydown', (e) => this.onCmdKey(e));
   }
 
   async load(): Promise<void> {
     this.settings = await window.skrt.loadSettings();
-    this.cmdAll.checked = this.settings.commandSendToAll;
+    this.refreshTargets();
     this.renderBar();
     this.cmd.hidden = !this.settings.showCommandWindow;
     this.onKeywords(compileKeywords(this.settings.keywords));
     this.onAppearance(this.settings.terminalScheme, this.settings.uiTheme);
+  }
+
+  refreshTargets(): void {
+    if (!this.settings) return;
+    this.cmdTarget.replaceChildren(...targetOptions(this.target.groups(), this.settings.commandTarget));
+  }
+
+  get behavior(): TerminalBehavior {
+    return this.settings?.behavior ?? DEFAULT_BEHAVIOR;
+  }
+
+  get keymap(): KeyMapping[] {
+    return this.settings?.keymap ?? [];
+  }
+
+  get restoreTabs(): boolean {
+    return !!this.settings?.restoreTabs;
   }
 
   get defaultScheme(): string {
@@ -73,9 +104,10 @@ export class ProductivityUi {
   private renderBar(): void {
     this.bar.hidden = !this.settings.showButtonBar;
     const buttons = this.settings.buttons.map((b) => {
-      const el = h('button', { class: 'bb-btn', title: `${b.target === 'all' ? 'Sends to all sessions: ' : 'Sends: '}${b.text}` },
-        b.target === 'all' ? h('span', { class: 'bb-all' }, 'ALL') : null, b.label);
-      el.addEventListener('click', () => this.flash(this.target.send(unescapeSendText(b.text), b.target === 'all')));
+      const badge = b.target === 'all' ? 'ALL' : b.target === 'visible' ? 'VIS' : b.target.startsWith('group:') ? b.target.slice(6).slice(0, 6).toUpperCase() : null;
+      const el = h('button', { class: 'bb-btn', title: `Sends to ${describeTarget(b.target)}: ${b.text}` },
+        badge ? h('span', { class: 'bb-all' }, badge) : null, b.label);
+      el.addEventListener('click', () => this.flash(this.target.send(unescapeSendText(b.text), b.target)));
       el.addEventListener('contextmenu', (e) => { e.preventDefault(); this.buttonMenu(e, b); });
       return el;
     });
@@ -122,9 +154,7 @@ export class ProductivityUi {
     const result = await modal<ButtonDef | null>((done) => {
       const label = h('input', { type: 'text', value: existing?.label ?? '', autofocus: true, spellcheck: 'false' });
       const text = h('input', { type: 'text', value: existing?.text ?? '', spellcheck: 'false', placeholder: 'e.g. df -h\\r' });
-      const target = h('select', {},
-        h('option', { value: 'current', selected: existing?.target !== 'all' }, 'The active session'),
-        h('option', { value: 'all', selected: existing?.target === 'all' }, 'All connected sessions'));
+      const target = h('select', {}, ...targetOptions(this.target.groups(), existing?.target ?? 'current'));
       const err = h('div', { class: 'field-error' });
       const ok = () => {
         if (!label.value.trim()) { err.textContent = 'Give the button a label.'; return; }
@@ -176,8 +206,9 @@ export class ProductivityUi {
       const value = this.cmdInput.value;
       // Each line is sent followed by Enter; an empty box sends a bare Enter.
       const text = value.split('\n').map((l) => l + '\r').join('');
-      const n = this.target.send(text, this.cmdAll.checked);
-      this.cmdHint.textContent = n === 0 ? 'No connected session to send to.' : this.cmdAll.checked ? `Sent to ${n} session${n === 1 ? '' : 's'}.` : '';
+      const to = this.cmdTarget.value || 'current';
+      const n = this.target.send(text, to);
+      this.cmdHint.textContent = n === 0 ? `No connected session in ${describeTarget(to)}.` : to !== 'current' ? `Sent to ${n} session${n === 1 ? '' : 's'}.` : '';
       if (n > 0 && value.trim()) {
         if (this.history.at(-1) !== value) this.history.push(value);
         if (this.history.length > 200) this.history.shift();
@@ -284,5 +315,130 @@ export class ProductivityUi {
     this.settings.uiTheme = result.ui;
     this.onAppearance(result.scheme, result.ui);
     await this.save();
+  }
+
+  // ---------- terminal options ----------
+
+  /** Called after behaviour or key mappings change, so open tabs can pick them up. */
+  onBehaviorChange: () => void = () => {};
+
+  async editTerminalOptions(): Promise<void> {
+    const b = { ...this.behavior };
+    const result = await modal<{ b: TerminalBehavior; restore: boolean } | null>((done) => {
+      const check = (v: boolean) => h('input', { type: 'checkbox', checked: v });
+      const sel = <T extends string>(pairs: [T, string][], v: T) => h('select', {}, ...pairs.map(([k, l]) => h('option', { value: k, selected: k === v }, l)));
+      const alt = check(b.altSendsMeta);
+      const copySel = check(b.copyOnSelect);
+      const right = sel([['paste-or-copy', 'Copy if text is selected, otherwise paste'], ['menu', 'Show a menu'], ['paste', 'Always paste']], b.rightClick);
+      const middle = check(b.middleClickPaste);
+      const confirmPaste = check(b.confirmMultilinePaste);
+      const words = h('input', { type: 'text', value: b.wordSeparators, spellcheck: 'false' });
+      const bell = sel([['none', 'Off'], ['visual', 'Flash the terminal'], ['sound', 'Play a short tone'], ['both', 'Flash and tone']], b.bell);
+      const cursor = sel([['block', 'Block'], ['underline', 'Underline'], ['bar', 'Bar']], b.cursorStyle);
+      const blink = check(b.cursorBlink);
+      const restore = check(this.restoreTabs);
+      const row = (label: string, field: HTMLElement, note?: string) => [h('label', {}, label), note ? h('div', { class: 'inline' }, field, h('span', {}, note)) : field];
+      const ok = () => done({
+        restore: restore.checked,
+        b: {
+          altSendsMeta: alt.checked, copyOnSelect: copySel.checked, rightClick: right.value as TerminalBehavior['rightClick'],
+          middleClickPaste: middle.checked, confirmMultilinePaste: confirmPaste.checked, wordSeparators: words.value,
+          bell: bell.value as TerminalBehavior['bell'], cursorStyle: cursor.value as TerminalBehavior['cursorStyle'], cursorBlink: blink.checked,
+        },
+      });
+      return [
+        h('div', { class: 'dlg-title' }, 'Terminal Options'),
+        h('div', { class: 'dlg-body' }, h('div', { class: 'form-grid' },
+          ...row('Keyboard', alt, 'Alt sends Meta (Escape prefix) for Emacs and shells; turns off Alt menu shortcuts'),
+          ...row('Selection', copySel, 'Copy text as soon as it is selected'),
+          ...row('Right click', right),
+          ...row('Middle click', middle, 'Paste'),
+          ...row('Paste safety', confirmPaste, 'Ask before pasting more than one line'),
+          ...row('Word characters', words),
+          h('span', {}), h('span', { class: 'muted small' }, 'Double-click selection stops at these characters.'),
+          ...row('Bell', bell),
+          ...row('Cursor', cursor),
+          ...row('', blink, 'Blinking cursor'),
+          ...row('Startup', restore, 'Reopen the tabs that were open when the app closed'))),
+        h('div', { class: 'dlg-foot' },
+          h('button', { class: 'btn', onclick: () => done(null) }, 'Cancel'),
+          h('button', { class: 'btn primary', onclick: ok }, 'OK')),
+      ];
+    }, null);
+    if (!result) return;
+    this.settings.behavior = result.b;
+    this.settings.restoreTabs = result.restore;
+    await this.save();
+    this.onBehaviorChange();
+  }
+
+  // ---------- key mapping ----------
+
+  async editKeymap(): Promise<void> {
+    const maps: KeyMapping[] = structuredClone(this.keymap);
+    const result = await modal<KeyMapping[] | null>((done) => {
+      const table = h('div', { class: 'km-table' });
+      const err = h('div', { class: 'field-error' });
+      const render = () => {
+        table.replaceChildren(
+          h('div', { class: 'km-row km-head' }, h('span', {}, 'Key'), h('span', {}, 'Does'), h('span', {}, ''), h('span', {})),
+          ...maps.map((m, i) => {
+            const key = h('input', { type: 'text', value: m.key, readonly: true, class: 'key-capture', placeholder: 'Click, then press keys' });
+            key.addEventListener('keydown', (e) => {
+              e.preventDefault();
+              e.stopPropagation();
+              const combo = keyCombo(e);
+              if (combo) { m.key = combo; key.value = combo; }
+            });
+            const kind = h('select', {}, h('option', { value: 'send', selected: m.kind === 'send' }, 'Send text'), h('option', { value: 'action', selected: m.kind === 'action' }, 'Run command'));
+            const text = h('input', { type: 'text', value: m.text ?? '', spellcheck: 'false', placeholder: 'e.g. \\x1b[15~ or ls -la\\r' });
+            text.oninput = () => (m.text = text.value);
+            const action = h('select', {}, ...MAPPABLE_ACTIONS.map((a) => h('option', { value: a.action, selected: a.action === m.action }, a.label)));
+            action.onchange = () => (m.action = action.value as KeyMapping['action']);
+            const what = h('div', {});
+            const sync = () => {
+              m.kind = kind.value as KeyMapping['kind'];
+              if (m.kind === 'action' && !m.action) m.action = action.value as KeyMapping['action'];
+              what.replaceChildren(m.kind === 'send' ? text : action);
+            };
+            kind.onchange = sync;
+            sync();
+            return h('div', { class: 'km-row' }, key, kind, what,
+              h('button', { type: 'button', class: 'del', title: 'Remove', onclick: () => { maps.splice(i, 1); render(); } }, '×'));
+          }),
+          h('div', { class: 'inline' },
+            h('button', { type: 'button', class: 'btn', onclick: () => { maps.push({ id: uid('km'), key: '', kind: 'send', text: '' }); render(); } }, 'Add mapping'),
+            h('select', { onchange: (e: Event) => {
+              const sel = e.target as HTMLSelectElement;
+              const preset = KEYMAP_PRESETS[Number(sel.value)];
+              if (preset && !maps.some((m) => m.key === preset.mapping.key)) { maps.push({ id: uid('km'), ...preset.mapping }); render(); }
+              sel.value = '';
+            } }, h('option', { value: '' }, 'Add a common one...'), ...KEYMAP_PRESETS.map((p, i) => h('option', { value: i }, p.label)))));
+      };
+      render();
+      const ok = () => {
+        const seen = new Set<string>();
+        for (const m of maps) {
+          if (!m.key) { err.textContent = 'Every mapping needs a key. Click a key box and press the keys.'; return; }
+          if (seen.has(m.key)) { err.textContent = `${m.key} is mapped twice.`; return; }
+          seen.add(m.key);
+          if (m.kind === 'send' && !m.text) { err.textContent = `Enter the text ${m.key} should send.`; return; }
+        }
+        done(maps.map((m) => (m.kind === 'send' ? { id: m.id, key: m.key, kind: m.kind, text: m.text } : { id: m.id, key: m.key, kind: m.kind, action: m.action })));
+      };
+      return [
+        h('div', { class: 'dlg-title' }, 'Key Mapping'),
+        h('div', { class: 'dlg-body' },
+          h('p', { class: 'muted' }, 'Mapped keys are caught while a terminal has focus. Text can use \\r for Enter, \\t for Tab, \\e for Escape and \\xHH for any byte.'),
+          table, err),
+        h('div', { class: 'dlg-foot' },
+          h('button', { class: 'btn', onclick: () => done(null) }, 'Cancel'),
+          h('button', { class: 'btn primary', onclick: ok }, 'OK')),
+      ];
+    }, null);
+    if (!result) return;
+    this.settings.keymap = result;
+    await this.save();
+    this.onBehaviorChange();
   }
 }
