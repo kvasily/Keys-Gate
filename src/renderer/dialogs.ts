@@ -30,6 +30,7 @@ export function modal<T>(build: (done: (v: T) => void) => HTMLElement[], cancelV
         resolve(v);
       };
       d.replaceChildren(...build(done));
+      linkLabels(d);
       d.oncancel = (e) => {
         e.preventDefault();
         done(cancelValue);
@@ -40,6 +41,24 @@ export function modal<T>(build: (done: (v: T) => void) => HTMLElement[], cancelV
   const p = queue.then(run, run);
   queue = p.catch(() => undefined);
   return p;
+}
+
+const CONTROL = 'input:not([type=hidden]), select, textarea';
+
+/**
+ * Dialogs lay out a <label> followed by its field. Ties each such label to the field it stands
+ * before, so screen readers announce the field's name and clicking the label focuses it.
+ */
+export function linkLabels(root: ParentNode): void {
+  for (const label of Array.from(root.querySelectorAll('label'))) {
+    if (label.htmlFor || label.querySelector(CONTROL)) continue;
+    const next = label.nextElementSibling;
+    if (!next) continue;
+    const control = next.matches(CONTROL) ? next : next.querySelectorAll(CONTROL).length === 1 ? next.querySelector(CONTROL) : null;
+    if (!control || control.closest('label')) continue;
+    if (!control.id) control.id = uid('field');
+    label.htmlFor = control.id;
+  }
 }
 
 export function alertDialog(title: string, message: string): Promise<void> {
