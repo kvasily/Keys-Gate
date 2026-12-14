@@ -5,6 +5,7 @@ import { DEFAULT_LOG, type LogOptions } from '../shared/productivity';
 import { SCHEMES } from '../shared/themes';
 import { DEFAULT_PORTS, DEFAULT_RECONNECT, DEFAULT_SERIAL, PROTOCOL_LABELS, PROXY_DEFAULT_PORTS, isNetworkProtocol, newSession } from '../shared/types';
 import { h, uid } from './dom';
+import { algorithmEditor } from './sshAlgoUi';
 
 const dlg = () => document.getElementById('dialog') as HTMLDialogElement;
 let queue: Promise<unknown> = Promise.resolve();
@@ -148,6 +149,8 @@ export interface SessionDialogDeps {
   /** Saved sessions, offered as jump hosts. */
   savedSessions?: SessionConfig[];
   savedLogins?: import('../shared/logins').SavedLogin[];
+  /** Algorithms the SSH library supports, for the SSH page. */
+  sshCatalog?: import('../shared/sshAlgorithms').AlgorithmCatalog;
 }
 
 const PROXY_LABELS: Record<ProxyType, string> = {
@@ -208,6 +211,12 @@ export function sessionDialog(
     };
     renderAuth();
     const keyPath = el('input', { type: 'text', value: s.privateKeyPath ?? '', spellcheck: 'false', placeholder: '~/.ssh/id_ed25519' });
+    const certPath = el('input', { type: 'text', value: s.certificatePath ?? '', spellcheck: 'false', placeholder: 'Optional: <key>-cert.pub is used if present' });
+    const browseCert = h('button', { type: 'button', class: 'btn', onclick: async () => {
+      const p = await chooseKey();
+      if (p) certPath.value = p;
+    } }, 'Browse...');
+    const algoEditor = deps.sshCatalog ? algorithmEditor(s.sshAlgorithms, deps.sshCatalog) : null;
     const browse = h('button', { type: 'button', class: 'btn', onclick: async () => {
       const p = await chooseKey();
       if (p) keyPath.value = p;
@@ -414,7 +423,7 @@ export function sessionDialog(
       for (const r of localRows) r.hidden = pr !== 'local';
       for (const b of tabs.children) {
         const t = b.textContent;
-        if (t === 'Authentication' || t === 'Port Forwarding') (b as HTMLElement).hidden = pr !== 'ssh2';
+        if (t === 'Authentication' || t === 'Port Forwarding' || t === 'SSH') (b as HTMLElement).hidden = pr !== 'ssh2';
         if (t === 'Proxy') (b as HTMLElement).hidden = !isNetworkProtocol(pr);
       }
       reconnectRow.forEach((x) => (x.hidden = pr === 'local'));
@@ -435,6 +444,8 @@ export function sessionDialog(
         h('span', {}), loginNote,
         h('label', {}, 'Methods'), authList,
         h('label', {}, 'Private key'), h('div', { class: 'inline' }, keyPath, browse),
+        h('label', {}, 'Certificate'), h('div', { class: 'inline' }, certPath, browseCert),
+        h('span', {}), h('span', { class: 'muted small' }, 'Certificates and security keys (FIDO) held by your SSH agent are used automatically with the SSH agent method.'),
         h('label', {}, 'Save password'), h('div', { class: 'inline' }, savePw, h('span', {}, 'Encrypted with your OS keychain')),
         h('label', {}, 'Password'), password,
         h('label', {}, 'Agent forwarding'), h('div', { class: 'inline' }, agentFwd, h('span', {}, 'Let the server use your local SSH agent (only for servers you trust)'))),
@@ -443,6 +454,7 @@ export function sessionDialog(
           h('label', {}, 'X11 forwarding'), h('div', { class: 'inline' }, x11On, h('span', {}, 'Show remote graphical programs on a local X server')),
           h('label', {}, 'X display'), x11Display,
           h('span', {}), h('span', { class: 'muted small' }, 'Needs an X server on this computer (for example VcXsrv on Windows or XQuartz on macOS) and X11Forwarding on the server.'))),
+      ...(algoEditor ? { SSH: algoEditor.el } : {}),
       Proxy: h('div', { class: 'form-grid' },
         h('label', {}, 'Connect via'), proxyType,
         ...proxyRows.jump, ...proxyRows.server, ...proxyRows.command),
@@ -580,6 +592,8 @@ export function sessionDialog(
         },
         forwards: pr === 'ssh2' && forwards.length ? forwards : undefined,
         privateKeyPath: keyPath.value.trim() || undefined,
+        certificatePath: pr === 'ssh2' ? certPath.value.trim() || undefined : undefined,
+        sshAlgorithms: pr === 'ssh2' ? (algoEditor ? algoEditor.read() : s.sshAlgorithms) : undefined,
         encryptedPassword,
         loginId: pr === 'ssh2' || pr === 'telnet' || pr === 'rlogin' ? loginSel.value || undefined : undefined,
         keepAliveSeconds: Math.max(0, Number(keepAlive.value) || 0),
