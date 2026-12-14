@@ -104,6 +104,7 @@ export class TerminalTab {
     this.tabEl.addEventListener('dblclick', () => events.onAction?.('rename-tab'));
 
     this.term.onData((d) => {
+      if (this.locked) return;
       if (this.connectionId && this.status === 'connected') window.skrt.write(this.connectionId, d);
       else if (this.status === 'disconnected' || this.status === 'error') {
         if (d === '\r') { this.cancelRetry(); void this.connect(); }
@@ -205,7 +206,11 @@ export class TerminalTab {
   }
 
   /** Sends text as if typed, when connected. Returns whether it was sent. */
+  /** While locked, the screen is covered and nothing typed or sent reaches the session. */
+  locked = false;
+
   send(text: string): boolean {
+    if (this.locked) return false;
     if (!this.connectionId || this.status !== 'connected') return false;
     window.skrt.write(this.connectionId, text);
     return true;
@@ -294,11 +299,13 @@ export class TerminalTab {
   }
 
   async copy(): Promise<void> {
+    if (this.locked) return;
     const text = this.term.getSelection();
     if (text) await navigator.clipboard.writeText(text);
   }
 
   async paste(): Promise<void> {
+    if (this.locked) return;
     const text = await navigator.clipboard.readText();
     if (!text) return;
     const lines = text.replace(/\r?\n$/, '').split(/\r?\n/).length;

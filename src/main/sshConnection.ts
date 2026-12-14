@@ -306,6 +306,22 @@ export class SshConnection implements Connection {
     void this.openShell();
   }
 
+  private extraSftp: Promise<SFTPWrapper> | null = null;
+
+  /** An SFTP channel alongside the shell, for scripts. Opened once and reused. */
+  sftpChannel(): Promise<SFTPWrapper> {
+    if (this.sftp) return Promise.resolve(this.sftp);
+    if (!this.ready) return Promise.reject(new Error('Not connected.'));
+    this.extraSftp ??= new Promise<SFTPWrapper>((resolve, reject) => {
+      this.client.sftp((err, sftp) => {
+        if (err) { this.extraSftp = null; return reject(new Error(`The server does not offer SFTP: ${err.message}`)); }
+        sftp.on('close', () => { this.extraSftp = null; });
+        resolve(sftp);
+      });
+    });
+    return this.extraSftp;
+  }
+
   private openSftp(): void {
     this.client.sftp((err, sftp) => {
       if (err) return this.fail(`The server does not offer SFTP: ${err.message}`);

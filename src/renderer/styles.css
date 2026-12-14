@@ -141,7 +141,7 @@ dialog { padding: 0; border: 1px solid var(--border); border-radius: 8px; backgr
 dialog::backdrop { background: #0008; }
 .dlg-title { padding: 12px 16px; font-size: 14px; font-weight: 600; border-bottom: 1px solid var(--border); }
 .dlg-body { padding: 14px 16px; max-height: 70vh; overflow: auto; }
-.dlg-body p { margin: 0 0 10px; line-height: 1.45; }
+.dlg-body p { margin: 0 0 10px; line-height: 1.45; white-space: pre-line; }
 .dlg-foot { display: flex; justify-content: flex-end; gap: 8px; padding: 10px 16px; border-top: 1px solid var(--border); }
 .dlg-foot .left { margin-right: auto; }
 .btn { padding: 6px 14px; border-radius: 4px; border: 1px solid var(--border); background: var(--panel-2); cursor: pointer; }
@@ -369,3 +369,9 @@ dialog:has(.be-body), dialog:has(.cm-table), dialog:has(.as-table) { max-width: 
 .algo-row .icon-btn { border: none; background: none; color: var(--muted); cursor: pointer; font-size: 10px; padding: 0 2px; }
 .algo-row .icon-btn:disabled { opacity: 0.3; cursor: default; }
 .badge.warn { background: var(--warn); color: #1a1405; }
+.lock-overlay { position: absolute; inset: 0; z-index: 20; display: flex; align-items: center; justify-content: center; background: var(--bg); }
+.lock-box { display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 24px 32px; border: 1px solid var(--border); border-radius: 8px; background: var(--panel); }
+.lock-title { font-size: 16px; font-weight: 600; }
+.tab .tab-lock { width: 12px; height: 12px; flex: none; stroke: var(--muted); fill: none; stroke-width: 2; }
+.lock-box svg { width: 28px; height: 28px; stroke: var(--muted); fill: none; stroke-width: 1.6; stroke-linejoin: round; }
+.tab.locked .title { color: var(--muted); }

@@ -39,6 +39,7 @@ const PATHS: Record<string, string> = {
   key: 'M14 10a4 4 0 1 0-3.5 3.97L9 15.5V18H6.5v2.5H4V18l6.03-6.03A4 4 0 0 0 14 10zM16 8.5h.01',
   log: 'M6 3h9l4 4v14H6zM14 3v5h5M9 12h7M9 16h7',
   tile: 'M4 4h7v16H4zM13 4h7v7h-7zM13 13h7v7h-7z',
+  lock: 'M6 11h12v9H6zM8.5 11V8a3.5 3.5 0 0 1 7 0v3',
 };
 
 export function icon(name: keyof typeof PATHS | string, cls = ''): SVGSVGElement {

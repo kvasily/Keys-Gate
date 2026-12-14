@@ -12,7 +12,7 @@ const builds = [
     outfile: 'dist/main/main.js',
     platform: 'node',
     format: 'cjs',
-    external: ['electron', 'ssh2', 'cpu-features', 'serialport', 'node-pty'],
+    external: ['electron', 'ssh2', 'cpu-features', 'serialport', 'node-pty', 'electron-updater'],
   },
   {
     ...common,

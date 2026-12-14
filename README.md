@@ -4,7 +4,7 @@ A free, open-source, cross-platform SSH and terminal client with a session manag
 
 ![SecureKeyRT connected to a session](docs/screenshot.png)
 
-> **Status:** phases 1 to 13 are implemented. Expect rough edges. Expect breaking changes.
+> **Status:** phases 1 to 14 are implemented. Expect rough edges. Expect breaking changes.
 
 ## Features
 
@@ -49,7 +49,7 @@ Available now:
 - **Session logging** (Alt+L or the Log button, or automatic per session): plain text with escape codes removed and optional timestamps, or raw bytes; file names can include the session, host and date. Per session you can append or overwrite, write a header and footer line (with `%S` session, `%H` host, `%Y-%M-%D %h:%m:%s`), put your own prefix before each line, and start a new file each day. Tools > Pause or Resume Logging stops writing for a while without closing the log
 - **Keyword highlighting** (Tools > Keyword Highlighting): color matching words or regular expressions in output; errors, warnings and successes are set up by default
 - **Quick highlight** (the Highlight box in the toolbar, Ctrl+Shift+K): color a word in every session as you type it; Enter keeps it on screen, ★ saves it as a keyword
-- **Scripting** (Tools > Run Script, Alt+S, a button, or a per-session logon script): JavaScript with `send`, `waitFor`, `prompt`, other tabs (`tabs`, `connect`), the clipboard and text files; see [docs/scripting.md](docs/scripting.md)
+- **Scripting** (Tools > Run Script, Alt+S, a button, or a per-session logon script): JavaScript with `send`, `waitFor`, `prompt`, other tabs (`tabs`, `connect`), SFTP file transfers, the clipboard and text files; see [docs/scripting.md](docs/scripting.md)
 - **Script recorder** (Tools > Start or Stop Recording Script): type in a session as usual and save it as a script that waits for each prompt and sends the same lines; answers to password prompts are never saved
 - **Status bar**: protocol, terminal type, the negotiated SSH cipher (hover for MAC, key exchange and host key type), cursor line and column, size, and time connected
 - **Command line and links**: `securekeyrt -s "Core switch"`, `securekeyrt admin@10.0.0.1:2222`, `--telnet host:23`, `--local`, `-l user`, `-p port`. A second launch opens its tabs in the running window. Tools > Open ssh:// and telnet:// Links with This App makes it the handler for those links; it asks before each connection a link starts
@@ -57,6 +57,9 @@ Available now:
 - **Import and export** (File menu): import hosts from your OpenSSH `~/.ssh/config` (including forwards), and export or import sessions and settings as JSON (saved passwords are never exported)
 - **Host key verification** (trust on first use) with a loud warning when a key changes
 - **Saved passwords encrypted** with the OS keychain (DPAPI, Keychain, libsecret), never stored in plain text
+- **Tab lock** (File > Lock Tab, Lock All Tabs Ctrl+Alt+L, or automatically after a set idle time in Tools > Terminal Options): hides a tab's contents and blocks typing while the session stays connected; unlock with the master password or a lock password (only a salted hash of it is stored)
+- **Updates** (Help > Check for Updates, or at start-up if turned on in Terminal Options): finds a newer release on GitHub, and downloads and installs it only when you say so
+- **Portable mode**: put an empty file named `portable` next to the program and its settings, sessions and logs live in a `data` folder beside it, for a USB stick or share. `--data-dir=PATH` or the `SKRT_DATA_DIR` variable choose another folder. Saved passwords use the OS keychain of the computer they were saved on, so set a master password to carry them between computers
 - **Master password** (Tools > Master Password): encrypt saved passwords with a key derived from a password only you know (scrypt and AES-256-GCM) instead of the OS keychain, and unlock them once per start. Tools > Lock Saved Passwords locks them again. Works on computers without a keychain
 
 ## Roadmap
@@ -75,8 +78,8 @@ Available now:
 | 10 | Zmodem/Xmodem/Ymodem transfers, X11 forwarding, serial break, hex view *(done)* |
 | 11 | Default session, bulk edit, logon actions, command manager, connect bar, active sessions list *(done)* |
 | 12 | Script API depth, script recorder, logging extras, status bar details, master password, command line and link launching *(done)* |
-| 13 | SSH algorithm choice and compression, OpenSSH certificates, hardware security keys, quick highlight *(this release)* |
-| 14 | Tab lock, auto-update, portable mode, SFTP from scripts |
+| 13 | SSH algorithm choice and compression, OpenSSH certificates, hardware security keys, quick highlight *(done)* |
+| 14 | Tab lock, updates, portable mode, SFTP from scripts *(this release)* |
 | 15 | Raw TCP, Telnet over TLS, Kermit, TFTP server, printing |
 
 RLogin servers usually only accept clients from a reserved source port (below 1024). SecureKeyRT tries one first, which works on Windows or with elevated rights, and falls back to a normal port otherwise.
@@ -126,6 +129,11 @@ node scripts/dev-ssh-server.mjs
 | Hex view | Ctrl+Shift+H |
 | Send break | Ctrl+Shift+B |
 | Quick highlight | Ctrl+Shift+K |
+| Lock all tabs | Ctrl+Alt+L |
+
+## Releases
+
+Pushing a version tag (for example `git tag v0.2.0 && git push origin v0.2.0`, after setting the same version in `package.json`) runs `.github/workflows/release.yml`, which builds installers for Windows, macOS and Linux and attaches them to a draft GitHub release. Publish the draft and installed copies offer the update. Builds are not code-signed, so macOS users update by downloading.
 
 ## Development
 

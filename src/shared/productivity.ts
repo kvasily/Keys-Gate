@@ -98,6 +98,10 @@ export interface AppSettings {
   commandTarget: string;
   /** Reopen the tabs that were open when the app last closed. */
   restoreTabs: boolean;
+  /** Look for a new release when the app starts (off unless turned on). */
+  checkUpdates?: boolean;
+  /** Lock every tab after this many minutes without keyboard or mouse use; 0 is off. */
+  autoLockMinutes?: number;
   transfer: TransferSettings;
   /** Template that new sessions start from (host-specific fields are ignored). */
   defaultSession?: import('./types').SessionConfig;

@@ -15,6 +15,7 @@ import { activeSessionsDialog, bulkEditDialog, commandManagerDialog, commandPick
 import { parseConnectTarget, searchSessions, sessionFromTemplate } from '../shared/sessionTools';
 import { unescapeSendText } from '../shared/productivity';
 import { QuickHighlight } from './quickHighlight';
+import { TabLocker, explainNoTabs, watchIdle } from './tabLock';
 import { lockVault, masterPasswordDialog, resetUnlockSkip, unlockPrompt } from './vaultUi';
 
 type Tab = TerminalTab | SftpTab;
@@ -219,6 +220,7 @@ function activate(tab: Tab | null): void {
 }
 
 function closeTab(tab: Tab): void {
+  if (tab.locked) { void locker.unlock().then((ok) => ok && closeTab(tab)); return; }
   const i = tabs.indexOf(tab);
   if (i < 0) return;
   tabs.splice(i, 1);
@@ -477,6 +479,9 @@ async function editSession(s: SessionConfig): Promise<void> {
 // ---------- toolbar / status bar ----------
 
 const toolbarButtons: Record<string, HTMLButtonElement> = {};
+const locker = new TabLocker(() => tabs, () => updateStatusBar());
+watchIdle(() => productivity.autoLockMinutes, () => void locker.lock(undefined, { askForPassword: false }));
+
 const quickHighlight = new QuickHighlight(
   (compiled) => { quickKeywords = compiled; applyKeywords(); },
   (text, color) => void productivity.addKeyword(text, color),
@@ -766,6 +771,8 @@ async function run(action: MenuAction): Promise<void> {
       const r = await api.registerLinkHandler();
       return alertDialog('Open Links', r.ok ? `This app now opens ${r.value.map((x) => x + '://').join(' and ')} links.` : `Could not register: ${r.error}`);
     }
+    case 'lock-tab': return active ? locker.lock([active]) : explainNoTabs();
+    case 'lock-all': return tabs.length ? locker.lock() : explainNoTabs();
     case 'quick-highlight': return quickHighlight.focus();
     case 'clear-highlights': return quickHighlight.clear();
     case 'master-password': return masterPasswordDialog();
@@ -781,7 +788,9 @@ async function run(action: MenuAction): Promise<void> {
     }
     case 'about': {
       const info = await api.appInfo();
-      return alertDialog(`About ${info.name}`, `${info.name} ${info.version}. A free, open-source SSH and terminal client. Released under the MIT license.`);
+      const data = await api.dataDir();
+      const where = data.reason === 'portable' ? ' (portable mode)' : data.reason === 'default' ? '' : ' (chosen at start-up)';
+      return alertDialog(`About ${info.name}`, `${info.name} ${info.version}. A free, open-source SSH and terminal client. Released under the MIT license.\n\nSettings folder${where}: ${data.dir}`);
     }
   }
 }
@@ -838,6 +847,7 @@ buildToolbar();
 wireSplitter();
 sessionsReady = Promise.all([sessions.load(), productivity.load()]);
 void sessionsReady.then(async () => {
+  if (productivity.checkUpdates) void api.checkUpdates(true);
   // Ask for the master password once at start-up, before restored tabs need it.
   if (!(await unlockPrompt())) resetUnlockSkip(true);
   if (!productivity.restoreTabs) return;
