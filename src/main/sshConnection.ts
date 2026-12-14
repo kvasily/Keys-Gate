@@ -13,6 +13,7 @@ import { openTransport, usesProxy, type Transport } from './transport';
 import type { Duplex } from 'node:stream';
 import { resolveAlgorithms } from '../shared/sshAlgorithms';
 import { FullAgent } from './sshAgent';
+import { CardAgent, CardSession, findLibrary } from './pkcs11';
 import { sshCatalog } from './sshCatalog';
 import { certificateProblem, certifiedKey, parseCertificateLine } from './sshKeys';
 import { COOKIE_NAME, bridgeX11, defaultDisplay, fakeCookie, parseDisplay, readLocalCookie, type DisplayTarget } from './x11';
@@ -129,6 +130,14 @@ export class SshConnection implements Connection {
     this.stream?.setWindow(rows, cols, 0, 0);
   }
 
+  /** RFC 4335 break (for serial consoles behind SSH console servers). Servers without support ignore it. */
+  sendBreak(): string | null {
+    const ch = this.stream as (ClientChannel & { sendBreak?(ms: number): boolean }) | null;
+    if (!ch) return 'Not connected.';
+    if (typeof ch.sendBreak !== 'function') return 'This SSH library build cannot send a break.';
+    return ch.sendBreak(500) ? null : 'The session channel is not open.';
+  }
+
   close(): void {
     this.closed = true;
     this.client.end();
@@ -162,7 +171,8 @@ export class SshConnection implements Connection {
       const advance = async (): Promise<void> => {
         while (queue.length) {
           const m = queue.shift()!;
-          if (methodsLeft && !methodsLeft.includes(m as AuthenticationType)) continue;
+          const wireName = m === 'smartcard' ? 'publickey' : m;
+          if (methodsLeft && !methodsLeft.includes(wireName as AuthenticationType)) continue;
           const method = await this.buildMethod(m).catch((err: Error) => {
             this.host.onData(this.id, Buffer.from(`\r\n${err.message}\r\n`));
             return null;
@@ -212,6 +222,7 @@ export class SshConnection implements Connection {
         // Our agent client also offers certificates and security keys the agent holds.
         return { type: 'agent', username: s.username, agent: agent === 'pageant' ? agent : new FullAgent(agent) };
       }
+      case 'smartcard': return this.smartCardMethod();
       case 'keyboard-interactive':
         return {
           type: 'keyboard-interactive',
@@ -229,6 +240,39 @@ export class SshConnection implements Connection {
           },
         };
     }
+  }
+
+  /** Opens the card, asks for its PIN if needed, and offers its keys. The PIN is never stored. */
+  private async smartCardMethod(): Promise<Record<string, unknown> | null | 'cancel'> {
+    const s = this.session;
+    const lib = findLibrary(s.pkcs11?.library);
+    if (!lib) throw new Error('Smart card: no PKCS#11 library was found. Install OpenSC (or your card vendor\'s middleware), or set the library in the session\'s Authentication page.');
+    const card = CardSession.open(lib, s.pkcs11?.token);
+    this.cards.push(card);
+    if (card.needsLogin) {
+      for (let attempt = 0; ; attempt++) {
+        const answers = await this.ask('Smart card PIN', `${card.tokenLabel || 'Smart card'}${attempt ? ' (wrong PIN, try again)' : ''}`, [{ prompt: 'PIN:', echo: false }]);
+        if (!answers) return 'cancel';
+        try {
+          card.login(answers[0]);
+          break;
+        } catch (err) {
+          // Cards lock after a few wrong PINs, so stop after the second retry.
+          if ((err as Error).message !== 'Wrong PIN.' || attempt >= 2) throw new Error(`Smart card: ${(err as Error).message}`);
+        }
+      }
+    }
+    const keys = card.loadKeys();
+    if (!keys.length) throw new Error(`Smart card: no RSA or ECDSA key with a public key or certificate was found on ${card.tokenLabel || 'the card'}.`);
+    this.notice(`\x1b[90mSmart card ${card.tokenLabel}: offering ${keys.map((k) => k.label).join(', ')}\x1b[0m`);
+    return { type: 'agent', username: s.username, agent: new CardAgent(card, keys) };
+  }
+
+  private cards: CardSession[] = [];
+
+  private closeCards(): void {
+    for (const c of this.cards) c.close();
+    this.cards = [];
   }
 
   /** Uses the key's OpenSSH certificate when there is one (set in the session, or <key>-cert.pub). */
@@ -286,6 +330,8 @@ export class SshConnection implements Connection {
 
   private async onReady(): Promise<void> {
     this.ready = true;
+    this.closeCards(); // logged in: log out of the card right away
+
     if (this.mode === 'tunnel') {
       this.shellOpened = true;
       this.tunnelWait?.resolve();
@@ -382,6 +428,7 @@ export class SshConnection implements Connection {
   }
 
   private fail(message: string): void {
+    this.closeCards();
     if (this.ended) return;
     this.ended = true;
     this.tunnelWait?.reject(new Error(this.closed ? 'Disconnected.' : message));
@@ -390,6 +437,7 @@ export class SshConnection implements Connection {
   }
 
   private finish(message: string): void {
+    this.closeCards();
     if (this.ended) return;
     this.ended = true;
     this.tunnelWait?.reject(new Error('The connection closed before logging in.'));

@@ -17,6 +17,7 @@ const api: SkrtApi = {
   verifyLock: (password) => ipcRenderer.invoke('lock:verify', password),
   checkUpdates: (quiet) => ipcRenderer.invoke('updates:check', quiet),
   printText: (title, pages) => ipcRenderer.invoke('print:text', title, pages),
+  smartCardKeys: (library, token) => ipcRenderer.invoke('pkcs11:list', library, token),
   tftpStatus: () => ipcRenderer.invoke('tftp:status'),
   tftpStart: (config) => ipcRenderer.invoke('tftp:start', config),
   tftpStop: () => ipcRenderer.invoke('tftp:stop'),

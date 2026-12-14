@@ -35,6 +35,7 @@ import { buildExport, mergeLogins, mergeSettings, parseExport, parseSshConfig, r
 import { addFolder, listSessions } from '../shared/tree';
 import { TransferController, type TransferAction } from './transfers';
 import { TftpServer, type TftpLogEntry } from './tftpServer';
+import { CardSession, findLibrary } from './pkcs11';
 import type { TftpConfig } from '../shared/api';
 import { LogonRunner } from '../shared/sessionTools';
 import { SecretVault, mapSecrets, type VaultFile } from './vault';
@@ -475,6 +476,16 @@ function registerIpc(): void {
   }));
   ipcMain.handle('lock:verify', (_e, password: string) => lockPassword.verify(password, vault.hasMaster ? (p) => vault.verify(p) : undefined));
   ipcMain.handle('print:text', (e, title: string, pages: string[]) => wrap(() => printText(BrowserWindow.fromWebContents(e.sender), title, pages)));
+  ipcMain.handle('pkcs11:list', (_e, library: string, token: string) => wrap(() => {
+    const lib = findLibrary(library);
+    if (!lib) throw new Error('No PKCS#11 library was found. Install OpenSC or your card vendor\'s middleware, or enter the library path.');
+    const card = CardSession.open(lib, token || undefined);
+    try {
+      return { library: lib, tokenLabel: card.tokenLabel, keys: card.publicKeys().map(({ label, type, openssh }) => ({ label, type, openssh })) };
+    } finally {
+      card.close();
+    }
+  }));
   ipcMain.handle('tftp:status', () => ({ running: !!tftp?.running, port: tftp?.boundPort ?? 0, config: tftpConfig(), log: tftpLog }));
   ipcMain.handle('tftp:start', (_e, config: TftpConfig) => wrap(async () => {
     tftp?.stop();
@@ -744,6 +755,7 @@ function buildMenu(): void {
         { label: 'Zoom In', accelerator: 'CmdOrCtrl+=', click: act('zoom-in') },
         { label: 'Zoom Out', accelerator: 'CmdOrCtrl+-', click: act('zoom-out') },
         { label: 'Actual Size', accelerator: 'CmdOrCtrl+0', click: act('zoom-reset') },
+        { label: 'Screen Reader Mode', accelerator: 'CmdOrCtrl+Alt+R', click: act('toggle-screen-reader') },
         { type: 'separator' },
         { label: 'Button Bar', accelerator: 'Alt+B', click: act('toggle-button-bar') },
         { label: 'Command Window', accelerator: 'Alt+C', click: act('toggle-command-window') },
@@ -762,6 +774,7 @@ function buildMenu(): void {
       label: '&Tools',
       submenu: [
         { label: 'Key Manager...', accelerator: 'Alt+K', click: act('key-manager') },
+        { label: 'Smart Card Keys...', click: act('smart-card-keys') },
         { label: 'Saved Logins...', click: act('saved-logins') },
         { label: 'Default Session...', click: act('default-session') },
         { label: 'Edit Several Sessions...', click: act('bulk-edit') },

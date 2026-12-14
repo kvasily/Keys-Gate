@@ -63,5 +63,8 @@
     "patch-package": "^8.0.1",
     "typescript": "^7.0.2",
     "vitest": "^5.1.2"
+  },
+  "optionalDependencies": {
+    "pkcs11js": "^2.1.7"
   }
 }

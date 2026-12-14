@@ -24,6 +24,8 @@ export interface TerminalBehavior {
   confirmMultilinePaste: boolean;
   /** Let the host print through ESC [ 5 i ... ESC [ 4 i (each job opens the print dialog). */
   hostPrinting: boolean;
+  /** Screen reader support: output is mirrored to an accessible text area the reader follows. */
+  screenReader: boolean;
 }
 
 export const DEFAULT_BEHAVIOR: TerminalBehavior = {
@@ -37,6 +39,7 @@ export const DEFAULT_BEHAVIOR: TerminalBehavior = {
   cursorBlink: true,
   confirmMultilinePaste: true,
   hostPrinting: true,
+  screenReader: false,
 };
 
 export function normaliseBehavior(raw: unknown): TerminalBehavior {
@@ -53,6 +56,7 @@ export function normaliseBehavior(raw: unknown): TerminalBehavior {
     cursorBlink: typeof r.cursorBlink === 'boolean' ? r.cursorBlink : DEFAULT_BEHAVIOR.cursorBlink,
     confirmMultilinePaste: typeof r.confirmMultilinePaste === 'boolean' ? r.confirmMultilinePaste : DEFAULT_BEHAVIOR.confirmMultilinePaste,
     hostPrinting: typeof r.hostPrinting === 'boolean' ? r.hostPrinting : DEFAULT_BEHAVIOR.hostPrinting,
+    screenReader: typeof r.screenReader === 'boolean' ? r.screenReader : DEFAULT_BEHAVIOR.screenReader,
   };
 }
 

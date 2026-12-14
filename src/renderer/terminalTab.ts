@@ -182,8 +182,14 @@ export class TerminalTab {
   handleData(data: Uint8Array): void {
     this.received.push(data);
     if (this.hexVisible) this.scheduleHex();
+    if (this.session.terminal.answerback && data.includes(0x05)) this.answerback();
     const screen = this.printer.filter(data);
     if (screen.length) this.term.write(screen, () => this.keywords.schedule());
+  }
+
+  /** Replies to ENQ with the session's answerback text (even while the tab is locked, like a real terminal). */
+  private answerback(): void {
+    if (this.connectionId && this.status === 'connected') window.skrt.write(this.connectionId, unescapeSendText(this.session.terminal.answerback!));
   }
 
   private async printJob(bytes: Uint8Array, kind: 'controller' | 'auto'): Promise<void> {
@@ -366,6 +372,7 @@ export class TerminalTab {
   applyBehavior(b: TerminalBehavior, keymap: KeyMapping[]): void {
     this.behavior = b;
     this.printer.enabled = b.hostPrinting;
+    this.term.options.screenReaderMode = b.screenReader;
     this.keymap = keymap;
     this.term.options.wordSeparator = b.wordSeparators;
     this.term.options.cursorStyle = b.cursorStyle;
