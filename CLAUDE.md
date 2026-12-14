@@ -14,6 +14,8 @@ Free, open-source SSH/terminal client. Electron + TypeScript + xterm.js + ssh2.
 
 - The headless command line (`src/main/cli.ts`, wrappers in `bin/`) stays Electron-free; `main.ts` only feeds it the stores. Admin policy (`src/shared/policy.ts`, loaded by `src/main/policy.ts`) is enforced in main, not just hidden in the UI; keep the ADMX template in `policy/` in step with `POLICY_KEYS`.
 
+- UI text is written in English and translated through `src/shared/i18n.ts` with catalogs in `src/shared/locales/` (keyed by the English string). Menus are translated in `main.ts`, the window by `src/renderer/localize.ts` on the DOM. When you add or reword UI text, add the Japanese entry too; user data (session names, terminal output) must never be translated.
+
 ## Commands
 - `npm start` build and run the app
 - `npm test` vitest (includes an SSH integration test against an in-process ssh2 server)

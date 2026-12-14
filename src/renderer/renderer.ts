@@ -9,6 +9,8 @@ import { SessionManager } from './sessionManager';
 import { ProductivityUi } from './productivityUi';
 import { SftpTab } from './sftpTab';
 import { TerminalTab } from './terminalTab';
+import { startLocalizing } from './localize';
+import { resolveLanguage } from '../shared/i18n';
 import { groupColor, resolveTargets, stripSecrets, workspaceSession, type WorkspaceTab } from '../shared/terminalPrefs';
 import { workspaceDialog } from './workspaceUi';
 import { activeSessionsDialog, bulkEditDialog, commandManagerDialog, commandPicker, formatDuration, type ActiveSessionAction, type ActiveSessionRow } from './sessionToolsUi';
@@ -958,6 +960,7 @@ const policyReady = api.policy().then((p) => {
   document.body.classList.toggle('kiosk', kiosk);
   if (kiosk) $('empty-state').querySelector('p')!.textContent = 'Double-click a saved session to connect.';
 });
+void api.loadSettings().then((s) => startLocalizing(resolveLanguage(s.language, navigator.language)));
 sessionsReady = Promise.all([sessions.load(), productivity.load(), policyReady]);
 void sessionsReady.then(async () => {
   applyToolbarVisibility((await api.loadSettings()).custom);
