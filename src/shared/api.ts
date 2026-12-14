@@ -14,7 +14,7 @@ export type MenuAction =
   | 'close-tab' | 'next-tab' | 'prev-tab' | 'reconnect' | 'duplicate-tab'
   | 'copy' | 'paste' | 'select-all' | 'clear-scrollback' | 'find'
   | 'zoom-in' | 'zoom-out' | 'zoom-reset' | 'about'
-  | 'key-manager' | 'open-sftp' | 'tftp-server' | 'print-screen' | 'print-selection' | 'toggle-screen-reader' | 'smart-card-keys' | 'toggle-132-columns' | 'search-web' | 'ssh-agent' | 'host-keys'
+  | 'key-manager' | 'open-sftp' | 'tftp-server' | 'print-screen' | 'print-selection' | 'toggle-screen-reader' | 'smart-card-keys' | 'toggle-132-columns' | 'search-web' | 'ssh-agent' | 'host-keys' | 'customize'
   | 'toggle-logging' | 'open-log-folder' | 'toggle-button-bar' | 'toggle-command-window' | 'keywords' | 'add-button'
   | 'appearance' | 'export-settings' | 'import-settings' | 'import-ssh-config' | 'run-script' | 'stop-script'
   | 'layout-tabs' | 'layout-tile-v' | 'layout-tile-h' | 'layout-grid' | 'layout-cycle'
@@ -174,6 +174,10 @@ export interface SkrtApi {
   onHostKeyPrompt(cb: (p: HostKeyPrompt) => void): void;
   onCredentialPrompt(cb: (p: CredentialPrompt) => void): void;
   onMenu(cb: (action: MenuAction) => void): void;
+  /** A custom menu item that sends text or runs a script was chosen. */
+  onCustomMenu(cb: (item: import('./customMenu').CustomMenuItem) => void): void;
+  /** The admin policy in effect, where it came from, and whether kiosk mode is on. */
+  policy(): Promise<{ policy: import('./policy').Policy; sources: string[]; kiosk: boolean }>;
   onLaunch(cb: (p: LaunchPayload) => void): void;
   /** Makes this app open ssh:// and telnet:// links. Returns the schemes registered. */
   registerLinkHandler(): Promise<Result<string[]>>;

@@ -470,6 +470,14 @@ export class SshConnection implements Connection {
 
   private extraSftp: Promise<SFTPWrapper> | null = null;
 
+  /** Runs a command (needs a ready connection, e.g. tunnel mode). Resolves with its channel. */
+  exec(command: string): Promise<import('ssh2').ClientChannel> {
+    if (!this.ready) return Promise.reject(new Error('Not connected.'));
+    return new Promise((resolve, reject) => {
+      this.client.exec(command, (err, ch) => (err ? reject(err) : resolve(ch)));
+    });
+  }
+
   /** An SFTP channel alongside the shell, for scripts. Opened once and reused. */
   sftpChannel(): Promise<SFTPWrapper> {
     if (this.sftp) return Promise.resolve(this.sftp);

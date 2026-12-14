@@ -394,3 +394,19 @@ dialog:has(.be-body), dialog:has(.cm-table), dialog:has(.as-table) { max-width: 
 .hostkey-row { display: flex; gap: 10px; align-items: flex-start; padding: 8px 10px; background: var(--bg); border: 1px solid var(--border); border-radius: 6px; cursor: pointer; }
 .hostkey-row .key-main { min-width: 0; overflow-wrap: anywhere; }
 dialog:has(.hostkeys-dialog), dialog:has(.agent-dialog) { max-width: 720px; width: 720px; }
+
+/* Options > Customize Menus and Toolbar */
+dialog:has(.customize-dialog) { max-width: 760px; width: 760px; }
+.customize-dialog h3 { margin: 14px 0 6px; font-size: 13px; }
+.customize-dialog h3:first-child { margin-top: 0; }
+.custom-items { display: flex; flex-direction: column; gap: 6px; max-height: 300px; overflow: auto; }
+.custom-item { display: flex; flex-direction: column; gap: 6px; padding: 8px; border: 1px solid var(--border); border-radius: 6px; background: var(--bg); }
+.custom-item .inline { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.custom-item .spacer { flex: 1; }
+.custom-item input[type=text] { flex: 1; min-width: 120px; }
+.custom-item input.accel, .custom-item input.args { flex: 0 1 170px; }
+.add-custom-item { align-self: flex-start; }
+.toolbar-choices { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px 12px; }
+
+/* Kiosk mode */
+body.kiosk #sm-actions, body.kiosk .bb-add, body.kiosk #empty-state .hint { display: none; }

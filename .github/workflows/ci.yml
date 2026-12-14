@@ -27,3 +27,7 @@ jobs:
       - run: npm run typecheck
       - run: npm test
       - run: npm run build
+      - name: Command-line smoke test
+        run: |
+          node node_modules/electron/install.js
+          node scripts/cli-smoke.mjs
