@@ -1,4 +1,5 @@
 // Pure logic for logging, keyword highlighting and button bar text.
+import { DEFAULT_BEHAVIOR, normaliseBehavior, type KeyMapping, type TerminalBehavior } from './terminalPrefs';
 
 export interface LogOptions {
   auto: boolean; // start logging when the session connects
@@ -23,7 +24,8 @@ export interface KeywordRule {
   enabled: boolean;
 }
 
-export type ButtonTarget = 'current' | 'all';
+/** 'current' | 'all' | 'visible' | 'group:<name>' (see terminalPrefs.resolveTargets) */
+export type ButtonTarget = string;
 
 export interface ButtonDef {
   id: string;
@@ -43,6 +45,12 @@ export interface AppSettings {
   uiTheme: 'dark' | 'light' | 'system';
   /** How long to remember key passphrases: minutes, 0 until the app closes, -1 never. */
   passphraseCacheMinutes: number;
+  behavior: TerminalBehavior;
+  keymap: KeyMapping[];
+  /** Where the command window sends: 'current' | 'all' | 'visible' | 'group:<name>' */
+  commandTarget: string;
+  /** Reopen the tabs that were open when the app last closed. */
+  restoreTabs: boolean;
 }
 
 export const DEFAULT_SETTINGS: AppSettings = {
@@ -59,6 +67,10 @@ export const DEFAULT_SETTINGS: AppSettings = {
   terminalScheme: 'slate',
   uiTheme: 'dark',
   passphraseCacheMinutes: 0,
+  behavior: DEFAULT_BEHAVIOR,
+  keymap: [],
+  commandTarget: 'current',
+  restoreTabs: false,
 };
 
 export function normaliseSettings(raw: unknown): AppSettings {
@@ -69,6 +81,10 @@ export function normaliseSettings(raw: unknown): AppSettings {
     version: 1,
     buttons: Array.isArray(r.buttons) ? r.buttons : [],
     keywords: Array.isArray(r.keywords) ? r.keywords : DEFAULT_SETTINGS.keywords,
+    behavior: normaliseBehavior(r.behavior),
+    keymap: Array.isArray(r.keymap) ? r.keymap.filter((m) => m && typeof m.key === 'string' && (m.kind === 'send' || m.kind === 'action')) : [],
+    // Older settings only had "send to all" on or off.
+    commandTarget: typeof r.commandTarget === 'string' ? r.commandTarget : r.commandSendToAll ? 'all' : 'current',
   };
 }
 

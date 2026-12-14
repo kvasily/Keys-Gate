@@ -7,6 +7,7 @@ import { h, icon, uid } from './dom';
 
 export interface SessionManagerEvents {
   connect(session: SessionConfig): void;
+  connectAll(sessions: SessionConfig[]): void;
   sftp(session: SessionConfig): void;
   edit(session: SessionConfig): void;
   create(folderId: string): void;
@@ -208,6 +209,8 @@ export class SessionManager {
           item('New Folder...', () => void this.newFolder(folderId)),
         ]
       : [
+          listSessions(node).length ? item(`Connect All (${listSessions(node).length})`, () => this.events.connectAll(listSessions(node))) : null,
+          listSessions(node).length ? h('hr') : null,
           item('New Session...', () => this.events.create(folderId)),
           item('New Folder...', () => void this.newFolder(folderId)),
           node.id !== this.tree.root.id ? h('hr') : null,

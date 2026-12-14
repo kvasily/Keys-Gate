@@ -16,6 +16,11 @@ Available now:
 - **Local shell tabs** (File > New Local Shell, Ctrl+Shift+L, or the Local button): PowerShell, Command Prompt, WSL, Git Bash, bash, zsh and others, side by side with remote sessions
 - **Jump hosts and proxies** (session Properties > Proxy): go through another saved SSH session (chains of several hops work), a SOCKS4/4a, SOCKS5 or HTTP CONNECT proxy with optional login, or a proxy command; `ProxyJump` and `ProxyCommand` are picked up from `~/.ssh/config`
 - **Auto reconnect** (session Properties > Advanced): when a connection drops, reconnect with growing waits (2, 4, 8, 16, then 30 seconds); Enter retries now, Esc cancels
+- **Tab names and groups**: double-click or right-click a tab to rename it or put it in a colored group
+- **Send to many**: buttons and the command window can send to the active session, all sessions, the visible (tiled) ones, or one tab group
+- **Workspaces** (File > Save Workspace / Open Workspace): save the open tabs with their names, groups and layout, and reopen them in one step; optionally reopen the last tabs at startup. Right-click a folder and choose Connect All to open every session in it
+- **Key mapping** (Tools > Key Mapping): make any key combination send text or run a command, with presets such as Backspace sending Ctrl+H
+- **Terminal options** (Tools > Terminal Options): Alt sends Meta for Emacs and readline, copy on select, right-click behaviour (copy/paste or a menu), middle-click paste, a check before multi-line pastes, word characters for double-click, visual or audible bell (a dot marks background tabs that rang), and cursor shape
 - **Tabbed sessions** with reconnect, clone session, drag-to-reorder tabs and status indicators
 - **Tiled layouts**: show every open session at once side by side, stacked, or in a grid (Alt+1 to Alt+4)
 - **Terminal emulation** via xterm.js: xterm/VT100/VT220/ANSI, 256 and true color, mouse reporting, scrollback search, clickable links, zoom
@@ -47,8 +52,8 @@ Available now:
 | 5 | Button bar, command window (send to one or all tabs), session logging, keyword highlighting *(done)* |
 | 6 | Scripting API, themes, settings import and export *(done)* |
 | 7 | Jump hosts and proxies, auto reconnect, local shell tabs *(done)* |
-| 8 | Saved logins, key passphrase cache, install public key on a server, PuTTY key import *(this release)* |
-| 9 | Key mapping, Alt as Meta, mouse and clipboard options, tab rename and groups, send to a group, saved workspaces |
+| 8 | Saved logins, key passphrase cache, install public key on a server, PuTTY key import *(done)* |
+| 9 | Key mapping, Alt as Meta, mouse and clipboard options, tab rename and groups, send to a group, saved workspaces *(this release)* |
 | 10 | Zmodem/Xmodem/Ymodem transfers, X11 forwarding, serial break, hex view |
 | 11 | Default session, bulk edit, logon actions, command manager, connect bar, active sessions list |
 | 12 | Script API depth, logging extras, status bar details, master password, command line and URL launching |

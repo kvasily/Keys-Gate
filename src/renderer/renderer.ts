@@ -1,7 +1,7 @@
 // Renderer entry: wires the toolbar, session manager, tabs, status bar and prompts together.
 import type { MenuAction } from '../shared/api';
 import { PROTOCOL_LABELS, newSession, type KeyInfo, type SessionConfig } from '../shared/types';
-import { alertDialog, chooseDialog, confirmDialog, credentialDialog, hostKeyDialog, sessionDialog, type SessionDialogDeps } from './dialogs';
+import { alertDialog, chooseDialog, confirmDialog, credentialDialog, hostKeyDialog, sessionDialog, textDialog, type SessionDialogDeps } from './dialogs';
 import { savedLoginsDialog } from './loginsUi';
 import { h, icon, uid } from './dom';
 import { keyManagerDialog } from './keyManager';
@@ -9,6 +9,8 @@ import { SessionManager } from './sessionManager';
 import { ProductivityUi } from './productivityUi';
 import { SftpTab } from './sftpTab';
 import { TerminalTab } from './terminalTab';
+import { groupColor, resolveTargets, stripSecrets, workspaceSession, type WorkspaceTab } from '../shared/terminalPrefs';
+import { workspaceDialog } from './workspaceUi';
 
 type Tab = TerminalTab | SftpTab;
 
@@ -28,12 +30,17 @@ let currentKeywords: { re: RegExp; color: string }[] = [];
 
 const productivity = new ProductivityUi(
   {
-    send(text, toAll) {
-      if (!toAll) return termTab()?.send(text) ? 1 : 0;
+    send(text, target) {
+      const tiled = layout !== 'tabs' && tabs.length > 1;
+      const terms = tabs.filter((t): t is TerminalTab => t instanceof TerminalTab);
+      const ids = resolveTargets(terms.map((t, i) => ({
+        id: String(i), connected: t.status === 'connected', active: t === active, visible: tiled || t === active, group: t.group ?? undefined,
+      })), target);
       let n = 0;
-      for (const t of tabs) if (t instanceof TerminalTab && t.send(text)) n++;
+      for (const id of ids) if (terms[Number(id)].send(text)) n++;
       return n;
     },
+    groups: () => knownGroups(),
   },
   (compiled) => {
     currentKeywords = compiled;
@@ -54,7 +61,87 @@ function applyAppearance(scheme: string, ui: typeof uiTheme): void {
 }
 systemLight.addEventListener('change', () => applyAppearance(defaultScheme, uiTheme));
 
+// ---------- tab groups ----------
+
+/** Group names in the order they were first used, so each keeps its color. */
+let groupOrder: string[] = JSON.parse(localStorage.getItem('tab-groups') ?? '[]');
+function rememberGroup(name: string): void {
+  if (!groupOrder.includes(name)) { groupOrder.push(name); localStorage.setItem('tab-groups', JSON.stringify(groupOrder)); }
+}
+/** Groups that have at least one open tab. */
+function knownGroups(): string[] {
+  const used = new Set(tabs.map((t) => (t instanceof TerminalTab ? t.group : null)).filter((g): g is string => !!g));
+  return groupOrder.filter((g) => used.has(g));
+}
+function setTabGroup(t: TerminalTab, group: string | null): void {
+  if (group) rememberGroup(group);
+  t.setGroup(group, group ? groupColor(group, groupOrder) : undefined);
+  productivity.refreshTargets();
+}
+
+/** A small floating menu at the pointer. Entries with `sub` open a nested list in place. */
+type MenuEntry = { label: string; run?: () => void; danger?: boolean; disabled?: boolean; checked?: boolean } | 'sep';
+function popupMenu(e: MouseEvent, entries: MenuEntry[]): void {
+  const menu = $('context-menu');
+  menu.replaceChildren(...entries.map((x) => x === 'sep' ? h('hr') : h('button', {
+    class: `${x.danger ? 'danger' : ''}${x.checked ? ' checked' : ''}`, disabled: !!x.disabled,
+    onclick: () => { menu.hidden = true; x.run?.(); },
+  }, x.label)));
+  menu.hidden = false;
+  const r = menu.getBoundingClientRect();
+  menu.style.left = `${Math.min(e.clientX, innerWidth - r.width - 4)}px`;
+  menu.style.top = `${Math.min(e.clientY, innerHeight - r.height - 4)}px`;
+}
+
+function tabMenu(t: TerminalTab, e: MouseEvent): void {
+  const groups = groupOrder.slice();
+  const down = t.status === 'disconnected' || t.status === 'error';
+  popupMenu(e, [
+    { label: 'Rename Tab...', run: () => void renameTab(t) },
+    { label: 'Group...', run: () => groupMenu(t, e, groups) },
+    'sep',
+    { label: down ? 'Reconnect' : 'Disconnect', run: () => (down ? void t.connect() : t.disconnect()) },
+    { label: 'Clone Session', run: () => cloneTab(t) },
+    'sep',
+    { label: 'Close Other Tabs', disabled: tabs.length < 2, run: () => tabs.filter((x) => x !== t).forEach(closeTab) },
+    { label: 'Close Tab', danger: true, run: () => closeTab(t) },
+  ]);
+}
+
+function groupMenu(t: TerminalTab, e: MouseEvent, groups: string[]): void {
+  popupMenu(e, [
+    ...groups.map((g): MenuEntry => ({ label: g, checked: t.group === g, run: () => setTabGroup(t, g) })),
+    groups.length ? 'sep' : null,
+    { label: 'New Group...', run: async () => { const g = await textDialog('New Tab Group', 'Group name', ''); if (g?.trim()) setTabGroup(t, g.trim()); } },
+    { label: 'No Group', disabled: !t.group, run: () => setTabGroup(t, null) },
+  ].filter((x): x is MenuEntry => x !== null));
+}
+
+function terminalMenu(t: TerminalTab, e: MouseEvent): void {
+  popupMenu(e, [
+    { label: 'Copy', disabled: !t.term.hasSelection(), run: () => void t.copy() },
+    { label: 'Paste', run: () => void t.paste() },
+    { label: 'Select All', run: () => t.term.selectAll() },
+    'sep',
+    { label: 'Find...', run: () => void run('find') },
+    { label: 'Clear Scrollback', run: () => t.term.clear() },
+  ]);
+}
+
+async function renameTab(t: TerminalTab): Promise<void> {
+  const name = await textDialog('Rename Tab', 'Tab name (empty uses the session name)', t.customTitle ?? '');
+  if (name !== null) t.setTitle(name);
+}
+
+function cloneTab(t: Tab): void {
+  const copy = openTab(t.session, t instanceof SftpTab ? 'sftp' : 'terminal');
+  if (copy instanceof TerminalTab && t instanceof TerminalTab && t.group) setTabGroup(copy, t.group);
+}
+
 const tabEvents = {
+  onTabMenu: (t: TerminalTab, e: MouseEvent) => tabMenu(t, e),
+  onTerminalMenu: (t: TerminalTab, e: MouseEvent) => terminalMenu(t, e),
+  onAction: (a: MenuAction) => void run(a),
   onActivate: (t: Tab) => activate(t),
   onClose: (t: Tab) => closeTab(t),
   onChange: (t: Tab) => {
@@ -80,7 +167,11 @@ function openTab(session: SessionConfig, kind: 'terminal' | 'sftp' = 'terminal')
   $('tabbar').append(tab.tabEl);
   tab.mount($('terminals'));
   wireTabDrag(tab);
-  if (tab instanceof TerminalTab) { tab.keywords.setRules(currentKeywords); tab.applyScheme(defaultScheme); }
+  if (tab instanceof TerminalTab) {
+    tab.keywords.setRules(currentKeywords);
+    tab.applyScheme(defaultScheme);
+    tab.applyBehavior(productivity.behavior, productivity.keymap);
+  }
   activate(tab);
   applyLayout();
   $('workspace').classList.add('has-tabs');
@@ -185,6 +276,10 @@ api.onCredentialPrompt(async (p) => api.answerCredentials(p.requestId, await cre
 
 const sessions = new SessionManager({
   connect: (s) => openTab(s),
+  connectAll: async (list) => {
+    if (list.length > 8 && !(await confirmDialog('Connect All', `Open ${list.length} sessions at once?`, 'Connect'))) return;
+    list.forEach((s) => openTab(s));
+  },
   sftp: (s) => openSftpTab(s),
   edit: (s) => void editSession(s),
   create: (folderId) => void createSession(folderId),
@@ -358,7 +453,16 @@ async function run(action: MenuAction): Promise<void> {
       return;
     }
     case 'reconnect': if (active && (active.status === 'disconnected' || active.status === 'error')) await active.connect(); return;
-    case 'duplicate-tab': if (active) openTab(active.session, active instanceof SftpTab ? 'sftp' : 'terminal'); return;
+    case 'duplicate-tab': if (active) cloneTab(active); return;
+    case 'rename-tab': { const t = termTab(); if (t) await renameTab(t); return; }
+    case 'terminal-options': return productivity.editTerminalOptions();
+    case 'key-mapping': return productivity.editKeymap();
+    case 'save-workspace':
+    case 'open-workspace': {
+      const r = await workspaceDialog(action === 'save-workspace' ? 'save' : 'open', currentWorkspaceTabs(), layout);
+      if (r) openWorkspaceTabs(r.tabs, r.layout as Layout, r.activeIndex);
+      return;
+    }
     case 'close-tab': if (active) closeTab(active); return;
     case 'next-tab': return cycle(1);
     case 'prev-tab': return cycle(-1);
@@ -447,9 +551,52 @@ api.onMenu((a) => void run(a));
 document.querySelectorAll<HTMLElement>('[data-action]').forEach((el) =>
   el.addEventListener('click', (e) => { e.preventDefault(); void run(el.dataset.action as MenuAction); }));
 
-window.addEventListener('beforeunload', () => tabs.forEach((t) => t.disconnect()));
+// ---------- workspaces ----------
+
+function currentWorkspaceTabs(): WorkspaceTab[] {
+  const saved = new Set(sessions.allSessions().map((s) => s.id));
+  return tabs.map((t) => ({
+    kind: t instanceof SftpTab ? 'sftp' : 'terminal',
+    ...(saved.has(t.session.id) ? { sessionId: t.session.id } : { session: stripSecrets(t.session) }),
+    title: t instanceof TerminalTab ? t.customTitle ?? undefined : undefined,
+    group: t instanceof TerminalTab ? t.group ?? undefined : undefined,
+  }));
+}
+
+function openWorkspaceTabs(list: WorkspaceTab[], nextLayout: Layout, activeIndex: number): number {
+  const saved = sessions.allSessions();
+  const opened: Tab[] = [];
+  for (const w of list) {
+    const s = workspaceSession(w, saved);
+    if (!s) continue;
+    const t = openTab(s, w.kind);
+    if (t instanceof TerminalTab) {
+      if (w.title) t.setTitle(w.title);
+      if (w.group) setTabGroup(t, w.group);
+    }
+    opened.push(t);
+  }
+  if (LAYOUT_LABELS[nextLayout]) applyLayout(nextLayout);
+  const focus = opened[activeIndex] ?? opened[0];
+  if (focus) activate(focus);
+  return opened.length;
+}
+
+productivity.onBehaviorChange = () => {
+  for (const t of tabs) if (t instanceof TerminalTab) t.applyBehavior(productivity.behavior, productivity.keymap);
+};
+
+window.addEventListener('beforeunload', () => {
+  localStorage.setItem('last-tabs', JSON.stringify({ layout, activeIndex: active ? tabs.indexOf(active) : 0, tabs: currentWorkspaceTabs() }));
+  tabs.forEach((t) => t.disconnect());
+});
 
 buildToolbar();
 wireSplitter();
-void sessions.load();
-void productivity.load();
+void Promise.all([sessions.load(), productivity.load()]).then(() => {
+  if (!productivity.restoreTabs) return;
+  try {
+    const last = JSON.parse(localStorage.getItem('last-tabs') ?? 'null') as { layout: Layout; activeIndex: number; tabs: WorkspaceTab[] } | null;
+    if (last?.tabs?.length) openWorkspaceTabs(last.tabs, last.layout, last.activeIndex);
+  } catch { /* nothing to restore */ }
+});

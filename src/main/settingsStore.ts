@@ -2,6 +2,7 @@ import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from '
 import { dirname } from 'node:path';
 import { normaliseSettings, type AppSettings } from '../shared/productivity';
 import { parseLogins } from '../shared/logins';
+import { parseWorkspaces, type Workspace } from '../shared/terminalPrefs';
 
 export class SettingsStore {
   constructor(private readonly file: string) {}
@@ -38,6 +39,26 @@ export class LoginStore {
     mkdirSync(dirname(this.file), { recursive: true });
     const tmp = `${this.file}.tmp`;
     writeFileSync(tmp, JSON.stringify(parseLogins(logins), null, 2), { mode: 0o600 });
+    renameSync(tmp, this.file);
+  }
+}
+
+/** Named sets of open tabs. */
+export class WorkspaceStore {
+  constructor(private readonly file: string) {}
+
+  load(): Workspace[] {
+    try {
+      return parseWorkspaces(existsSync(this.file) ? JSON.parse(readFileSync(this.file, 'utf8')) : []);
+    } catch {
+      return [];
+    }
+  }
+
+  save(list: Workspace[]): void {
+    mkdirSync(dirname(this.file), { recursive: true });
+    const tmp = `${this.file}.tmp`;
+    writeFileSync(tmp, JSON.stringify(parseWorkspaces(list), null, 2), { mode: 0o600 });
     renameSync(tmp, this.file);
   }
 }
