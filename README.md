@@ -4,7 +4,7 @@ A free, open-source, cross-platform SSH and terminal client with a session manag
 
 ![SecureKeyRT connected to a session](docs/screenshot.png)
 
-> **Status:** phases 1 to 22 are implemented. Expect rough edges. Expect breaking changes.
+> **Status:** phases 1 to 23 are implemented. Expect rough edges. Expect breaking changes.
 
 ## Features
 
@@ -12,7 +12,7 @@ Available now:
 
 - **Session manager**: folders, saved sessions, filter, drag and drop, rename, duplicate, context menu, keyboard navigation
 - **Quick Connect**: connect without saving, or save in one step
-- **Protocols**: SSH2, Telnet (with terminal type and window size negotiation), RLogin, Raw TCP (bytes passed through untouched, for terminal servers and device ports), and Serial (baud rate, data bits, parity, stop bits, flow control, port discovery)
+- **Protocols**: SSH2, Telnet (with terminal type and window size negotiation), RLogin, Raw TCP (bytes passed through untouched, for terminal servers and device ports), Serial (baud rate, data bits, parity, stop bits, flow control, port discovery), and TN3270 for IBM mainframes
 - **TLS for Telnet and Raw TCP** (session Connection page): encrypts the session; certificates from a trusted authority are accepted silently, and self-signed ones can be checked by fingerprint and remembered like SSH host keys (off unless turned on per session)
 - **Local shell tabs** (File > New Local Shell, Ctrl+Shift+L, or the Local button): PowerShell, Command Prompt, WSL, Git Bash, bash, zsh and others, side by side with remote sessions
 - **Jump hosts and proxies** (session Properties > Proxy): go through another saved SSH session (chains of several hops work), a SOCKS4/4a, SOCKS5 or HTTP CONNECT proxy with optional login (Basic, or NTLM for corporate proxies, as `DOMAIN\\user`; the password is only sent once the proxy asks for it), or a proxy command; `ProxyJump` and `ProxyCommand` are picked up from `~/.ssh/config`
@@ -31,6 +31,7 @@ Available now:
 - **Tabbed sessions** with reconnect, clone session, drag-to-reorder tabs and status indicators
 - **Tiled layouts**: show every open session at once side by side, stacked, or in a grid (Alt+1 to Alt+4)
 - **Terminal emulation** via xterm.js: xterm/VT100/VT220/ANSI, 256 and true color, mouse reporting, scrollback search, clickable links, zoom, and double-width and double-height lines (used by VT menus and banners)
+- **TN3270** (protocol TN3270, port 23, or 992 with TLS): a 3270 display, model 2 to 5 (80x24, 80x32, 80x43, 132x27), with fields, protected and hidden input, numeric fields, insert mode, extended colors and highlighting, and the status line under the screen. Keys: Enter sends, F1 to F12 are PF1 to PF12 and Shift+F1 to F12 are PF13 to PF24, Alt+1/2/3 are PA1 to PA3, Alt+C is Clear, Alt+E erases input, End erases to the end of the field, Insert toggles insert mode, Esc or Ctrl+R resets a locked keyboard. The connect bar takes `tn3270://host` and `tn3270s://host`. File transfer (IND$FILE) is not supported
 - **Wyse 50, Wyse 60, TeleVideo 910/925 and SCO ANSI emulation**: pick `wy50`, `wy60`, `tvi910`, `tvi925` or `scoansi` as the session's terminal type. Their cursor addressing, erase, insert/delete and video attribute codes are translated for the screen, and arrows, Home, function keys (F1 to F12, shifted too) and editing keys send what those terminals send. Use a Latin-1 or code page 437 encoding for SCO line drawing
 - **Modem dialing** (serial sessions, Connection page): dial out through a Hayes-compatible modem with an init string, tone or pulse dialing, automatic redial on busy or no answer, and hang up when the session closes. Works on every platform, no telephony drivers needed
 - **132 columns**: hosts that switch between 80 and 132 columns (DECCOLM, used by VMS and menu systems) get them; the text shrinks to fit when the window is too narrow. View > 132 Columns switches by hand
@@ -109,7 +110,8 @@ Available now:
 | 19 | Windows sign-in Kerberos, tray icon, web search for selected text, 132-column mode, remote desktop launcher *(done)* |
 | 20 | Built-in SSH agent, trusted host key manager, PKCS#12 key import *(done)* |
 | 21 | Command-line tool, custom menus and toolbar, kiosk mode, admin policy *(done)* |
-| 22 | Double-size lines, Wyse/TeleVideo/SCO ANSI emulations, modem dialer *(this release)* |
+| 22 | Double-size lines, Wyse/TeleVideo/SCO ANSI emulations, modem dialer *(done)* |
+| 23 | TN3270 mainframe sessions *(this release)* |
 
 RLogin servers usually only accept clients from a reserved source port (below 1024). SecureKeyRT tries one first, which works on Windows or with elevated rights, and falls back to a normal port otherwise.
 
