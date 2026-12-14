@@ -96,7 +96,7 @@ export const DEFAULT_SERIAL: SerialOptions = {
   newline: 'cr',
   localEcho: false,
 };
-export type AuthMethod = 'password' | 'publickey' | 'keyboard-interactive' | 'agent' | 'smartcard';
+export type AuthMethod = 'password' | 'publickey' | 'keyboard-interactive' | 'agent' | 'smartcard' | 'kerberos';
 
 export interface TerminalOptions {
   terminalType: string; // value sent as TERM, e.g. xterm-256color
@@ -144,6 +144,8 @@ export interface SessionConfig {
   sshAlgorithms?: import('./sshAlgorithms').SshAlgorithmPrefs;
   /** Smart card login: the PKCS#11 library (empty: look for OpenSC) and, optionally, which token. */
   pkcs11?: { library?: string; token?: string };
+  /** Kerberos login: who to be (empty: the ticket cache's user, or username@default realm) and the server's principal (empty: host/<host>). */
+  kerberos?: { principal?: string; servicePrincipal?: string };
   /** Password encrypted with the OS keychain (Electron safeStorage), base64. Never plain text. */
   encryptedPassword?: string;
   /** Saved login to take the username, password and key from (see shared/logins.ts). */

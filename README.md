@@ -4,7 +4,7 @@ A free, open-source, cross-platform SSH and terminal client with a session manag
 
 ![SecureKeyRT connected to a session](docs/screenshot.png)
 
-> **Status:** phases 1 to 16 are implemented. Expect rough edges. Expect breaking changes.
+> **Status:** phases 1 to 17 are implemented. Expect rough edges. Expect breaking changes.
 
 ## Features
 
@@ -38,6 +38,7 @@ Available now:
 - **Key manager** (Tools > Key Manager, Alt+K): generate Ed25519, RSA or ECDSA keys with an optional passphrase, import existing keys (PuTTY `.ppk` files, versions 2 and 3, are converted to OpenSSH format with the same passphrase), see fingerprints, copy the public key, or **install it on a server** in one step (adds it to `~/.ssh/authorized_keys` over SFTP and offers to switch the session to the key)
 - **Key passphrase cache**: unlock an encrypted key once and it stays unlocked until the app closes, or for 15 minutes to 8 hours, or never; kept in memory only (Tools > Forget Cached Key Passphrases clears it)
 - **Saved logins** (Tools > Saved Logins): a username with an optional password and key that many sessions share; change the password once and every session using it follows
+- **Kerberos single sign-on** (tick Kerberos (GSSAPI) in the session's Authentication page): logs in with the ticket you already have from `kinit` or your Linux or macOS login, with no password prompt. Without a ticket, SecureKeyRT asks for your Kerberos password once, gets a ticket itself and keeps it in memory until the app closes. Reads `krb5.conf` / `krb5.ini` and the MIT file ticket cache; AES encryption types only (RFC 3962 and RFC 8009). The user and server principals can be set per session. Windows domain logon tickets are not read yet, so on Windows the password is asked for once
 - **Port forwarding** per session: local, remote, and dynamic (SOCKS5 proxy), with results shown when you connect
 - **Agent forwarding** (opt-in per session)
 - **Smart cards and hardware tokens** (PIV, CAC, YubiKey PIV, HSMs) through a PKCS#11 library such as OpenSC: tick Smart card in the session's Authentication page and enter the PIN when asked (it is never saved). The key never leaves the card. Tools > Smart Card Keys shows the card's public keys for `authorized_keys`. Uses the optional `pkcs11js` native module; without it, load the card into your SSH agent instead
@@ -55,7 +56,7 @@ Available now:
 - **Session logging** (Alt+L or the Log button, or automatic per session): plain text with escape codes removed and optional timestamps, or raw bytes; file names can include the session, host and date. Per session you can append or overwrite, write a header and footer line (with `%S` session, `%H` host, `%Y-%M-%D %h:%m:%s`), put your own prefix before each line, and start a new file each day. Tools > Pause or Resume Logging stops writing for a while without closing the log
 - **Keyword highlighting** (Tools > Keyword Highlighting): color matching words or regular expressions in output; errors, warnings and successes are set up by default
 - **Quick highlight** (the Highlight box in the toolbar, Ctrl+Shift+K): color a word in every session as you type it; Enter keeps it on screen, ★ saves it as a keyword
-- **Scripting** (Tools > Run Script, Alt+S, a button, or a per-session logon script): JavaScript with `send`, `waitFor`, `prompt`, other tabs (`tabs`, `connect`), SFTP file transfers, the clipboard and text files; see [docs/scripting.md](docs/scripting.md)
+- **Scripting** (Tools > Run Script, Alt+S, a button, or a per-session logon script): JavaScript or Python (your own Python 3) with `send`, `waitFor`, `prompt`, other tabs (`tabs`, `connect`), SFTP file transfers, the clipboard and text files; see [docs/scripting.md](docs/scripting.md)
 - **Script recorder** (Tools > Start or Stop Recording Script): type in a session as usual and save it as a script that waits for each prompt and sends the same lines; answers to password prompts are never saved
 - **Status bar**: protocol, terminal type, the negotiated SSH cipher (hover for MAC, key exchange and host key type), cursor line and column, size, and time connected
 - **Command line and links**: `securekeyrt -s "Core switch"`, `securekeyrt admin@10.0.0.1:2222`, `--telnet host:23`, `--local`, `-l user`, `-p port`. A second launch opens its tabs in the running window. Tools > Open ssh:// and telnet:// Links with This App makes it the handler for those links; it asks before each connection a link starts
@@ -87,8 +88,8 @@ Available now:
 | 13 | SSH algorithm choice and compression, OpenSSH certificates, hardware security keys, quick highlight *(done)* |
 | 14 | Tab lock, updates, portable mode, SFTP from scripts *(done)* |
 | 15 | Raw TCP, Telnet over TLS, Kermit, TFTP server, printing *(done)* |
-| 16 | Screen reader mode, answerback, break over SSH, smart cards (PKCS#11) *(this release)* |
-| 17 | Kerberos (GSSAPI) login, Python scripting |
+| 16 | Screen reader mode, answerback, break over SSH, smart cards (PKCS#11) |
+| 17 | Kerberos (GSSAPI) login, Python scripting *(this release)* |
 
 RLogin servers usually only accept clients from a reserved source port (below 1024). SecureKeyRT tries one first, which works on Windows or with elevated rights, and falls back to a normal port otherwise.
 
