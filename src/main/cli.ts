@@ -170,11 +170,13 @@ export class Cli {
     try {
       const ch = await conn.exec(command);
       return await new Promise<number>((resolve) => {
-        let code = 0;
+        let code: number | null = null;
+        const status = (c: unknown, signal?: unknown) => (typeof c === 'number' ? c : signal ? 128 : null);
         ch.on('data', (d: Buffer) => this.io.out(d));
         ch.stderr.on('data', (d: Buffer) => this.io.err(d.toString()));
-        ch.on('exit', (c: number | null, signal?: string) => { code = c ?? (signal ? 128 : 1); });
-        ch.on('close', () => resolve(code));
+        ch.on('exit', (c: unknown, signal?: unknown) => { code ??= status(c, signal); });
+        // The exit status can arrive with (or, on a busy machine, be reported only on) the close.
+        ch.on('close', (c: unknown, signal?: unknown) => { code ??= status(c, signal); setImmediate(() => resolve(code ?? 0)); });
       });
     } finally {
       conn.close();
