@@ -130,6 +130,7 @@ const AUTH_LABELS: Record<AuthMethod, string> = {
   password: 'Password',
   agent: 'SSH agent',
   smartcard: 'Smart card (PKCS#11)',
+  kerberos: 'Kerberos (GSSAPI)',
 };
 export const TERM_TYPES = ['xterm-256color', 'xterm', 'vt100', 'vt102', 'vt220', 'ansi', 'linux', 'screen-256color'];
 
@@ -216,6 +217,8 @@ export function sessionDialog(
     const keyPath = el('input', { type: 'text', value: s.privateKeyPath ?? '', spellcheck: 'false', placeholder: '~/.ssh/id_ed25519' });
     const p11Lib = el('input', { type: 'text', value: s.pkcs11?.library ?? '', spellcheck: 'false', placeholder: 'Empty: find OpenSC automatically' });
     const p11Token = el('input', { type: 'text', value: s.pkcs11?.token ?? '', spellcheck: 'false', placeholder: 'Empty: the first card found' });
+    const krbPrincipal = el('input', { type: 'text', value: s.kerberos?.principal ?? '', spellcheck: 'false', placeholder: 'Empty: from your ticket, or username@default realm' });
+    const krbService = el('input', { type: 'text', value: s.kerberos?.servicePrincipal ?? '', spellcheck: 'false', placeholder: 'Empty: host/<hostname>' });
     const certPath = el('input', { type: 'text', value: s.certificatePath ?? '', spellcheck: 'false', placeholder: 'Optional: <key>-cert.pub is used if present' });
     const browseCert = h('button', { type: 'button', class: 'btn', onclick: async () => {
       const p = await chooseKey();
@@ -477,6 +480,9 @@ export function sessionDialog(
         h('span', {}), h('span', { class: 'muted small' }, 'Certificates and security keys (FIDO) held by your SSH agent are used automatically with the SSH agent method.'),
         h('label', {}, 'Smart card library'), p11Lib,
         h('label', {}, 'Card'), p11Token,
+        h('label', {}, 'Kerberos principal'), krbPrincipal,
+        h('label', {}, 'Server principal'), krbService,
+        h('span', {}), h('span', { class: 'muted small' }, 'For the Kerberos method: uses your ticket (from kinit, or your Linux or macOS login); without one it asks for your Kerberos password and keeps the ticket in memory only.'),
         h('span', {}), h('span', { class: 'muted small' }, 'For the Smart card method: the PKCS#11 library of your card middleware (such as opensc-pkcs11). The PIN is asked for each login and never saved.'),
         h('label', {}, 'Save password'), h('div', { class: 'inline' }, savePw, h('span', {}, 'Encrypted with your OS keychain')),
         h('label', {}, 'Password'), password,
@@ -630,6 +636,7 @@ export function sessionDialog(
         forwards: pr === 'ssh2' && forwards.length ? forwards : undefined,
         privateKeyPath: keyPath.value.trim() || undefined,
         certificatePath: pr === 'ssh2' ? certPath.value.trim() || undefined : undefined,
+        kerberos: pr === 'ssh2' && (krbPrincipal.value.trim() || krbService.value.trim()) ? { principal: krbPrincipal.value.trim() || undefined, servicePrincipal: krbService.value.trim() || undefined } : undefined,
         pkcs11: pr === 'ssh2' && (p11Lib.value.trim() || p11Token.value.trim()) ? { library: p11Lib.value.trim() || undefined, token: p11Token.value.trim() || undefined } : undefined,
         sshAlgorithms: pr === 'ssh2' ? (algoEditor ? algoEditor.read() : s.sshAlgorithms) : undefined,
         encryptedPassword,

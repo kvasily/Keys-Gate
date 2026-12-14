@@ -1,7 +1,11 @@
-// Runs a user's JavaScript automation script in a worker thread against one connection.
+// Runs a user's automation script against one connection: JavaScript in a worker thread,
+// Python in a child process of the user's own interpreter.
 // Scripts are the user's own code and run with the user's permissions, like any local script.
+import { spawn } from 'node:child_process';
+import { dirname } from 'node:path';
 import { Worker } from 'node:worker_threads';
 import { EscapeStripper } from '../shared/productivity';
+import { PYTHON_BOOT } from './pythonBoot';
 
 export interface ScriptHost {
   /** Sends to a connection: the script's own (no id) or another tab's. */
@@ -141,18 +145,105 @@ class Channel {
   }
 }
 
+type ScriptMessage = { id?: number; op: string; args?: unknown[]; error?: string };
+
+/** Where a script runs; both runtimes speak the same request/reply messages. */
+interface Runtime {
+  post(msg: { id: number; value: unknown; error?: string }): void;
+  terminate(): void;
+}
+
+export function isPythonScript(name: string): boolean {
+  return /\.pyw?$/i.test(name);
+}
+
+/** Interpreters to try, in order. SKRT_PYTHON names one explicitly. */
+export function pythonCandidates(env: NodeJS.ProcessEnv = process.env, platform = process.platform): string[] {
+  if (env.SKRT_PYTHON) return [env.SKRT_PYTHON];
+  return platform === 'win32' ? ['py', 'python', 'python3'] : ['python3', 'python'];
+}
+
+function workerRuntime(code: string, session: object, onMessage: (m: ScriptMessage) => void, onExit: (error?: string) => void): Runtime {
+  const worker = new Worker(WORKER_SOURCE, { eval: true, workerData: { code, session } });
+  worker.on('message', onMessage);
+  worker.on('error', (err: Error) => onExit(err.message));
+  worker.on('exit', () => onExit('Script stopped.'));
+  return { post: (msg) => worker.postMessage(msg), terminate: () => void worker.terminate() };
+}
+
+function pythonRuntime(code: string, name: string, path: string | undefined, session: object, onMessage: (m: ScriptMessage) => void, onExit: (error?: string) => void): Runtime {
+  const candidates = pythonCandidates();
+  let child: ReturnType<typeof spawn> | null = null;
+  let stopped = false;
+  let stderr = '';
+  const start = (i: number): void => {
+    if (stopped) return;
+    if (i >= candidates.length) {
+      onExit('Python was not found. Install Python 3, or set SKRT_PYTHON to the interpreter to use.');
+      return;
+    }
+    const args = candidates[i] === 'py' ? ['-3', '-u', '-c', PYTHON_BOOT] : ['-u', '-c', PYTHON_BOOT];
+    const c = spawn(candidates[i], args, { stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true, env: { ...process.env, PYTHONIOENCODING: 'utf-8' } });
+    let started = false;
+    c.once('spawn', () => {
+      started = true;
+      child = c;
+      c.stdin!.write(JSON.stringify({ code, name, dir: path ? dirname(path) : '', session }) + '\n');
+      if (stopped) c.kill();
+    });
+    c.once('error', (err: NodeJS.ErrnoException) => {
+      if (!started && err.code === 'ENOENT') return start(i + 1);
+      onExit(err.message);
+    });
+    c.stdin!.on('error', () => undefined);
+    let buf = '';
+    c.stdout!.setEncoding('utf8');
+    c.stdout!.on('data', (d: string) => {
+      buf += d;
+      let n: number;
+      while ((n = buf.indexOf('\n')) >= 0) {
+        const line = buf.slice(0, n).trim();
+        buf = buf.slice(n + 1);
+        if (!line) continue;
+        try {
+          onMessage(JSON.parse(line) as ScriptMessage);
+        } catch {
+          onMessage({ op: 'log', args: [line] });
+        }
+      }
+    });
+    c.stderr!.setEncoding('utf8');
+    c.stderr!.on('data', (d: string) => { stderr = (stderr + d).slice(-2000); });
+    c.on('close', (codeNum) => {
+      if (!started) return;
+      const detail = stderr.trim().split('\n').pop();
+      onExit(codeNum ? `Python exited with code ${codeNum}${detail ? `: ${detail}` : ''}` : 'Script stopped.');
+    });
+  };
+  start(0);
+  return {
+    post: (msg) => { if (child?.stdin?.writable) child.stdin.write(JSON.stringify(msg) + '\n'); },
+    terminate: () => { stopped = true; child?.kill(); },
+  };
+}
+
 export class ScriptRun {
-  private worker: Worker;
+  private runtime: Runtime;
   private channels = new Map<string, Channel>();
   private finished = false;
 
-  /** homeId: the connection the script was started in; output fed without an id goes there. */
-  constructor(readonly name: string, code: string, session: ScriptSessionInfo, private readonly host: ScriptHost, readonly homeId = '') {
+  /**
+   * homeId: the connection the script was started in; output fed without an id goes there.
+   * A name ending in .py runs as Python; path, when given, is added to Python's import path.
+   */
+  constructor(readonly name: string, code: string, session: ScriptSessionInfo, private readonly host: ScriptHost, readonly homeId = '', path?: string) {
     this.channels.set(homeId, new Channel());
-    this.worker = new Worker(WORKER_SOURCE, { eval: true, workerData: { code, session: { ...session, id: homeId } } });
-    this.worker.on('message', (m: { id?: number; op: string; args?: unknown[]; error?: string }) => void this.onMessage(m));
-    this.worker.on('error', (err: Error) => this.finish(err.message));
-    this.worker.on('exit', () => this.finish(this.finished ? undefined : 'Script stopped.'));
+    const info = { ...session, id: homeId };
+    const onMessage = (m: ScriptMessage) => void this.onMessage(m);
+    const onExit = (error?: string) => this.finish(this.finished ? undefined : error);
+    this.runtime = isPythonScript(name)
+      ? pythonRuntime(code, name, path, info, onMessage, onExit)
+      : workerRuntime(code, info, onMessage, onExit);
   }
 
   private channel(id: string): Channel {
@@ -181,16 +272,16 @@ export class ScriptRun {
     if (this.finished) return;
     this.finished = true;
     for (const c of this.channels.values()) c.cancel();
-    void this.worker.terminate();
+    this.runtime.terminate();
     this.host.done(error);
   }
 
   private reply(id: number | undefined, value: unknown, error?: string): void {
     if (this.finished || id === undefined) return;
-    this.worker.postMessage({ id, value, error });
+    this.runtime.post({ id, value, error });
   }
 
-  private async onMessage(m: { id?: number; op: string; args?: unknown[]; error?: string }): Promise<void> {
+  private async onMessage(m: ScriptMessage): Promise<void> {
     const args = m.args ?? [];
     const target = (i: number) => (typeof args[i] === 'string' && args[i] !== this.homeId ? (args[i] as string) : undefined);
     try {
@@ -201,7 +292,7 @@ export class ScriptRun {
         case 'done':
           this.finished = true;
           for (const c of this.channels.values()) c.cancel();
-          void this.worker.terminate();
+          this.runtime.terminate();
           this.host.done(m.error);
           return;
         case 'send':

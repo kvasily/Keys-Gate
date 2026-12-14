@@ -19,7 +19,7 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update -q
-          sudo apt-get install -y lrzsz openssh-server openssh-client gkermit ckermit tftp-hpa softhsm2 opensc
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y lrzsz openssh-server openssh-client gkermit ckermit tftp-hpa softhsm2 opensc krb5-kdc krb5-admin-server krb5-user
           sudo mkdir -p /run/sshd
       - run: npm ci
         env:
