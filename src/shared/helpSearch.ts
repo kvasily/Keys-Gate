@@ -59,7 +59,7 @@ export const HELP_TOPICS: HelpTopic[] = [
   { id: 'keys', title: 'Keyboard mapping', keywords: 'keymap key mapping alt meta backspace delete function keys shortcuts',
     body: 'Key Mapping changes what a key sends, for example Backspace or Alt as Meta. Menu shortcuts are listed next to each command in this search.', action: 'key-mapping' },
   { id: 'appearance', title: 'Colors, fonts and language', keywords: 'theme color scheme font size dark light language japanese appearance',
-    body: 'Appearance sets the color scheme, font, spacing and interface language. Terminal Options sets the terminal type, size and scrollback for new tabs.', action: 'appearance' },
+    body: 'Appearance sets the terminal color scheme, the app theme and the interface language. Font, font size, spacing and colors for one session are on its Terminal page; Default Session sets them for new sessions.', action: 'appearance' },
   { id: 'layout', title: 'Tabs and tiled layouts', keywords: 'tabs tile split side by side grid layout window workspace',
     body: 'Show sessions as tabs or tile them side by side, stacked or in a grid from the View menu. Save the open tabs as a workspace to open them all again later.', action: 'layout-cycle' },
   { id: 'protocols', title: 'Telnet, serial and other connections', keywords: 'telnet rlogin serial com port raw tcp tls tn3270 mainframe local shell rdp',

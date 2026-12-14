@@ -193,8 +193,8 @@ export const ja: Record<string, string> = {
   'Key Mapping changes what a key sends, for example Backspace or Alt as Meta. Menu shortcuts are listed next to each command in this search.':
     'キー マッピングでは、Backspace や Alt を Meta として扱うなど、キーが送る内容を変更します。メニューのショートカットは、この検索の各コマンドの横に表示されます。',
   'Colors, fonts and language': '色、フォント、言語',
-  'Appearance sets the color scheme, font, spacing and interface language. Terminal Options sets the terminal type, size and scrollback for new tabs.':
-    '[外観] では配色、フォント、間隔、表示言語を設定します。[端末のオプション] では新しいタブの端末の種類、サイズ、スクロールバックを設定します。',
+  'Appearance sets the terminal color scheme, the app theme and the interface language. Font, font size, spacing and colors for one session are on its Terminal page; Default Session sets them for new sessions.':
+    '[外観] では端末の配色、アプリのテーマ、表示言語を設定します。セッションごとのフォント、フォント サイズ、間隔、配色は [端末] ページで、新しいセッションの既定値は [既定のセッション] で設定します。',
   'Tabs and tiled layouts': 'タブと並べて表示',
   'Show sessions as tabs or tile them side by side, stacked or in a grid from the View menu. Save the open tabs as a workspace to open them all again later.':
     '[表示] メニューで、セッションをタブ表示にするか、左右・上下・グリッドに並べて表示します。開いているタブをワークスペースとして保存すると、後でまとめて開き直せます。',
