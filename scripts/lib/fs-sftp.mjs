@@ -72,10 +72,10 @@ export function serveSftp(sftp, root) {
       handles.delete(h.toString('hex'));
       sftp.status(id, STATUS_CODE.OK);
     }))
-    .on('MKDIR', (id, p) => guard(id, () => { fs.mkdirSync(toLocal(p)); sftp.status(id, STATUS_CODE.OK); }))
+    .on('MKDIR', (id, p, a) => guard(id, () => { fs.mkdirSync(toLocal(p), a?.mode ? { mode: a.mode & 0o777 } : undefined); sftp.status(id, STATUS_CODE.OK); }))
     .on('RMDIR', (id, p) => guard(id, () => { fs.rmdirSync(toLocal(p)); sftp.status(id, STATUS_CODE.OK); }))
     .on('REMOVE', (id, p) => guard(id, () => { fs.unlinkSync(toLocal(p)); sftp.status(id, STATUS_CODE.OK); }))
     .on('RENAME', (id, a, b) => guard(id, () => { fs.renameSync(toLocal(a), toLocal(b)); sftp.status(id, STATUS_CODE.OK); }))
-    .on('SETSTAT', (id) => sftp.status(id, STATUS_CODE.OK))
+    .on('SETSTAT', (id, p, a) => guard(id, () => { if (a?.mode !== undefined) fs.chmodSync(toLocal(p), a.mode & 0o777); sftp.status(id, STATUS_CODE.OK); }))
     .on('FSETSTAT', (id) => sftp.status(id, STATUS_CODE.OK));
 }

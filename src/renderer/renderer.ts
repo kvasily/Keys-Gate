@@ -1,7 +1,8 @@
 // Renderer entry: wires the toolbar, session manager, tabs, status bar and prompts together.
 import type { MenuAction } from '../shared/api';
-import { PROTOCOL_LABELS, newSession, type SessionConfig } from '../shared/types';
-import { alertDialog, credentialDialog, hostKeyDialog, sessionDialog, type SessionDialogDeps } from './dialogs';
+import { PROTOCOL_LABELS, newSession, type KeyInfo, type SessionConfig } from '../shared/types';
+import { alertDialog, chooseDialog, confirmDialog, credentialDialog, hostKeyDialog, sessionDialog, type SessionDialogDeps } from './dialogs';
+import { savedLoginsDialog } from './loginsUi';
 import { h, icon, uid } from './dom';
 import { keyManagerDialog } from './keyManager';
 import { SessionManager } from './sessionManager';
@@ -189,8 +190,26 @@ const sessions = new SessionManager({
   create: (folderId) => void createSession(folderId),
 });
 
-function dialogDeps(): SessionDialogDeps {
-  return { encrypt: api.encryptSecret, chooseKey: api.chooseKeyFile, listSerial: api.listSerialPorts, listShells: api.listShells, savedSessions: sessions.allSessions() };
+async function dialogDeps(): Promise<SessionDialogDeps> {
+  return { encrypt: api.encryptSecret, chooseKey: api.chooseKeyFile, listSerial: api.listSerialPorts, listShells: api.listShells, savedSessions: sessions.allSessions(), savedLogins: await api.loadLogins() };
+}
+
+/** Puts a public key on the server of a saved SSH2 session, then offers to use the key there. */
+async function installKeyFlow(key: KeyInfo): Promise<void> {
+  const candidates = sessions.allSessions().filter((s) => s.protocol === 'ssh2');
+  if (!candidates.length) { await alertDialog('Install Public Key', 'Save an SSH2 session for the server first, then try again.'); return; }
+  const picked = await chooseDialog('Install Public Key', `Add ${key.comment || key.type} to authorized_keys on:`, candidates.map((s) => ({ value: s.id, label: `${s.name} (${s.username ? s.username + '@' : ''}${s.host})` })), 'Install');
+  const session = candidates.find((s) => s.id === picked);
+  if (!session) return;
+  setStatusText(`Installing key on ${session.host}...`);
+  const r = await api.installKey(session, key.publicKey!);
+  setStatusText('');
+  if (!r.ok) { await alertDialog('Install Public Key', `The key was not installed: ${r.error}`); return; }
+  const what = r.value.added ? `The key was added to ${r.value.path}.` : `The key was already in ${r.value.path}.`;
+  const usesIt = session.privateKeyPath === key.path && session.authMethods[0] === 'publickey';
+  if (usesIt) { await alertDialog('Install Public Key', [what, r.value.note].filter(Boolean).join(' ')); return; }
+  const use = await confirmDialog('Install Public Key', `${what} ${r.value.note ?? ''} Use this key for "${session.name}" from now on?`, 'Use Key');
+  if (use) await sessions.saveSession({ ...session, privateKeyPath: key.path, authMethods: ['publickey', ...session.authMethods.filter((m) => m !== 'publickey')] });
 }
 
 function openLocalShell(): void {
@@ -198,21 +217,21 @@ function openLocalShell(): void {
 }
 
 async function quickConnect(): Promise<void> {
-  const r = await sessionDialog(newSession({ id: uid('s'), name: '' }), 'quick', dialogDeps());
+  const r = await sessionDialog(newSession({ id: uid('s'), name: '' }), 'quick', await dialogDeps());
   if (!r) return;
   if (r.save) await sessions.saveSession(r.session);
   openTab(r.session);
 }
 
 async function createSession(folderId: string): Promise<void> {
-  const r = await sessionDialog(newSession({ id: uid('s'), name: '' }), 'new', dialogDeps());
+  const r = await sessionDialog(newSession({ id: uid('s'), name: '' }), 'new', await dialogDeps());
   if (!r) return;
   await sessions.saveSession(r.session, folderId);
   if (r.connect) openTab(r.session);
 }
 
 async function editSession(s: SessionConfig): Promise<void> {
-  const r = await sessionDialog(s, 'edit', dialogDeps());
+  const r = await sessionDialog(s, 'edit', await dialogDeps());
   if (r) await sessions.saveSession(r.session);
 }
 
@@ -252,6 +271,12 @@ function updateToolbar(): void {
   toolbarButtons.disconnect && (toolbarButtons.disconnect.disabled = !connected);
   for (const k of ['copy', 'paste', 'find', 'log']) toolbarButtons[k] && (toolbarButtons[k].disabled = !termTab());
   for (const k of ['clone']) toolbarButtons[k] && (toolbarButtons[k].disabled = !active);
+}
+
+/** A short note in the status bar; cleared with '' (the active tab's status shows again). */
+function setStatusText(text: string): void {
+  if (text) $('st-message').textContent = text;
+  else updateStatusBar();
 }
 
 function updateStatusBar(): void {
@@ -345,7 +370,13 @@ async function run(action: MenuAction): Promise<void> {
     case 'zoom-in': return termTab()?.setZoom(1);
     case 'zoom-out': return termTab()?.setZoom(-1);
     case 'zoom-reset': return termTab()?.setZoom('reset');
-    case 'key-manager': await keyManagerDialog(); return;
+    case 'key-manager': await keyManagerDialog({ onInstall: (k) => void installKeyFlow(k) }); return;
+    case 'saved-logins': await savedLoginsDialog(sessions.allSessions()); return;
+    case 'forget-passphrases': {
+      const n = await api.forgetPassphrases();
+      setStatusText(n ? `Forgot ${n} cached key passphrase${n === 1 ? '' : 's'}.` : 'No key passphrases were cached.');
+      return;
+    }
     case 'toggle-logging': {
       const t = termTab();
       if (!t || !t.connectionId || t.status !== 'connected') return alertDialog('Logging', 'Connect a terminal session first.');

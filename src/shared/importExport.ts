@@ -2,6 +2,7 @@
 import type { AppSettings } from './productivity';
 import { normaliseSettings } from './productivity';
 import { parseTree } from './tree';
+import { parseLogins, type SavedLogin } from './logins';
 import { newSession, type FolderNode, type PortForward, type SessionConfig, type SessionTree, type TreeNode } from './types';
 
 export interface ExportFile {
@@ -10,10 +11,12 @@ export interface ExportFile {
   exportedAt: string;
   sessions: SessionTree;
   settings: AppSettings;
+  /** Saved logins without their passwords (added in Phase 8; older files have none). */
+  logins?: SavedLogin[];
 }
 
 /** Builds the export. Saved passwords are left out: they are encrypted for this computer only. */
-export function buildExport(tree: SessionTree, settings: AppSettings, now = new Date()): ExportFile {
+export function buildExport(tree: SessionTree, settings: AppSettings, now = new Date(), logins: SavedLogin[] = []): ExportFile {
   const strip = (n: TreeNode): TreeNode =>
     n.type === 'folder'
       ? { ...n, children: n.children.map(strip) }
@@ -24,13 +27,14 @@ export function buildExport(tree: SessionTree, settings: AppSettings, now = new 
     exportedAt: now.toISOString(),
     sessions: { ...tree, root: strip(tree.root) as FolderNode },
     settings,
+    logins: logins.map((l) => ({ ...l, encryptedPassword: undefined })),
   };
 }
 
 export function parseExport(raw: unknown): ExportFile {
   const f = raw as ExportFile;
   if (!f || f.format !== 'securekeyrt-export' || f.version !== 1) throw new Error('This is not a SecureKeyRT export file.');
-  return { ...f, sessions: parseTree(f.sessions), settings: normaliseSettings(f.settings) };
+  return { ...f, sessions: parseTree(f.sessions), settings: normaliseSettings(f.settings), logins: parseLogins(f.logins ?? []) };
 }
 
 function withoutSecrets(s: SessionConfig): SessionConfig {
@@ -177,4 +181,26 @@ export function parseSshConfig(text: string, newId: (prefix: string) => string):
     else session.description += `. ProxyJump ${value} was not imported: add it as a session and pick it under Proxy.`;
   }
   return sessions;
+}
+
+/**
+ * Adds imported logins under fresh ids and points the imported sessions at them. A login
+ * identical to an existing one (same name and username) is reused instead of duplicated.
+ */
+export function mergeLogins(current: SavedLogin[], incoming: SavedLogin[], importedNodes: TreeNode[], newId: (prefix: string) => string): SavedLogin[] {
+  const out = [...current];
+  const map = new Map<string, string>();
+  for (const l of incoming) {
+    const same = out.find((x) => x.name === l.name && x.username === l.username);
+    if (same) { map.set(l.id, same.id); continue; }
+    const id = newId('login');
+    map.set(l.id, id);
+    out.push({ ...l, id, encryptedPassword: undefined });
+  }
+  const relink = (nodes: TreeNode[]): void => nodes.forEach((n) => {
+    if (n.type === 'folder') return relink(n.children);
+    if (n.session.loginId) n.session.loginId = map.get(n.session.loginId);
+  });
+  relink(importedNodes);
+  return out;
 }

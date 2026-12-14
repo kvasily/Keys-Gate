@@ -20,7 +20,9 @@ Available now:
 - **Tiled layouts**: show every open session at once side by side, stacked, or in a grid (Alt+1 to Alt+4)
 - **Terminal emulation** via xterm.js: xterm/VT100/VT220/ANSI, 256 and true color, mouse reporting, scrollback search, clickable links, zoom
 - **Authentication**: public key (with passphrase prompt), keyboard-interactive, password, SSH agent (Pageant on Windows), in a per-session order
-- **Key manager** (Tools > Key Manager, Alt+K): generate Ed25519, RSA or ECDSA keys with an optional passphrase, import existing keys, see fingerprints, copy the public key for a server's `authorized_keys`
+- **Key manager** (Tools > Key Manager, Alt+K): generate Ed25519, RSA or ECDSA keys with an optional passphrase, import existing keys (PuTTY `.ppk` files, versions 2 and 3, are converted to OpenSSH format with the same passphrase), see fingerprints, copy the public key, or **install it on a server** in one step (adds it to `~/.ssh/authorized_keys` over SFTP and offers to switch the session to the key)
+- **Key passphrase cache**: unlock an encrypted key once and it stays unlocked until the app closes, or for 15 minutes to 8 hours, or never; kept in memory only (Tools > Forget Cached Key Passphrases clears it)
+- **Saved logins** (Tools > Saved Logins): a username with an optional password and key that many sessions share; change the password once and every session using it follows
 - **Port forwarding** per session: local, remote, and dynamic (SOCKS5 proxy), with results shown when you connect
 - **Agent forwarding** (opt-in per session)
 - **SFTP file browser** (Alt+P, the SFTP button, or right-click a saved session): this computer and the server side by side, upload and download files and whole folders, drag and drop between panes or from your desktop, rename, delete, new folder, and a transfer list with progress
@@ -44,8 +46,8 @@ Available now:
 | 4 | SFTP tab and drag-and-drop file transfer *(done)* |
 | 5 | Button bar, command window (send to one or all tabs), session logging, keyword highlighting *(done)* |
 | 6 | Scripting API, themes, settings import and export *(done)* |
-| 7 | Jump hosts and proxies, auto reconnect, local shell tabs *(this release)* |
-| 8 | Shared saved logins, key agent with passphrase cache, install public key on a server, PuTTY keys and certificates |
+| 7 | Jump hosts and proxies, auto reconnect, local shell tabs *(done)* |
+| 8 | Saved logins, key passphrase cache, install public key on a server, PuTTY key import *(this release)* |
 | 9 | Key mapping, Alt as Meta, mouse and clipboard options, tab rename and groups, send to a group, saved workspaces |
 | 10 | Zmodem/Xmodem/Ymodem transfers, X11 forwarding, serial break, hex view |
 | 11 | Default session, bulk edit, logon actions, command manager, connect bar, active sessions list |
