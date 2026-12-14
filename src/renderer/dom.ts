@@ -1,0 +1,51 @@
+// Tiny DOM helpers and the app's own line icons (drawn for this project).
+
+type Attrs = Record<string, string | number | boolean | EventListener | undefined>;
+
+export function h<K extends keyof HTMLElementTagNameMap>(
+  tag: K,
+  attrs: Attrs = {},
+  ...children: (Node | string | null | undefined | false)[]
+): HTMLElementTagNameMap[K] {
+  const el = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) {
+    if (v === undefined || v === false) continue;
+    if (k.startsWith('on') && typeof v === 'function') el.addEventListener(k.slice(2), v as EventListener);
+    else if (k === 'class') el.className = String(v);
+    else if (v === true) el.setAttribute(k, '');
+    else el.setAttribute(k, String(v));
+  }
+  for (const c of children) if (c !== null && c !== undefined && c !== false) el.append(c);
+  return el;
+}
+
+const PATHS: Record<string, string> = {
+  connect: 'M4 12h9M10 8l4 4-4 4M15 4h4a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1h-4',
+  quick: 'M13 3L5 13h6l-1 8 8-10h-6l1-8z',
+  plus: 'M12 5v14M5 12h14',
+  folderPlus: 'M3 7a1 1 0 0 1 1-1h5l2 2h9a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1zM12 11v5M9.5 13.5h5',
+  folder: 'M3 7a1 1 0 0 1 1-1h5l2 2h9a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z',
+  session: 'M3 5h18v14H3zM6 9l3 3-3 3M11 15h5',
+  edit: 'M4 20h4L19 9l-4-4L4 16zM13 7l4 4',
+  trash: 'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13',
+  reconnect: 'M20 12a8 8 0 1 1-2.3-5.7M20 4v5h-5',
+  disconnect: 'M6 6l12 12M18 6L6 18',
+  copy: 'M8 8h11v12H8zM5 16V4h11',
+  paste: 'M9 4h6v3H9zM7 5H5v15h14V5h-2',
+  find: 'M11 18a7 7 0 1 1 0-14 7 7 0 0 1 0 14zM16 16l5 5',
+  sidebar: 'M3 4h18v16H3zM9 4v16',
+};
+
+export function icon(name: keyof typeof PATHS | string, cls = ''): SVGSVGElement {
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  svg.setAttribute('viewBox', '0 0 24 24');
+  if (cls) svg.setAttribute('class', cls);
+  const p = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+  p.setAttribute('d', PATHS[name] ?? '');
+  svg.append(p);
+  return svg;
+}
+
+export function uid(prefix: string): string {
+  return `${prefix}-${crypto.randomUUID()}`;
+}

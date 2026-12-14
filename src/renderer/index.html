@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:"
+    />
+    <title>SecureKeyRT</title>
+    <link rel="stylesheet" href="xterm.css" />
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <div id="app">
+      <div id="toolbar" role="toolbar" aria-label="Main toolbar"></div>
+      <div id="main">
+        <aside id="session-manager" aria-label="Session manager">
+          <div class="pane-header">
+            <span>Sessions</span>
+            <div class="pane-actions" id="sm-actions"></div>
+          </div>
+          <input id="sm-filter" type="search" placeholder="Filter sessions" spellcheck="false" />
+          <ul id="sm-tree" role="tree" tabindex="0"></ul>
+        </aside>
+        <div id="splitter" title="Drag to resize"></div>
+        <section id="workspace">
+          <div id="tabbar" role="tablist"></div>
+          <div id="terminals"></div>
+          <div id="empty-state">
+            <h1>SecureKeyRT</h1>
+            <p>Double-click a saved session, or start a <a href="#" data-action="quick-connect">Quick Connect</a>.</p>
+            <p class="hint">Alt+Q Quick Connect &middot; Alt+M Session Manager &middot; Ctrl+Tab Next Tab</p>
+          </div>
+          <div id="find-bar" hidden>
+            <input id="find-input" placeholder="Find in scrollback" spellcheck="false" />
+            <button id="find-prev" title="Previous match">&uarr;</button>
+            <button id="find-next" title="Next match">&darr;</button>
+            <button id="find-close" title="Close">&times;</button>
+          </div>
+        </section>
+      </div>
+      <footer id="statusbar">
+        <span id="st-message">Ready</span>
+        <span id="st-protocol"></span>
+        <span id="st-term"></span>
+        <span id="st-size"></span>
+      </footer>
+    </div>
+    <div id="context-menu" class="context-menu" hidden></div>
+    <dialog id="dialog"></dialog>
+    <script src="renderer.js"></script>
+  </body>
+</html>
