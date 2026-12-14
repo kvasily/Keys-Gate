@@ -1,0 +1,145 @@
+// Settings export/import and OpenSSH config import. Pure functions.
+import type { AppSettings } from './productivity';
+import { normaliseSettings } from './productivity';
+import { parseTree } from './tree';
+import { newSession, type FolderNode, type PortForward, type SessionConfig, type SessionTree, type TreeNode } from './types';
+
+export interface ExportFile {
+  format: 'securekeyrt-export';
+  version: 1;
+  exportedAt: string;
+  sessions: SessionTree;
+  settings: AppSettings;
+}
+
+/** Builds the export. Saved passwords are left out: they are encrypted for this computer only. */
+export function buildExport(tree: SessionTree, settings: AppSettings, now = new Date()): ExportFile {
+  const strip = (n: TreeNode): TreeNode =>
+    n.type === 'folder'
+      ? { ...n, children: n.children.map(strip) }
+      : { ...n, session: { ...n.session, encryptedPassword: undefined } };
+  return {
+    format: 'securekeyrt-export',
+    version: 1,
+    exportedAt: now.toISOString(),
+    sessions: { ...tree, root: strip(tree.root) as FolderNode },
+    settings,
+  };
+}
+
+export function parseExport(raw: unknown): ExportFile {
+  const f = raw as ExportFile;
+  if (!f || f.format !== 'securekeyrt-export' || f.version !== 1) throw new Error('This is not a SecureKeyRT export file.');
+  return { ...f, sessions: parseTree(f.sessions), settings: normaliseSettings(f.settings) };
+}
+
+/** Copies a folder's contents with fresh ids so imports never collide with existing nodes. */
+export function reidentify(folder: FolderNode, newId: (prefix: string) => string): TreeNode[] {
+  return folder.children.map((c) =>
+    c.type === 'folder'
+      ? { ...c, id: newId('f'), children: reidentify(c, newId) }
+      : (() => { const id = newId('s'); return { ...c, id, session: { ...c.session, id, encryptedPassword: undefined } }; })(),
+  );
+}
+
+/** Adds imported buttons and keywords that are not already present. Other settings stay as they are. */
+export function mergeSettings(current: AppSettings, incoming: AppSettings): AppSettings {
+  const buttons = [...current.buttons];
+  for (const b of incoming.buttons) if (!buttons.some((x) => x.label === b.label && x.text === b.text)) buttons.push(b);
+  const keywords = [...current.keywords];
+  for (const k of incoming.keywords) if (!keywords.some((x) => x.pattern === k.pattern && x.regex === k.regex)) keywords.push(k);
+  return { ...current, buttons, keywords };
+}
+
+// ---------- OpenSSH client config ----------
+
+interface HostBlock {
+  patterns: string[];
+  options: [string, string][];
+}
+
+function tokenize(line: string): [string, string] | null {
+  const m = /^\s*([A-Za-z][A-Za-z0-9]*)\s*(?:=\s*|\s+)(.*?)\s*$/.exec(line);
+  if (!m) return null;
+  let value = m[2];
+  if (value.startsWith('"') && value.endsWith('"') && value.length >= 2) value = value.slice(1, -1);
+  return [m[1].toLowerCase(), value];
+}
+
+function parseForward(type: PortForward['type'], value: string, id: string): PortForward | null {
+  const [bind, dest] = value.split(/\s+/);
+  const splitHostPort = (s: string): [string, number] => {
+    const v6 = /^\[([^\]]+)\]:(\d+)$/.exec(s);
+    if (v6) return [v6[1], Number(v6[2])];
+    const i = s.lastIndexOf(':');
+    return i < 0 ? ['', Number(s)] : [s.slice(0, i), Number(s.slice(i + 1))];
+  };
+  const [bindHost, bindPort] = splitHostPort(bind ?? '');
+  if (!Number.isInteger(bindPort) || bindPort <= 0) return null;
+  if (type === 'dynamic') return { id, type, enabled: true, bindHost: bindHost || '127.0.0.1', bindPort, destHost: '', destPort: 0 };
+  const [destHost, destPort] = splitHostPort(dest ?? '');
+  if (!destHost || !Number.isInteger(destPort)) return null;
+  return { id, type, enabled: true, bindHost: bindHost || '127.0.0.1', bindPort, destHost, destPort };
+}
+
+/**
+ * Turns each concrete Host alias in an OpenSSH config into a session. Wildcard blocks
+ * (like `Host *`) supply defaults; for each option the first value found wins, as in ssh.
+ * `~` in IdentityFile is left for the caller to expand.
+ */
+export function parseSshConfig(text: string, newId: (prefix: string) => string): SessionConfig[] {
+  const blocks: HostBlock[] = [];
+  let current: HostBlock | null = null;
+  for (const raw of text.split(/\r?\n/)) {
+    const line = raw.replace(/(^|\s)#.*$/, '').trim();
+    if (!line) continue;
+    const kv = tokenize(line);
+    if (!kv) continue;
+    const [key, value] = kv;
+    if (key === 'host') {
+      current = { patterns: value.split(/\s+/).filter(Boolean), options: [] };
+      blocks.push(current);
+    } else if (key === 'match') {
+      current = null; // Match blocks are conditional; skip them
+    } else if (current) {
+      current.options.push([key, value]);
+    }
+  }
+
+  const matches = (pattern: string, alias: string) =>
+    new RegExp('^' + pattern.replace(/[.+^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '.*').replace(/\?/g, '.') + '$', 'i').test(alias);
+
+  const aliases: string[] = [];
+  for (const b of blocks) for (const p of b.patterns) if (!/[*?!]/.test(p) && !aliases.includes(p)) aliases.push(p);
+
+  return aliases.map((alias) => {
+    const opts = new Map<string, string>();
+    const forwards: PortForward[] = [];
+    for (const b of blocks) {
+      const applies = b.patterns.some((p) => !p.startsWith('!') && matches(p, alias)) && !b.patterns.some((p) => p.startsWith('!') && matches(p.slice(1), alias));
+      if (!applies) continue;
+      for (const [k, v] of b.options) {
+        if (k === 'localforward' || k === 'remoteforward' || k === 'dynamicforward') {
+          const type = k === 'localforward' ? 'local' : k === 'remoteforward' ? 'remote' : 'dynamic';
+          const f = parseForward(type, v, newId('fw'));
+          if (f) forwards.push(f);
+        } else if (!opts.has(k)) {
+          opts.set(k, v);
+        }
+      }
+    }
+    const port = Number(opts.get('port'));
+    const id = newId('s');
+    return newSession({
+      id,
+      name: alias,
+      host: opts.get('hostname')?.replace(/%h/g, alias) ?? alias,
+      port: Number.isInteger(port) && port > 0 ? port : 22,
+      username: opts.get('user') ?? '',
+      privateKeyPath: opts.get('identityfile'),
+      agentForwarding: opts.get('forwardagent')?.toLowerCase() === 'yes' || undefined,
+      forwards: forwards.length ? forwards : undefined,
+      description: 'Imported from OpenSSH config',
+    });
+  });
+}

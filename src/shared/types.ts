@@ -37,6 +37,8 @@ export interface TerminalOptions {
   scrollback: number;
   cols: number;
   rows: number;
+  /** Color scheme id; unset means the app default. */
+  scheme?: string;
 }
 
 export type ForwardType = 'local' | 'remote' | 'dynamic';
@@ -72,6 +74,8 @@ export interface SessionConfig {
   terminal: TerminalOptions;
   serial?: SerialOptions;
   agentForwarding?: boolean;
+  /** JavaScript file to run after connecting. */
+  logonScript?: string;
   logging?: import('./productivity').LogOptions;
   forwards?: PortForward[];
   description?: string;

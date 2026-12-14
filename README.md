@@ -4,7 +4,7 @@ A free, open-source, cross-platform SSH and terminal client with a session manag
 
 ![SecureKeyRT connected to a session](docs/screenshot.png)
 
-> **Status:** early development (Phase 5). Expect breaking changes.
+> **Status:** all six planned phases are implemented. Expect rough edges. Expect breaking changes.
 
 ## Features
 
@@ -25,6 +25,9 @@ Available now:
 - **Command window** (View > Command Window, Alt+C): type once and send to the active session or every connected session, with history
 - **Session logging** (Alt+L or the Log button, or automatic per session): plain text with escape codes removed and optional timestamps, or raw bytes; file names can include the session, host and date
 - **Keyword highlighting** (Tools > Keyword Highlighting): color matching words or regular expressions in output; errors, warnings and successes are set up by default
+- **Scripting** (Tools > Run Script, Alt+S, or a per-session logon script): JavaScript with `send`, `waitFor`, `prompt` and more; see [docs/scripting.md](docs/scripting.md)
+- **Themes** (Tools > Appearance): six original terminal color schemes, a per-session override, and a dark, light or system app theme
+- **Import and export** (File menu): import hosts from your OpenSSH `~/.ssh/config` (including forwards), and export or import sessions and settings as JSON (saved passwords are never exported)
 - **Host key verification** (trust on first use) with a loud warning when a key changes
 - **Saved passwords encrypted** with the OS keychain (DPAPI, Keychain, libsecret), never stored in plain text
 
@@ -36,8 +39,8 @@ Available now:
 | 2 | Telnet, RLogin, Serial; tiled sessions; clone session *(done)* |
 | 3 | Key manager (generate/import keys, agent forwarding); local, remote and dynamic port forwarding *(done)* |
 | 4 | SFTP tab and drag-and-drop file transfer *(done)* |
-| 5 | Button bar, command window (send to one or all tabs), session logging, keyword highlighting *(this release)* |
-| 6 | Scripting API, themes, settings import and export |
+| 5 | Button bar, command window (send to one or all tabs), session logging, keyword highlighting *(done)* |
+| 6 | Scripting API, themes, settings import and export *(this release)* |
 
 RLogin servers usually only accept clients from a reserved source port (below 1024). SecureKeyRT tries one first, which works on Windows or with elevated rights, and falls back to a normal port otherwise.
 
@@ -74,6 +77,7 @@ node scripts/dev-ssh-server.mjs
 | Open SFTP tab | Alt+P |
 | Start or stop logging | Alt+L |
 | Button bar / command window | Alt+B / Alt+C |
+| Run script | Alt+S |
 | Tabbed / side by side / stacked / grid | Alt+1 / Alt+2 / Alt+3 / Alt+4 |
 
 ## Development
