@@ -2,6 +2,7 @@
 import type { AuthMethod, CredentialPrompt, ForwardType, HostKeyDecision, HostKeyPrompt, PortForward, Protocol, SerialOptions, SessionConfig } from '../shared/types';
 import { validateForward } from '../shared/forwarding';
 import { DEFAULT_LOG, type LogOptions } from '../shared/productivity';
+import { SCHEMES } from '../shared/themes';
 import { DEFAULT_PORTS, DEFAULT_SERIAL, PROTOCOL_LABELS, newSession } from '../shared/types';
 import { h, uid } from './dom';
 
@@ -174,9 +175,12 @@ export function sessionDialog(
     const termType = el('select');
     for (const t of new Set([s.terminal.terminalType, ...TERM_TYPES])) termType.append(h('option', { value: t, selected: t === s.terminal.terminalType }, t));
     const fontFamily = el('input', { type: 'text', value: s.terminal.fontFamily });
+    const scheme = el('select');
+    scheme.append(h('option', { value: '', selected: !s.terminal.scheme }, 'App default'), ...SCHEMES.map((c) => h('option', { value: c.id, selected: c.id === s.terminal.scheme }, c.name)));
     const fontSize = el('input', { type: 'number', value: s.terminal.fontSize, min: 6, max: 48 });
     const scrollback = el('input', { type: 'number', value: s.terminal.scrollback, min: 0, max: 1000000, step: 1000 });
     const keepAlive = el('input', { type: 'number', value: s.keepAliveSeconds, min: 0, max: 3600 });
+    const logonScript = el('input', { type: 'text', value: s.logonScript ?? '', spellcheck: 'false', placeholder: 'Full path to a .js file (optional)' });
     const saveQuick = el('input', { type: 'checkbox', checked: false });
     const agentFwd = el('input', { type: 'checkbox', checked: !!s.agentForwarding });
     const log: LogOptions = { ...DEFAULT_LOG, ...s.logging };
@@ -287,12 +291,15 @@ export function sessionDialog(
         h('label', {}, 'Timestamps'), h('div', { class: 'inline' }, logStamps, h('span', {}, 'Add the time to each line (plain text only)'))),
       Terminal: h('div', { class: 'form-grid' },
         h('label', {}, 'Terminal type'), termType,
+        h('label', {}, 'Colors'), scheme,
         h('label', {}, 'Font'), fontFamily,
         h('label', {}, 'Font size'), fontSize,
         h('label', {}, 'Scrollback lines'), scrollback),
       Advanced: h('div', { class: 'form-grid' },
         h('label', {}, 'Keepalive (sec)'), keepAlive,
-        h('span', { class: 'full', style: 'color: var(--muted)' }, '0 turns keepalive off.')),
+        h('span', { class: 'full', style: 'color: var(--muted)' }, '0 turns keepalive off.'),
+        h('label', {}, 'Logon script'), logonScript,
+        h('span', {}), h('span', { class: 'muted small' }, 'Runs after connecting. See docs/scripting.md for the script API.')),
     };
     const body = h('div', { class: 'dlg-body' });
     const tabs = h('div', { class: 'dlg-tabs' });
@@ -352,9 +359,11 @@ export function sessionDialog(
         privateKeyPath: keyPath.value.trim() || undefined,
         encryptedPassword,
         keepAliveSeconds: Math.max(0, Number(keepAlive.value) || 0),
+        logonScript: logonScript.value.trim() || undefined,
         terminal: {
           ...s.terminal,
           terminalType: termType.value,
+          scheme: scheme.value || undefined,
           fontFamily: fontFamily.value.trim() || s.terminal.fontFamily,
           fontSize: Math.min(48, Math.max(6, Number(fontSize.value) || 14)),
           scrollback: Math.max(0, Number(scrollback.value) || 0),
