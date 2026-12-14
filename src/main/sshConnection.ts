@@ -3,27 +3,17 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { Client, type AuthenticationType, type ClientChannel, type ConnectConfig } from 'ssh2';
-import { checkHostKey, keyTypeFromBlob, type KnownHosts } from '../shared/knownHosts';
-import type { AuthMethod, ConnectionStatus, CredentialPrompt, HostKeyPrompt, SessionConfig } from '../shared/types';
+import { checkHostKey, keyTypeFromBlob } from '../shared/knownHosts';
+import type { AuthMethod, HostKeyDecision, SessionConfig } from '../shared/types';
+import type { Connection, ConnectionHost } from './connection';
 
-export type HostKeyDecision = 'accept-save' | 'accept-once' | 'reject';
-
-export interface ConnectionHost {
-  knownHosts(): KnownHosts;
-  trustHostKey(host: string, port: number, keyType: string, fingerprint: string): void;
-  askHostKey(prompt: HostKeyPrompt): Promise<HostKeyDecision>;
-  /** Resolves with one answer per prompt, or null if the user cancelled. */
-  askCredentials(prompt: CredentialPrompt): Promise<string[] | null>;
-  decryptPassword(encrypted: string): string | null;
-  onData(connectionId: string, data: Uint8Array): void;
-  onStatus(connectionId: string, status: ConnectionStatus, message?: string): void;
-}
+export type { ConnectionHost, HostKeyDecision };
 
 export function fingerprintOf(keyBlob: Buffer): string {
   return 'SHA256:' + createHash('sha256').update(keyBlob).digest('base64').replace(/=+$/, '');
 }
 
-export class SshConnection {
+export class SshConnection implements Connection {
   private client = new Client();
   private stream: ClientChannel | null = null;
   private closed = false; // closed on purpose (user or rejected host key)

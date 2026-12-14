@@ -1,6 +1,33 @@
 // Types shared between the main process, preload bridge and renderer.
 
-export type Protocol = 'ssh2';
+export type Protocol = 'ssh2' | 'telnet' | 'rlogin' | 'serial';
+
+export const PROTOCOL_LABELS: Record<Protocol, string> = {
+  ssh2: 'SSH2',
+  telnet: 'Telnet',
+  rlogin: 'RLogin',
+  serial: 'Serial',
+};
+
+export const DEFAULT_PORTS: Record<Protocol, number> = { ssh2: 22, telnet: 23, rlogin: 513, serial: 0 };
+
+export interface SerialOptions {
+  path: string; // COM3, /dev/ttyUSB0
+  baudRate: number;
+  dataBits: 5 | 6 | 7 | 8;
+  parity: 'none' | 'even' | 'odd' | 'mark' | 'space';
+  stopBits: 1 | 1.5 | 2;
+  flowControl: 'none' | 'rtscts' | 'xonxoff';
+}
+
+export const DEFAULT_SERIAL: SerialOptions = {
+  path: '',
+  baudRate: 9600,
+  dataBits: 8,
+  parity: 'none',
+  stopBits: 1,
+  flowControl: 'none',
+};
 export type AuthMethod = 'password' | 'publickey' | 'keyboard-interactive' | 'agent';
 
 export interface TerminalOptions {
@@ -25,6 +52,7 @@ export interface SessionConfig {
   encryptedPassword?: string;
   keepAliveSeconds: number;
   terminal: TerminalOptions;
+  serial?: SerialOptions;
   description?: string;
 }
 
@@ -47,6 +75,8 @@ export interface SessionTree {
   version: 1;
   root: FolderNode;
 }
+
+export type HostKeyDecision = 'accept-save' | 'accept-once' | 'reject';
 
 export type ConnectionStatus = 'connecting' | 'connected' | 'disconnected' | 'error';
 
@@ -88,5 +118,13 @@ export function newSession(partial: Partial<SessionConfig> & { id: string }): Se
     keepAliveSeconds: 30,
     ...partial,
     terminal: { ...DEFAULT_TERMINAL, ...(partial.terminal ?? {}) },
+    ...(partial.protocol === 'serial' ? { serial: { ...DEFAULT_SERIAL, ...(partial.serial ?? {}) } } : {}),
   };
+}
+
+/** Short "where" text for a session, used in tooltips and the tree. */
+export function sessionTarget(s: SessionConfig): string {
+  if (s.protocol === 'serial') return `${s.serial?.path ?? '?'} ${s.serial?.baudRate ?? ''}`.trim();
+  const port = s.port !== DEFAULT_PORTS[s.protocol] ? `:${s.port}` : '';
+  return `${s.username ? s.username + '@' : ''}${s.host}${port}`;
 }

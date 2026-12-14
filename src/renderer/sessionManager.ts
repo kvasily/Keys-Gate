@@ -1,7 +1,7 @@
 // The session manager pane: a folder tree of saved sessions with filter, drag and drop,
 // keyboard navigation and a context menu.
 import { addFolder, filterTree, findNode, moveNode, removeNode, renameNode, upsertSession } from '../shared/tree';
-import type { FolderNode, SessionConfig, SessionTree, TreeNode } from '../shared/types';
+import { sessionTarget, type FolderNode, type SessionConfig, type SessionTree, type TreeNode } from '../shared/types';
 import { confirmDialog, textDialog } from './dialogs';
 import { h, icon, uid } from './dom';
 
@@ -103,7 +103,7 @@ export class SessionManager {
       h('span', { class: 'twisty' }, isFolder ? (open ? '▾' : '▸') : ''),
       icon(isFolder ? 'folder' : 'session', isFolder ? 'ico-folder' : 'ico-session'),
       h('span', { class: 'label' }, label),
-      !isFolder && node.session.host !== label ? h('span', { class: 'sub' }, node.session.host) : null);
+      !isFolder && sessionTarget(node.session) !== label ? h('span', { class: 'sub' }, sessionTarget(node.session)) : null);
     if (isFolder) row.setAttribute('aria-expanded', String(open));
 
     row.addEventListener('click', (e) => {

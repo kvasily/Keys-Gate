@@ -1,6 +1,6 @@
 // Renderer entry: wires the toolbar, session manager, tabs, status bar and prompts together.
 import type { MenuAction } from '../shared/api';
-import { newSession, type SessionConfig } from '../shared/types';
+import { PROTOCOL_LABELS, newSession, type SessionConfig } from '../shared/types';
 import { alertDialog, credentialDialog, hostKeyDialog, sessionDialog } from './dialogs';
 import { h, icon, uid } from './dom';
 import { SessionManager } from './sessionManager';
@@ -10,6 +10,10 @@ const api = window.skrt;
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 
 const tabs: TerminalTab[] = [];
+
+type Layout = 'tabs' | 'tile-v' | 'tile-h' | 'grid';
+const LAYOUT_LABELS: Record<Layout, string> = { tabs: 'Tabbed', 'tile-v': 'Side by side', 'tile-h': 'Stacked', grid: 'Grid' };
+let layout: Layout = (localStorage.getItem('layout') as Layout) || 'tabs';
 const byConnection = new Map<string, TerminalTab>();
 let active: TerminalTab | null = null;
 
@@ -32,10 +36,24 @@ function openTab(session: SessionConfig): TerminalTab {
   tab.mount($('terminals'));
   wireTabDrag(tab);
   activate(tab);
+  applyLayout();
   $('workspace').classList.add('has-tabs');
   // Wait one frame so the terminal is sized before the server learns its dimensions.
   requestAnimationFrame(() => { tab.refit(); void tab.connect(); });
   return tab;
+}
+
+function applyLayout(next: Layout = layout): void {
+  layout = next;
+  localStorage.setItem('layout', layout);
+  const el = $('terminals');
+  const tiled = layout !== 'tabs' && tabs.length > 1;
+  el.className = tiled ? `tiled ${layout === 'grid' ? 'tile-grid' : layout}` : '';
+  el.style.gridTemplateColumns = tiled && layout === 'grid' ? `repeat(${Math.ceil(Math.sqrt(tabs.length))}, minmax(0, 1fr))` : '';
+  // In tiled mode pane order follows tab order.
+  for (const t of tabs) el.append(t.host);
+  requestAnimationFrame(() => tabs.forEach((t) => t.refit()));
+  updateStatusBar();
 }
 
 function activate(tab: TerminalTab | null): void {
@@ -53,6 +71,7 @@ function closeTab(tab: TerminalTab): void {
   tab.dispose();
   if (active === tab) activate(tabs[Math.min(i, tabs.length - 1)] ?? null);
   if (!tabs.length) $('workspace').classList.remove('has-tabs');
+  applyLayout();
 }
 
 function cycle(delta: number): void {
@@ -75,6 +94,7 @@ function wireTabDrag(tab: TerminalTab): void {
     tabs.splice(tabs.indexOf(dragged), 1);
     tabs.splice(tabs.indexOf(tab) + (after ? 1 : 0), 0, dragged);
   });
+  el.addEventListener('drop', () => applyLayout());
 }
 
 // ---------- connection events ----------
@@ -93,21 +113,21 @@ const sessions = new SessionManager({
 });
 
 async function quickConnect(): Promise<void> {
-  const r = await sessionDialog(newSession({ id: uid('s'), name: '' }), 'quick', api.encryptSecret, api.chooseKeyFile);
+  const r = await sessionDialog(newSession({ id: uid('s'), name: '' }), 'quick', api.encryptSecret, api.chooseKeyFile, api.listSerialPorts);
   if (!r) return;
   if (r.save) await sessions.saveSession(r.session);
   openTab(r.session);
 }
 
 async function createSession(folderId: string): Promise<void> {
-  const r = await sessionDialog(newSession({ id: uid('s'), name: '' }), 'new', api.encryptSecret, api.chooseKeyFile);
+  const r = await sessionDialog(newSession({ id: uid('s'), name: '' }), 'new', api.encryptSecret, api.chooseKeyFile, api.listSerialPorts);
   if (!r) return;
   await sessions.saveSession(r.session, folderId);
   if (r.connect) openTab(r.session);
 }
 
 async function editSession(s: SessionConfig): Promise<void> {
-  const r = await sessionDialog(s, 'edit', api.encryptSecret, api.chooseKeyFile);
+  const r = await sessionDialog(s, 'edit', api.encryptSecret, api.chooseKeyFile, api.listSerialPorts);
   if (r) await sessions.saveSession(r.session);
 }
 
@@ -128,6 +148,8 @@ function buildToolbar(): void {
   sep();
   btn('reconnect', 'reconnect', 'Reconnect', 'Reconnect the current tab (Alt+R)', () => run('reconnect'));
   btn('disconnect', 'disconnect', 'Disconnect', 'Disconnect the current tab', () => active?.disconnect());
+  btn('clone', 'clone', 'Clone', 'Open another tab for the same session (Ctrl+Shift+T)', () => run('duplicate-tab'));
+  btn('layout', 'tile', 'Layout', 'Switch between tabbed and tiled layouts (Alt+1 to Alt+4)', () => run('layout-cycle'));
   sep();
   btn('copy', 'copy', '', 'Copy (Ctrl+Shift+C)', () => run('copy'));
   btn('paste', 'paste', '', 'Paste (Ctrl+Shift+V)', () => run('paste'));
@@ -139,13 +161,14 @@ function updateToolbar(): void {
   const connected = active?.status === 'connected' || active?.status === 'connecting';
   toolbarButtons.reconnect && (toolbarButtons.reconnect.disabled = !active || connected);
   toolbarButtons.disconnect && (toolbarButtons.disconnect.disabled = !connected);
-  for (const k of ['copy', 'paste', 'find']) toolbarButtons[k] && (toolbarButtons[k].disabled = !active);
+  for (const k of ['copy', 'paste', 'find', 'clone']) toolbarButtons[k] && (toolbarButtons[k].disabled = !active);
 }
 
 function updateStatusBar(): void {
   const t = active;
   $('st-message').textContent = t ? t.statusMessage || t.status : 'Ready';
-  $('st-protocol').textContent = t ? 'SSH2' : '';
+  $('st-protocol').textContent = t ? PROTOCOL_LABELS[t.session.protocol] : '';
+  $('st-layout').textContent = tabs.length > 1 && layout !== 'tabs' ? LAYOUT_LABELS[layout] : '';
   $('st-term').textContent = t ? t.session.terminal.terminalType : '';
   $('st-size').textContent = t ? `${t.term.cols} × ${t.term.rows}` : '';
 }
@@ -229,6 +252,14 @@ async function run(action: MenuAction): Promise<void> {
     case 'zoom-in': return active?.setZoom(1);
     case 'zoom-out': return active?.setZoom(-1);
     case 'zoom-reset': return active?.setZoom('reset');
+    case 'layout-tabs': return applyLayout('tabs');
+    case 'layout-tile-v': return applyLayout('tile-v');
+    case 'layout-tile-h': return applyLayout('tile-h');
+    case 'layout-grid': return applyLayout('grid');
+    case 'layout-cycle': {
+      const order: Layout[] = ['tabs', 'tile-v', 'tile-h', 'grid'];
+      return applyLayout(order[(order.indexOf(layout) + 1) % order.length]);
+    }
     case 'about': {
       const info = await api.appInfo();
       return alertDialog(`About ${info.name}`, `${info.name} ${info.version}. A free, open-source SSH and terminal client. Released under the MIT license.`);
