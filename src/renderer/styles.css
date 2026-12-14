@@ -76,8 +76,24 @@ a { color: var(--accent); }
 .tab.dragging { opacity: 0.5; }
 
 #terminals { flex: 1; position: relative; min-height: 0; }
-.term-host { position: absolute; inset: 0; padding: 4px 0 0 6px; display: none; }
-.term-host.active { display: block; }
+.term-host { position: absolute; inset: 0; display: none; flex-direction: column; background: var(--bg); }
+.term-host.active { display: flex; }
+.term-body { flex: 1; min-height: 0; min-width: 0; padding: 4px 0 0 6px; }
+.pane-title { display: none; align-items: center; gap: 6px; height: 22px; padding: 0 8px; font-size: 12px; background: var(--panel); color: var(--muted); border-bottom: 1px solid var(--border); white-space: nowrap; overflow: hidden; }
+.pane-title .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--muted); flex: none; }
+.pane-title .dot.connecting { background: var(--warn); }
+.pane-title .dot.connected { background: var(--ok); }
+.pane-title .dot.error { background: var(--danger); }
+.pane-title .sub { opacity: 0.7; overflow: hidden; text-overflow: ellipsis; }
+
+/* Tiled layouts: every session visible at once */
+#terminals.tiled { display: grid; gap: 3px; background: var(--border); }
+#terminals.tile-v { grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); }
+#terminals.tile-h { grid-auto-flow: row; grid-auto-rows: minmax(0, 1fr); grid-template-columns: minmax(0, 1fr); }
+#terminals.tile-grid { grid-auto-rows: minmax(0, 1fr); }
+#terminals.tiled .term-host { position: relative; inset: auto; display: flex; min-width: 0; min-height: 0; }
+#terminals.tiled .pane-title { display: flex; }
+#terminals.tiled .term-host.active .pane-title { color: var(--text); box-shadow: inset 0 -2px 0 var(--accent); }
 #empty-state { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; color: var(--muted); pointer-events: none; }
 #empty-state a { pointer-events: auto; }
 #empty-state h1 { color: var(--text); font-weight: 300; letter-spacing: 0.04em; margin: 0 0 8px; }
@@ -121,6 +137,7 @@ dialog::backdrop { background: #0008; }
 .dlg-tabs button.active { color: var(--text); border-bottom-color: var(--accent); }
 .form-grid { display: grid; grid-template-columns: 130px 1fr; gap: 8px 12px; align-items: center; }
 .form-grid label { color: var(--muted); }
+.form-grid .row { display: contents; }
 .form-grid .full { grid-column: 1 / -1; }
 .form-grid input[type='text'], .form-grid input[type='number'], .form-grid input[type='password'], .form-grid select, .form-grid textarea {
   width: 100%; padding: 5px 8px; background: var(--bg); color: var(--text); border: 1px solid var(--border); border-radius: 4px; font: inherit;

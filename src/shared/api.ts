@@ -1,18 +1,19 @@
 // The API the preload script exposes to the renderer as window.skrt.
-import type { ConnectionStatus, CredentialPrompt, HostKeyPrompt, SessionConfig, SessionTree } from './types';
-import type { HostKeyDecision } from '../main/sshConnection';
+import type { ConnectionStatus, CredentialPrompt, HostKeyDecision, HostKeyPrompt, SessionConfig, SessionTree } from './types';
 
 export type MenuAction =
   | 'quick-connect' | 'toggle-session-manager' | 'new-session' | 'connect-selected'
   | 'close-tab' | 'next-tab' | 'prev-tab' | 'reconnect' | 'duplicate-tab'
   | 'copy' | 'paste' | 'select-all' | 'clear-scrollback' | 'find'
-  | 'zoom-in' | 'zoom-out' | 'zoom-reset' | 'about';
+  | 'zoom-in' | 'zoom-out' | 'zoom-reset' | 'about'
+  | 'layout-tabs' | 'layout-tile-v' | 'layout-tile-h' | 'layout-grid' | 'layout-cycle';
 
 export interface SkrtApi {
   loadSessions(): Promise<SessionTree>;
   saveSessions(tree: SessionTree): Promise<void>;
   encryptSecret(plain: string): Promise<string | null>;
   chooseKeyFile(): Promise<string | null>;
+  listSerialPorts(): Promise<{ path: string; description: string }[]>;
   appInfo(): Promise<{ name: string; version: string; platform: string }>;
 
   open(session: SessionConfig, cols: number, rows: number): Promise<string>;

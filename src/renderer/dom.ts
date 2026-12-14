@@ -34,6 +34,8 @@ const PATHS: Record<string, string> = {
   paste: 'M9 4h6v3H9zM7 5H5v15h14V5h-2',
   find: 'M11 18a7 7 0 1 1 0-14 7 7 0 0 1 0 14zM16 16l5 5',
   sidebar: 'M3 4h18v16H3zM9 4v16',
+  clone: 'M9 9h11v11H9zM5 15H4V4h11v1',
+  tile: 'M4 4h7v16H4zM13 4h7v7h-7zM13 13h7v7h-7z',
 };
 
 export function icon(name: keyof typeof PATHS | string, cls = ''): SVGSVGElement {

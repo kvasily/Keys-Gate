@@ -3,7 +3,7 @@ import { FitAddon } from '@xterm/addon-fit';
 import { SearchAddon } from '@xterm/addon-search';
 import { WebLinksAddon } from '@xterm/addon-web-links';
 import { Terminal } from '@xterm/xterm';
-import type { ConnectionStatus, SessionConfig } from '../shared/types';
+import { PROTOCOL_LABELS, sessionTarget, type ConnectionStatus, type SessionConfig } from '../shared/types';
 import { h } from './dom';
 
 const THEME = {
@@ -21,6 +21,8 @@ const THEME = {
 export class TerminalTab {
   readonly term: Terminal;
   readonly host: HTMLDivElement;
+  private readonly termEl: HTMLDivElement;
+  private readonly paneDot: HTMLSpanElement;
   readonly tabEl: HTMLDivElement;
   connectionId: string | null = null;
   status: ConnectionStatus = 'disconnected';
@@ -49,10 +51,16 @@ export class TerminalTab {
     this.term.loadAddon(this.search);
     this.term.loadAddon(new WebLinksAddon((_e, uri) => window.open(uri)));
 
-    this.host = h('div', { class: 'term-host' });
+    this.termEl = h('div', { class: 'term-body' });
+    this.paneDot = h('span', { class: 'dot' });
+    this.host = h('div', { class: 'term-host' },
+      h('div', { class: 'pane-title' }, this.paneDot, h('span', {}, session.name),
+        h('span', { class: 'sub' }, `${PROTOCOL_LABELS[session.protocol]} ${sessionTarget(session)}`)),
+      this.termEl);
+    this.host.addEventListener('mousedown', () => { if (!this.host.classList.contains('active')) events.onActivate(this); });
     this.dot = h('span', { class: 'dot' });
     this.titleEl = h('span', { class: 'title' }, session.name);
-    this.tabEl = h('div', { class: 'tab', role: 'tab', draggable: 'true', title: `${session.username}@${session.host}:${session.port}` },
+    this.tabEl = h('div', { class: 'tab', role: 'tab', draggable: 'true', title: `${PROTOCOL_LABELS[session.protocol]}: ${sessionTarget(session)}` },
       this.dot, this.titleEl,
       h('button', { class: 'close', title: 'Close tab', onclick: (e: Event) => { e.stopPropagation(); events.onClose(this); } }, '×'));
     this.tabEl.addEventListener('mousedown', (e) => {
@@ -79,19 +87,20 @@ export class TerminalTab {
 
   mount(parent: HTMLElement): void {
     parent.append(this.host);
-    this.term.open(this.host);
-    this.resizeObserver.observe(this.host);
+    this.term.open(this.termEl);
+    this.resizeObserver.observe(this.termEl);
   }
 
   refit(): void {
-    if (this.host.classList.contains('active') && this.host.clientWidth > 0) {
+    if (this.termEl.clientWidth > 0 && this.termEl.clientHeight > 0) {
       try { this.fit.fit(); } catch { /* not laid out yet */ }
     }
   }
 
   async connect(): Promise<void> {
-    this.setStatus('connecting', `Connecting to ${this.session.host}...`);
-    this.term.write(`\x1b[90mConnecting to ${this.session.host}:${this.session.port}...\x1b[0m\r\n`);
+    const target = sessionTarget(this.session);
+    this.setStatus('connecting', `Connecting to ${target}...`);
+    this.term.write(`\x1b[90mConnecting to ${target} (${PROTOCOL_LABELS[this.session.protocol]})...\x1b[0m\r\n`);
     this.connectionId = await window.skrt.open(this.session, this.term.cols, this.term.rows);
     this.events.onChange(this);
   }
@@ -109,6 +118,7 @@ export class TerminalTab {
     this.status = status;
     this.statusMessage = message;
     this.dot.className = `dot ${status}`;
+    this.paneDot.className = `dot ${status}`;
     if ((status === 'disconnected' || status === 'error') && was !== status) {
       const color = status === 'error' ? '31' : '90';
       this.term.write(`\r\n\x1b[${color}m${message || 'Disconnected.'}\x1b[0m\r\n\x1b[90mPress Enter to reconnect.\x1b[0m\r\n`);
