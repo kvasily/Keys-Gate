@@ -39,6 +39,7 @@ import { LockPassword } from './lockPassword';
 import { checkForUpdates } from './updater';
 import { chooseDataDir } from '../shared/portable';
 import { cleanMenuLabel, type HelpCommand } from '../shared/helpSearch';
+import { LARP_SCHEME_ID } from '../shared/themes';
 import { runSftpOp, type ScriptSftpOp } from './scriptSftp';
 import { ScriptRecorder } from '../shared/scriptRecorder';
 import { LoginStore, SettingsStore, WorkspaceStore } from './settingsStore';
@@ -1019,6 +1020,11 @@ function buildMenu(): void {
         { label: `About ${APP_NAME}`, click: act('about') },
       ],
     },
+    // Shown only while the LARP color scheme is the app's terminal scheme.
+    ...(!kiosk && settings.load().terminalScheme === LARP_SCHEME_ID ? [{
+      label: 'LARP Mode',
+      submenu: [{ label: 'Start LARP Mode', click: act('larp-mode') }],
+    }] : []),
   ];
   const customItems = custom.items.filter((i) => itemAllowed(i, kiosk, !!policy.disableScripts));
   if (customItems.some((i) => i.kind !== 'separator')) {

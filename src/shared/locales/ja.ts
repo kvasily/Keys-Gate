@@ -224,4 +224,11 @@ export const ja: Record<string, string> = {
   'Black': '黒', 'Red': '赤', 'Green': '緑', 'Yellow': '黄', 'Blue': '青', 'Magenta': 'マゼンタ', 'Cyan': 'シアン', 'White': '白',
   'Bright black': '明るい黒', 'Bright red': '明るい赤', 'Bright green': '明るい緑', 'Bright yellow': '明るい黄', 'Bright blue': '明るい青',
   'Bright magenta': '明るいマゼンタ', 'Bright cyan': '明るいシアン', 'Bright white': '明るい白',
+
+  // ----- LARP mode -----
+  'LARP Mode': 'LARP モード', 'Start LARP Mode': 'LARP モードを開始',
+  'Simulated output for fun. Nothing here is real. Press Esc to exit.': 'お遊び用の模擬出力です。表示内容はすべて架空です。Esc で終了します。',
+  'LARP mode': 'LARP モード',
+  'Choose the LARP color scheme in Appearance and a LARP Mode menu appears next to Help. It fills the window with made-up logs for fun; nothing it shows is real. Press Esc to leave.':
+    '[外観] で LARP 配色を選ぶと、[ヘルプ] の隣に [LARP モード] メニューが表示されます。ウィンドウいっぱいに架空のログを流すお遊び機能で、表示内容はすべて実在しません。Esc で終了します。',
 };

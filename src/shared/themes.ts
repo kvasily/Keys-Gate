@@ -10,7 +10,12 @@ export interface ColorScheme {
   selection: string;
   /** black, red, green, yellow, blue, magenta, cyan, white, then the 8 bright variants */
   ansi: string[];
+  /** Font used by sessions that kept the default font. */
+  fontFamily?: string;
 }
+
+/** The "LARP" scheme: green phosphor on black with an old-school monospace font. */
+export const LARP_SCHEME_ID = 'larp';
 
 export const SCHEMES: ColorScheme[] = [
   {
@@ -42,6 +47,12 @@ export const SCHEMES: ColorScheme[] = [
     id: 'contrast', name: 'High Contrast', background: '#000000', foreground: '#ffffff', cursor: '#ffff00', selection: '#ffffff55',
     ansi: ['#000000', '#ff5555', '#55ff55', '#ffff55', '#5599ff', '#ff55ff', '#55ffff', '#e5e5e5',
       '#808080', '#ff8080', '#80ff80', '#ffff80', '#80b3ff', '#ff80ff', '#80ffff', '#ffffff'],
+  },
+  {
+    id: LARP_SCHEME_ID, name: 'LARP', background: '#000000', foreground: '#00ff41', cursor: '#00ff41', selection: '#00ff4140',
+    fontFamily: '"Lucida Console", "Courier New", "Liberation Mono", "DejaVu Sans Mono", monospace',
+    ansi: ['#000000', '#00b32c', '#00ff41', '#7dff9b', '#008f11', '#39ff14', '#00d936', '#b3ffc4',
+      '#0d3b14', '#22ff55', '#66ff80', '#adffbe', '#1fbf3a', '#7cff5c', '#4dff74', '#e6ffeb'],
   },
 ];
 
@@ -97,6 +108,7 @@ export function normaliseSchemes(raw: unknown): ColorScheme[] {
     out.push({
       id: r.id, name: typeof r.name === 'string' && r.name.trim() ? r.name.trim() : 'Custom', light: r.light === true,
       background: r.background!, foreground: r.foreground!, cursor: r.cursor!, selection: r.selection!, ansi: [...r.ansi],
+      ...(typeof r.fontFamily === 'string' && r.fontFamily.trim() ? { fontFamily: r.fontFamily.trim() } : {}),
     });
   }
   return out;
