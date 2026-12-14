@@ -22,9 +22,11 @@ import { KIOSK_ACTIONS, itemAllowed, type CustomMenuItem } from '../shared/custo
 import { parseCliArgs } from '../shared/cliArgs';
 import { Cli } from './cli';
 import { terminalIo } from './cliTerminal';
-import { RemoteFs, TransferQueue, listLocal, localMkdir, localRemove, localRename, localRoots } from './fileOps';
+import { RemoteFs, TransferQueue, type FileBackend, listLocal, localMkdir, localRemove, localRename, localRoots } from './fileOps';
 import { SshConnection } from './sshConnection';
 import { Tn3270Connection } from './tn3270Connection';
+import type { PrintJob } from './connection';
+import { FtpConnection } from './ftpConnection';
 import { resolveLanguage, translate, translateMenuLabel, type Language } from '../shared/i18n';
 import type { IndFileOptions } from '../shared/indFile';
 import { isSafeName, type TransferRequest } from '../shared/sftp';
@@ -87,7 +89,7 @@ const recorders = new Map<string, ScriptRecorder>();
 const scriptOwners = new WeakMap<ScriptRun, WebContents>();
 const connections = new Map<string, { conn: Connection; owner: WebContents; session: SessionConfig }>();
 const pending = new Map<string, (answer: unknown) => void>();
-const sftpState = new Map<string, { fs: RemoteFs; queue: TransferQueue }>();
+const sftpState = new Map<string, { fs: FileBackend; queue: TransferQueue }>();
 /** ZMODEM / XMODEM / YMODEM state for each terminal connection. */
 const transfers = new Map<string, TransferController>();
 /** Logon actions still waiting for their prompts. */
@@ -119,15 +121,15 @@ async function wrap<T>(fn: () => Promise<T> | T): Promise<Result<T>> {
   }
 }
 
-function sftpFor(id: string): { fs: RemoteFs; queue: TransferQueue } {
+function sftpFor(id: string): { fs: FileBackend; queue: TransferQueue } {
   const cached = sftpState.get(id);
   if (cached) return cached;
   const entry = connections.get(id);
   const sftp = entry?.conn instanceof SshConnection ? entry.conn.sftp : null;
-  if (!entry || !sftp) throw new Error('The SFTP session is not connected.');
-  const fs = new RemoteFs(sftp);
+  const fs: FileBackend | null = sftp ? new RemoteFs(sftp) : entry?.conn instanceof FtpConnection ? entry.conn.fs : null;
+  if (!entry || !fs) throw new Error('The file session is not connected.');
   const owner = entry.owner;
-  const queue = new TransferQueue(id, fs, sftp, (p) => { if (!owner.isDestroyed()) owner.send('sftp:progress', p); });
+  const queue = new TransferQueue(id, fs, (p) => { if (!owner.isDestroyed()) owner.send('sftp:progress', p); });
   const state = { fs, queue };
   sftpState.set(id, state);
   return state;
@@ -227,6 +229,7 @@ function hostFor(owner: WebContents): ConnectionHost {
     },
     cachedPassphrase: (path) => passphrases.get(path),
     rememberPassphrase: (path, pass) => passphrases.set(path, pass),
+    onPrintJob: (id, job) => printJob(owner, connections.get(id)?.session, job),
     onData: (id, data) => {
       const t = transfers.get(id);
       if (t) t.incoming(data);
@@ -691,7 +694,9 @@ function registerIpc(): void {
   });
   ipcMain.handle('sftp:open', (e, session: SessionConfig) => {
     const id = randomUUID();
-    const conn = new SshConnection(id, { ...withLogin(session), forwards: undefined }, hostFor(e.sender), undefined, 'sftp');
+    const conn = session.protocol === 'ftp'
+      ? new FtpConnection(id, withLogin(session), hostFor(e.sender))
+      : new SshConnection(id, { ...withLogin(session), forwards: undefined }, hostFor(e.sender), undefined, 'sftp');
     connections.set(id, { conn, owner: e.sender, session });
     conn.connect();
     return id;
@@ -745,7 +750,23 @@ function registerIpc(): void {
 }
 
 /** Prints text pages from a hidden window, through the system print dialog. */
-async function printText(parent: BrowserWindow | null, title: string, pages: string[]): Promise<boolean> {
+/** A job from a TN3270 printer session: printed on the default printer, or saved as text. */
+async function printJob(owner: WebContents, session: SessionConfig | undefined, job: PrintJob): Promise<string> {
+  const opts = session?.tn3270?.printer;
+  if (opts?.output === 'file') {
+    const dir = opts.folder?.trim() || downloadDir();
+    mkdirSync(dir, { recursive: true });
+    const stamp = new Date().toISOString().replace(/[-:]/g, '').replace('T', '-').slice(0, 15);
+    const base = (session?.name || 'print').replace(/[^\w.-]+/g, '_').slice(0, 40);
+    const file = join(dir, `${base}-${stamp}-${Math.random().toString(36).slice(2, 6)}.txt`);
+    writeFileSync(file, job.pages.join('\n\f\n') + '\n');
+    return file;
+  }
+  await printText(BrowserWindow.fromWebContents(owner), job.title, job.pages, true);
+  return 'printer';
+}
+
+async function printText(parent: BrowserWindow | null, title: string, pages: string[], silent = false): Promise<boolean> {
   const esc = (t: string) => t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
   const html = `<!DOCTYPE html><html><head><meta charset="utf-8"><title>${esc(title)}</title>
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'">
@@ -755,7 +776,7 @@ pre+pre{break-before:page}</style></head><body>${pages.map((p) => `<pre>${esc(p)
   try {
     await win.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(html)}`);
     return await new Promise<boolean>((resolve, reject) => {
-      win.webContents.print({ silent: false, printBackground: false }, (ok, reason) => {
+      win.webContents.print({ silent, printBackground: false }, (ok, reason) => {
         if (ok || reason === 'cancelled' || reason === 'Print job canceled') resolve(ok);
         else reject(new Error(reason || 'The print job failed.'));
       });

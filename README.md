@@ -4,7 +4,7 @@ A free, open-source, cross-platform SSH and terminal client with a session manag
 
 ![SecureKeyRT connected to a session](docs/screenshot.png)
 
-> **Status:** phases 1 to 25 are implemented. Expect rough edges. Expect breaking changes.
+> **Status:** phases 1 to 26 are implemented. Expect rough edges. Expect breaking changes.
 
 ## Features
 
@@ -32,6 +32,7 @@ Available now:
 - **Tiled layouts**: show every open session at once side by side, stacked, or in a grid (Alt+1 to Alt+4)
 - **Terminal emulation** via xterm.js: xterm/VT100/VT220/ANSI, 256 and true color, mouse reporting, scrollback search, clickable links, zoom, double-width and double-height lines (used by VT menus and banners), and per-session line spacing and letter spacing (session Terminal page)
 - **TN3270** (protocol TN3270, port 23, or 992 with TLS): a 3270 display, model 2 to 5 (80x24, 80x32, 80x43, 132x27), with fields, protected and hidden input, numeric fields, insert mode, extended colors and highlighting, and the status line under the screen. Keys: Enter sends, F1 to F12 are PF1 to PF12 and Shift+F1 to F12 are PF13 to PF24, Alt+1/2/3 are PA1 to PA3, Alt+C is Clear, Alt+E erases input, End erases to the end of the field, Insert toggles insert mode, Esc or Ctrl+R resets a locked keyboard. The connect bar takes `tn3270://host` and `tn3270s://host`
+- **TN3270 printer sessions** (TN3270 session, Session type: Printer): acts as an IBM 3287 printer over TN3270E, optionally on a named printer LU, so mainframe applications can print here. SCS (LU1) and 3270 data stream (LU3) jobs go to the default printer or are saved as text files; the tab shows a log of jobs
 - **Mainframe file transfer (IND$FILE)**: Transfer > Mainframe File Transfer sends or receives a file through TSO, CMS or CICS, as text (ASCII with CR LF) or binary, with append and host options such as `RECFM(V) LRECL(132)`. Go to the host's command line first; the command is typed for you and progress shows on the 3270 status line
 - **Interface languages**: English and Japanese (View > Appearance > Language; "Match the system" follows the OS). Menus, toolbar, session manager and dialogs are translated; anything not yet in a catalog shows in English. Translations live in `src/shared/locales/`, keyed by the English text, so adding a language is one file
 - **Sign-in prompts in the terminal** (session Terminal page): passwords, key passphrases and one-time codes are asked in the terminal instead of a dialog, so MFA enrolment QR codes show as the host drew them. Hidden answers echo nothing; Ctrl+U clears, Ctrl+C or Esc cancels. The dialog also keeps QR codes in shape
@@ -62,6 +63,7 @@ Available now:
 - **PKCS#12 import**: the Key Manager reads `.pfx` / `.p12` files (RSA, ECDSA and Ed25519 keys; AES or 3DES protected) and saves the private key in OpenSSH format, protected by the same password
 - **Smart cards and hardware tokens** (PIV, CAC, YubiKey PIV, HSMs) through a PKCS#11 library such as OpenSC: tick Smart card in the session's Authentication page and enter the PIN when asked (it is never saved). The key never leaves the card. Tools > Smart Card Keys shows the card's public keys for `authorized_keys`. Uses the optional `pkcs11js` native module; without it, load the card into your SSH agent instead
 - **SFTP file browser** (Alt+P, the SFTP button, or right-click a saved session): this computer and the server side by side, upload and download files and whole folders, drag and drop between panes or from your desktop, rename, delete, new folder, and a transfer list with progress
+- **FTP and FTPS** (protocol FTP / FTPS): the same file browser for FTP servers, with explicit TLS (AUTH TLS) or implicit TLS (port 990), protected data connections, passive mode through proxies and jump hosts, and untrusted certificates checked by fingerprint like SSH host keys. The connect bar takes `ftp://`, `ftpes://` (explicit TLS) and `ftps://` (implicit TLS)
 - **ZMODEM, XMODEM and YMODEM transfers** (Transfer menu) over any terminal session, including Telnet, serial and local shells: run `sz file` on the server and the download starts by itself; run `rz` (or use Transfer > Upload with ZMODEM, Alt+Z) to upload. XMODEM (128-byte or 1K blocks, CRC or checksum), YMODEM batch and Kermit transfers are started from the menu; Kermit works with C-Kermit and G-Kermit and uses long packets and CRC checks when the other side offers them. Progress shows in the terminal, Ctrl+C cancels, and keys typed during a transfer are held back. Received files go to your Downloads folder or one you pick (Transfer > Transfer Options)
 - **X11 forwarding** (session Properties > Port Forwarding): show remote graphical programs on a local X server. The server only gets a random stand-in cookie; each X connection must present it before it is passed on to your display with your real cookie
 - **TFTP server** (Tools > TFTP Server): serve a folder to routers, switches and phones for firmware and config files, with optional uploads, the blksize, tsize and timeout options, a live request log, and a status bar note while it runs. Requests can't reach outside the folder
@@ -116,7 +118,8 @@ Available now:
 | 22 | Double-size lines, Wyse/TeleVideo/SCO ANSI emulations, modem dialer *(done)* |
 | 23 | TN3270 mainframe sessions *(done)* |
 | 24 | Sign-in prompts in the terminal, line and letter spacing, IND$FILE transfers *(done)* |
-| 25 | Interface translations (Japanese) *(this release)* |
+| 25 | Interface translations (Japanese) *(done)* |
+| 26 | FTP/FTPS in the file browser, TN3270 printer sessions *(this release)* |
 
 RLogin servers usually only accept clients from a reserved source port (below 1024). SecureKeyRT tries one first, which works on Windows or with elevated rights, and falls back to a normal port otherwise.
 

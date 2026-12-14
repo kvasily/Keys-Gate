@@ -77,9 +77,9 @@ export function applyBulk(s: SessionConfig, p: BulkPatch): SessionConfig {
 
 // ---------- connect bar ----------
 
-const SCHEMES: Record<string, Protocol> = { ssh: 'ssh2', ssh2: 'ssh2', telnet: 'telnet', telnets: 'telnet', rlogin: 'rlogin', raw: 'raw', rdp: 'rdp', tn3270: 'tn3270', tn3270s: 'tn3270' };
+const SCHEMES: Record<string, Protocol> = { ssh: 'ssh2', ssh2: 'ssh2', telnet: 'telnet', telnets: 'telnet', rlogin: 'rlogin', raw: 'raw', rdp: 'rdp', tn3270: 'tn3270', tn3270s: 'tn3270', ftp: 'ftp', ftps: 'ftp', ftpes: 'ftp' };
 /** telnets:// is Telnet over TLS, normally on port 992. */
-const TLS_SCHEMES: Record<string, number> = { telnets: 992, tn3270s: 992 };
+const TLS_SCHEMES: Record<string, number> = { telnets: 992, tn3270s: 992, ftps: 990, ftpes: 21 };
 
 export interface ConnectTarget {
   protocol: Protocol;
@@ -87,6 +87,8 @@ export interface ConnectTarget {
   port: number;
   username: string;
   tls?: import('./types').TlsOptions;
+  /** ftps:// is implicit FTPS (port 990); ftpes:// is explicit (AUTH TLS on port 21). */
+  ftp?: { implicit?: boolean };
 }
 
 /**
@@ -141,6 +143,7 @@ export function parseConnectTarget(input: string): ConnectTarget | null {
   if (!Number.isInteger(finalPort) || finalPort < 1 || finalPort > 65535) return null;
   const out: ConnectTarget = { protocol, host, port: finalPort, username };
   if (tlsPort) out.tls = { enabled: true };
+  if (protocol === 'ftp' && tlsPort === 990) out.ftp = { implicit: true };
   return out;
 }
 

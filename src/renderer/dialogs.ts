@@ -399,10 +399,35 @@ export function sessionDialog(
     const rdpCmd = el('input', { type: 'text', value: s.rdp?.command ?? '', spellcheck: 'false', placeholder: 'Empty: the system client (mstsc, FreeRDP, Remmina)' });
     const tnModel = el('select');
     for (const m of MODELS) tnModel.append(h('option', { value: m.model, selected: m.model === (s.tn3270?.model ?? 2) }, `Model ${m.model} (${m.cols} x ${m.rows})`));
-    const tnRows = [
-      row('3270 model', tnModel),
-      row('', h('span', { class: 'muted small' }, 'Keys: F1-F12 are PF1-PF12 (Shift for PF13-PF24), Alt+1/2/3 PA1-PA3, Alt+C Clear, Esc Reset, End Erase EOF, Insert toggles insert mode.')),
+    const pr0 = s.tn3270?.printer;
+    const tnKind = h('select', {},
+      h('option', { value: 'display', selected: !pr0 }, 'Display (3278/3279)'),
+      h('option', { value: 'printer', selected: !!pr0 }, 'Printer (3287)'));
+    const tnLu = el('input', { type: 'text', value: pr0?.lu ?? '', spellcheck: 'false', placeholder: 'Empty: the host assigns one' });
+    const tnOut = h('select', {},
+      h('option', { value: 'printer', selected: pr0?.output !== 'file' }, 'The default printer'),
+      h('option', { value: 'file', selected: pr0?.output === 'file' }, 'Text files in a folder'));
+    const tnFolder = el('input', { type: 'text', value: pr0?.folder ?? '', spellcheck: 'false', placeholder: 'Empty: the download folder' });
+    const tnIdle = el('input', { type: 'number', value: pr0?.idleSeconds ?? 15, min: 0, max: 3600 });
+    const tnKeysHelp = row('', h('span', { class: 'muted small' }, 'Keys: F1-F12 are PF1-PF12 (Shift for PF13-PF24), Alt+1/2/3 PA1-PA3, Alt+C Clear, Esc Reset, End Erase EOF, Insert toggles insert mode.'));
+    const tnPrinterRows = [
+      row('Printer LU', tnLu),
+      row('Print to', tnOut),
+      row('Folder', tnFolder),
+      row('Job ends after (sec)', tnIdle),
+      row('', h('span', { class: 'muted small' }, 'Mainframe applications print to this computer. A job ends when the host says so, or after this many seconds without data (0: only when the host says so).')),
     ];
+    const tnRows = [row('Session type', tnKind), row('3270 model', tnModel), tnKeysHelp, ...tnPrinterRows];
+    const syncTn = () => {
+      const isTn = protocol.value === 'tn3270';
+      const printer = tnKind.value === 'printer';
+      tnRows[0].hidden = tnRows[1].hidden = !isTn;
+      tnKeysHelp.hidden = !isTn || printer;
+      for (const r of tnPrinterRows) r.hidden = !isTn || !printer;
+      tnPrinterRows[2].hidden = !isTn || !printer || tnOut.value !== 'file';
+    };
+    tnKind.onchange = syncTn;
+    tnOut.onchange = syncTn;
     const rdpRows = [
       row('Full screen', h('div', { class: 'inline' }, rdpFull, h('span', {}, 'Start the remote desktop full screen'))),
       row('Client command', rdpCmd),
@@ -455,6 +480,11 @@ export function sessionDialog(
     const tlsOn = el('input', { type: 'checkbox', checked: !!s.tls?.enabled });
     const tlsName = el('input', { type: 'text', value: s.tls?.serverName ?? '', spellcheck: 'false', placeholder: 'same as hostname' });
     const tlsUntrusted = el('input', { type: 'checkbox', checked: !!s.tls?.allowUntrusted });
+    const ftpImplicit = el('input', { type: 'checkbox', checked: !!s.ftp?.implicit });
+    ftpImplicit.onchange = () => {
+      if (ftpImplicit.checked && Number(port.value) === 21) port.value = '990';
+      else if (!ftpImplicit.checked && Number(port.value) === 990) port.value = '21';
+    };
     tlsOn.onchange = () => {
       // Telnet over TLS has its own well-known port.
       if (protocol.value === 'telnet') {
@@ -467,12 +497,14 @@ export function sessionDialog(
       row('TLS', h('div', { class: 'inline' }, tlsOn, h('span', {}, 'Encrypt the connection with TLS'))),
       row('Server name', tlsName),
       row('Untrusted certificates', h('div', { class: 'inline' }, tlsUntrusted, h('span', {}, 'Ask, and remember the fingerprint, instead of refusing self-signed certificates'))),
+      row('Implicit TLS', h('div', { class: 'inline' }, ftpImplicit, h('span', {}, 'TLS from the first byte (usually port 990) instead of AUTH TLS'))),
     ];
     const syncTls = () => {
       const pr = protocol.value as Protocol;
-      const allowed = pr === 'telnet' || pr === 'raw' || pr === 'tn3270';
+      const allowed = pr === 'telnet' || pr === 'raw' || pr === 'tn3270' || pr === 'ftp';
       tlsRows[0].hidden = !allowed;
       tlsRows[1].hidden = tlsRows[2].hidden = !allowed || !tlsOn.checked;
+      tlsRows[3].hidden = pr !== 'ftp' || !tlsOn.checked;
     };
     const userRow = row('Username', user);
     const serialRows = [
@@ -498,15 +530,16 @@ export function sessionDialog(
       for (const r of netRows) r.hidden = !hasHostPort(pr);
       userRow.hidden = !hasHostPort(pr) || pr === 'telnet' || pr === 'raw' || pr === 'tn3270';
       for (const r of rdpRows) r.hidden = pr !== 'rdp';
-      for (const r of tnRows) r.hidden = pr !== 'tn3270';
+      syncTn();
       syncTls();
       for (const r of serialRows) r.hidden = pr !== 'serial';
       applyModem();
       for (const r of localRows) r.hidden = pr !== 'local';
       for (const b of tabs.children) {
-        const t = b.textContent;
-        if (t === 'Authentication' || t === 'Port Forwarding' || t === 'SSH') (b as HTMLElement).hidden = pr !== 'ssh2';
-        if (t === 'Logging' || t === 'Terminal') (b as HTMLElement).hidden = pr === 'rdp';
+        const t = (b as HTMLElement).dataset.page; // not the (possibly translated) label
+        if (t === 'Port Forwarding' || t === 'SSH') (b as HTMLElement).hidden = pr !== 'ssh2';
+        if (t === 'Authentication') (b as HTMLElement).hidden = pr !== 'ssh2' && pr !== 'ftp';
+        if (t === 'Logging' || t === 'Terminal') (b as HTMLElement).hidden = pr === 'rdp' || pr === 'ftp';
         if (t === 'Proxy') (b as HTMLElement).hidden = !isNetworkProtocol(pr);
       }
       reconnectRow.forEach((x) => (x.hidden = pr === 'local' || pr === 'rdp'));
@@ -592,7 +625,7 @@ export function sessionDialog(
       body.replaceChildren(pages[key], error);
       for (const b of tabs.children) b.classList.toggle('active', b.textContent === key);
     };
-    for (const key of Object.keys(pages)) tabs.append(h('button', { type: 'button', onclick: () => show(key) }, key));
+    for (const key of Object.keys(pages)) tabs.append(h('button', { type: 'button', 'data-page': key, onclick: () => show(key) }, key));
     const error = h('div', { class: 'field-error' });
     applyProtocol();
 
@@ -684,13 +717,21 @@ export function sessionDialog(
         host: hostname,
         port: p,
         username: isNet && pr !== 'telnet' && pr !== 'raw' ? user.value.trim() : '',
-        tls: (pr === 'telnet' || pr === 'raw') && tlsOn.checked
+        tls: (pr === 'telnet' || pr === 'raw' || pr === 'tn3270' || pr === 'ftp') && tlsOn.checked
           ? { enabled: true, serverName: tlsName.value.trim() || undefined, allowUntrusted: tlsUntrusted.checked || undefined }
           : undefined,
         serial,
         local,
         proxy,
-        tn3270: pr === 'tn3270' ? { model: Number(tnModel.value) as 2 | 3 | 4 | 5 } : undefined,
+        tn3270: pr === 'tn3270' ? {
+          model: Number(tnModel.value) as 2 | 3 | 4 | 5,
+          printer: tnKind.value === 'printer' ? {
+            lu: tnLu.value.trim() || undefined, output: tnOut.value as 'printer' | 'file',
+            folder: tnOut.value === 'file' ? tnFolder.value.trim() || undefined : undefined,
+            idleSeconds: Math.max(0, Math.min(3600, Number(tnIdle.value) || 0)),
+          } : undefined,
+        } : undefined,
+        ftp: pr === 'ftp' && tlsOn.checked && ftpImplicit.checked ? { implicit: true } : undefined,
         rdp: pr === 'rdp' && (rdpFull.checked || rdpCmd.value.trim()) ? { fullScreen: rdpFull.checked || undefined, command: rdpCmd.value.trim() || undefined } : undefined,
         reconnect: pr !== 'local' && pr !== 'rdp' && reconnectOn.checked ? { enabled: true, maxAttempts: Math.max(1, Number(reconnectMax.value) || DEFAULT_RECONNECT.maxAttempts) } : undefined,
         description: description.value.trim() || undefined,

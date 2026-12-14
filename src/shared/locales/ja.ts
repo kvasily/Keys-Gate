@@ -124,4 +124,14 @@ export const ja: Record<string, string> = {
   'Arguments': '引数', 'Script file (.js or .py)': 'スクリプト ファイル (.js または .py)', 'Optional arguments (skrt.args)': '引数 (省略可、skrt.args)',
   'Default shell': '既定のシェル', 'Destination host': '転送先ホスト', 'Listen address': '待ち受けアドレス', 'Add rule': 'ルールを追加', 'hostname or IP': 'ホスト名または IP',
   'same as hostname': 'ホスト名と同じ',
+
+  // ----- FTP, TN3270 printer sessions, mainframe transfers -----
+  'Implicit TLS': '暗黙的 TLS', 'TLS from the first byte (usually port 990) instead of AUTH TLS': 'AUTH TLS ではなく最初から TLS を使う (通常はポート 990)',
+  'The file browser needs an SSH2 or FTP session.': 'ファイル ブラウザーには SSH2 または FTP のセッションが必要です。',
+  'Session type': 'セッションの種類', 'Display (3278/3279)': 'ディスプレイ (3278/3279)', 'Printer (3287)': 'プリンター (3287)', 'Printer LU': 'プリンター LU',
+  'Empty: the host assigns one': '空欄: ホストが割り当てます', 'Print to': '出力先', 'The default printer': '既定のプリンター', 'Text files in a folder': 'フォルダー内のテキスト ファイル',
+  'Empty: the download folder': '空欄: ダウンロード フォルダー', 'Job ends after (sec)': 'ジョブ終了までの待ち時間 (秒)', '3270 model': '3270 モデル',
+  'Mainframe applications print to this computer. A job ends when the host says so, or after this many seconds without data (0: only when the host says so).': 'メインフレームのアプリケーションがこのコンピューターに印刷します。ジョブはホストが終了を通知したとき、またはこの秒数データが届かなかったときに終了します (0: ホストの通知時のみ)。',
+  "Go to the host's command line first (TSO READY, the CMS Ready prompt, or a clear CICS screen). The command is typed at the cursor.": '先にホストのコマンド行 (TSO の READY、CMS の Ready プロンプト、または消去した CICS 画面) に移動してください。コマンドはカーソル位置に入力されます。',
+  'Connect a TN3270 tab first.': '先に TN3270 タブを接続してください。',
 };
