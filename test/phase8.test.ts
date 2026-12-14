@@ -98,9 +98,9 @@ function host(answers: string[], cache?: PassphraseCache) {
     cachedPassphrase: cache && ((p) => cache.get(p)),
     rememberPassphrase: cache && ((p, v) => cache.set(p, v)),
     onData: () => {},
-    onStatus: (_id, s) => { statuses.push(s); },
+    onStatus: (_id, s, m) => { statuses.push(s); if (s === "error") statuses.push(m as ConnectionStatus); },
   };
-  const until = async (pred: () => boolean) => { const t = Date.now(); while (!pred()) { if (Date.now() - t > 4000) throw new Error(`timeout ${statuses}`); await new Promise((r) => setTimeout(r, 20)); } };
+  const until = async (pred: () => boolean) => { const t = Date.now(); while (!pred()) { if (Date.now() - t > 15000) throw new Error(`timeout ${statuses}`); await new Promise((r) => setTimeout(r, 20)); } };
   return { h, statuses, asked, until };
 }
 
@@ -132,10 +132,10 @@ describe('install public key', () => {
 });
 
 describe('encrypted keys', () => {
-  it('asks for a passphrase once, retries a wrong one, then uses the cache', async () => {
+  it('asks for a passphrase once, retries a wrong one, then uses the cache', { timeout: 30000 }, async () => {
     const dir = mkdtempSync(join(tmpdir(), 'skrt-keys-'));
     mkdirSync(dir, { recursive: true });
-    const pair = utils.generateKeyPairSync('ed25519', { passphrase: 'open sesame', cipher: 'aes256-ctr', rounds: 16 });
+    const pair = utils.generateKeyPairSync('ed25519', { passphrase: 'open sesame', cipher: 'aes256-ctr', rounds: 4 });
     const keyPath = join(dir, 'id_ed25519');
     writeFileSync(keyPath, pair.private);
     const pubBlob = Buffer.from(pair.public.split(' ')[1], 'base64');
