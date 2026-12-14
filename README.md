@@ -4,7 +4,7 @@ A free, open-source, cross-platform SSH and terminal client with a session manag
 
 ![SecureKeyRT connected to a session](docs/screenshot.png)
 
-> **Status:** early development (Phase 3). Expect breaking changes.
+> **Status:** early development (Phase 4). Expect breaking changes.
 
 ## Features
 
@@ -20,6 +20,7 @@ Available now:
 - **Key manager** (Tools > Key Manager, Alt+K): generate Ed25519, RSA or ECDSA keys with an optional passphrase, import existing keys, see fingerprints, copy the public key for a server's `authorized_keys`
 - **Port forwarding** per session: local, remote, and dynamic (SOCKS5 proxy), with results shown when you connect
 - **Agent forwarding** (opt-in per session)
+- **SFTP file browser** (Alt+P, the SFTP button, or right-click a saved session): this computer and the server side by side, upload and download files and whole folders, drag and drop between panes or from your desktop, rename, delete, new folder, and a transfer list with progress
 - **Host key verification** (trust on first use) with a loud warning when a key changes
 - **Saved passwords encrypted** with the OS keychain (DPAPI, Keychain, libsecret), never stored in plain text
 
@@ -29,8 +30,8 @@ Available now:
 | --- | --- |
 | 1 | Session manager, tabbed SSH2 terminal *(done)* |
 | 2 | Telnet, RLogin, Serial; tiled sessions; clone session *(done)* |
-| 3 | Key manager (generate/import keys, agent forwarding); local, remote and dynamic port forwarding *(this release)* |
-| 4 | SFTP tab and drag-and-drop file transfer |
+| 3 | Key manager (generate/import keys, agent forwarding); local, remote and dynamic port forwarding *(done)* |
+| 4 | SFTP tab and drag-and-drop file transfer *(this release)* |
 | 5 | Button bar, command window (send to one or all tabs), session logging, keyword highlighting |
 | 6 | Scripting API, themes, settings import and export |
 
@@ -47,7 +48,7 @@ npm install
 npm start
 ```
 
-To try it without a server, run the bundled toy SSH server in another terminal and connect to `127.0.0.1:2222` as `demo` / `demo` (it also accepts local and SOCKS port forwards):
+To try it without a server, run the bundled toy SSH server in another terminal and connect to `127.0.0.1:2222` as `demo` / `demo` (it also accepts local and SOCKS port forwards, and serves SFTP from a temporary folder):
 
 ```sh
 node scripts/dev-ssh-server.mjs
@@ -66,6 +67,7 @@ node scripts/dev-ssh-server.mjs
 | Close tab | Ctrl+Shift+W |
 | Clone session | Ctrl+Shift+T |
 | Key Manager | Alt+K |
+| Open SFTP tab | Alt+P |
 | Tabbed / side by side / stacked / grid | Alt+1 / Alt+2 / Alt+3 / Alt+4 |
 
 ## Development

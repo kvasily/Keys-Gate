@@ -1,6 +1,6 @@
 import { app, BrowserWindow, dialog, ipcMain, Menu, safeStorage, shell, type MenuItemConstructorOptions, type WebContents } from 'electron';
 import { randomUUID } from 'node:crypto';
-import { basename, isAbsolute, join } from 'node:path';
+import { basename, dirname, isAbsolute, join } from 'node:path';
 import type { MenuAction } from '../shared/api';
 import type { GenerateKeyRequest, HostKeyDecision, SessionConfig, SessionTree } from '../shared/types';
 import { KnownHostsStore } from './knownHostsStore';
@@ -9,6 +9,10 @@ import type { Connection, ConnectionHost } from './connection';
 import { createConnection } from './connectionFactory';
 import { listSerialPorts } from './serialConnection';
 import { generateKey, importKey, listKeys } from './keyStore';
+import { RemoteFs, TransferQueue, listLocal, localMkdir, localRemove, localRename, localRoots } from './fileOps';
+import { SshConnection } from './sshConnection';
+import { isSafeName, type TransferRequest } from '../shared/sftp';
+import type { Result } from '../shared/api';
 
 const APP_NAME = 'SecureKeyRT';
 app.setName(APP_NAME);
@@ -17,6 +21,29 @@ let sessions: SessionStore;
 let knownHosts: KnownHostsStore;
 const connections = new Map<string, { conn: Connection; owner: WebContents }>();
 const pending = new Map<string, (answer: unknown) => void>();
+const sftpState = new Map<string, { fs: RemoteFs; queue: TransferQueue }>();
+
+async function wrap<T>(fn: () => Promise<T> | T): Promise<Result<T>> {
+  try {
+    return { ok: true, value: await fn() };
+  } catch (err) {
+    return { ok: false, error: (err as Error).message };
+  }
+}
+
+function sftpFor(id: string): { fs: RemoteFs; queue: TransferQueue } {
+  const cached = sftpState.get(id);
+  if (cached) return cached;
+  const entry = connections.get(id);
+  const sftp = entry?.conn instanceof SshConnection ? entry.conn.sftp : null;
+  if (!entry || !sftp) throw new Error('The SFTP session is not connected.');
+  const fs = new RemoteFs(sftp);
+  const owner = entry.owner;
+  const queue = new TransferQueue(id, fs, sftp, (p) => { if (!owner.isDestroyed()) owner.send('sftp:progress', p); });
+  const state = { fs, queue };
+  sftpState.set(id, state);
+  return state;
+}
 
 function ask<T>(owner: WebContents, channel: string, payload: { requestId: string }): Promise<T> {
   return new Promise((resolve) => {
@@ -44,7 +71,11 @@ function hostFor(owner: WebContents): ConnectionHost {
     onData: (id, data) => send('conn:data', id, data),
     onStatus: (id, status, message) => {
       send('conn:status', id, status, message);
-      if (status === 'disconnected' || status === 'error') connections.delete(id);
+      if (status === 'disconnected' || status === 'error') {
+        connections.delete(id);
+        sftpState.get(id)?.queue.cancelAll();
+        sftpState.delete(id);
+      }
     },
   };
 }
@@ -103,6 +134,31 @@ function registerIpc(): void {
     conn.connect();
     return id;
   });
+  ipcMain.handle('sftp:open', (e, session: SessionConfig) => {
+    const id = randomUUID();
+    const conn = new SshConnection(id, { ...session, forwards: undefined }, hostFor(e.sender), undefined, 'sftp');
+    connections.set(id, { conn, owner: e.sender });
+    conn.connect();
+    return id;
+  });
+  ipcMain.handle('sftp:list', (_e, id: string, path: string) => wrap(() => sftpFor(id).fs.list(path)));
+  ipcMain.handle('sftp:mkdir', (_e, id: string, path: string) => wrap(() => sftpFor(id).fs.mkdir(path)));
+  ipcMain.handle('sftp:rename', (_e, id: string, from: string, to: string) => wrap(() => sftpFor(id).fs.rename(from, to)));
+  ipcMain.handle('sftp:remove', (_e, id: string, path: string) => wrap(() => sftpFor(id).fs.remove(path)));
+  ipcMain.handle('sftp:transfer', (_e, id: string, req: TransferRequest) => wrap(() => sftpFor(id).queue.enqueue(req)));
+  ipcMain.on('sftp:cancel', (_e, id: string, transferId: string) => sftpState.get(id)?.queue.cancel(transferId));
+
+  ipcMain.handle('local:list', (_e, path: string) => wrap(() => listLocal(path)));
+  ipcMain.handle('local:roots', () => localRoots());
+  ipcMain.handle('local:mkdir', (_e, path: string) => wrap(() => localMkdir(path)));
+  ipcMain.handle('local:rename', (_e, from: string, to: string) => wrap(() => localRename(from, to)));
+  ipcMain.handle('local:remove', (_e, path: string) => wrap(() => localRemove(path)));
+  ipcMain.handle('local:join', (_e, dir: string, name: string) => {
+    if (!isSafeName(name)) throw new Error('Bad file name');
+    return join(dir, name);
+  });
+  ipcMain.handle('local:parent', (_e, path: string) => dirname(path));
+
   ipcMain.on('conn:write', (_e, id: string, data: string) => connections.get(id)?.conn.write(data));
   ipcMain.on('conn:resize', (_e, id: string, cols: number, rows: number) => connections.get(id)?.conn.resize(cols, rows));
   ipcMain.on('conn:close', (_e, id: string) => connections.get(id)?.conn.close());
@@ -163,7 +219,10 @@ function buildMenu(): void {
     },
     {
       label: '&Tools',
-      submenu: [{ label: 'Key Manager...', accelerator: 'Alt+K', click: act('key-manager') }],
+      submenu: [
+        { label: 'Key Manager...', accelerator: 'Alt+K', click: act('key-manager') },
+        { label: 'Open SFTP Tab', accelerator: 'Alt+P', click: act('open-sftp') },
+      ],
     },
     {
       label: '&Window',

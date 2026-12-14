@@ -5,23 +5,28 @@ import { alertDialog, credentialDialog, hostKeyDialog, sessionDialog } from './d
 import { h, icon, uid } from './dom';
 import { keyManagerDialog } from './keyManager';
 import { SessionManager } from './sessionManager';
+import { SftpTab } from './sftpTab';
 import { TerminalTab } from './terminalTab';
+
+type Tab = TerminalTab | SftpTab;
 
 const api = window.skrt;
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 
-const tabs: TerminalTab[] = [];
+const tabs: Tab[] = [];
 
 type Layout = 'tabs' | 'tile-v' | 'tile-h' | 'grid';
 const LAYOUT_LABELS: Record<Layout, string> = { tabs: 'Tabbed', 'tile-v': 'Side by side', 'tile-h': 'Stacked', grid: 'Grid' };
 let layout: Layout = (localStorage.getItem('layout') as Layout) || 'tabs';
-const byConnection = new Map<string, TerminalTab>();
-let active: TerminalTab | null = null;
+const byConnection = new Map<string, Tab>();
+let active: Tab | null = null;
+/** The active tab if it is a terminal. */
+const termTab = (): TerminalTab | null => (active instanceof TerminalTab ? active : null);
 
 const tabEvents = {
-  onActivate: (t: TerminalTab) => activate(t),
-  onClose: (t: TerminalTab) => closeTab(t),
-  onChange: (t: TerminalTab) => {
+  onActivate: (t: Tab) => activate(t),
+  onClose: (t: Tab) => closeTab(t),
+  onChange: (t: Tab) => {
     if (t.connectionId) byConnection.set(t.connectionId, t);
     if (t === active) updateStatusBar();
     updateToolbar();
@@ -30,8 +35,16 @@ const tabEvents = {
 
 // ---------- tabs ----------
 
-function openTab(session: SessionConfig): TerminalTab {
-  const tab = new TerminalTab(structuredClone(session), tabEvents);
+function openSftpTab(session: SessionConfig): void {
+  if (session.protocol !== 'ssh2') {
+    void alertDialog('SFTP', 'SFTP needs an SSH2 session.');
+    return;
+  }
+  openTab(session, 'sftp');
+}
+
+function openTab(session: SessionConfig, kind: 'terminal' | 'sftp' = 'terminal'): Tab {
+  const tab: Tab = kind === 'sftp' ? new SftpTab(structuredClone(session), tabEvents) : new TerminalTab(structuredClone(session), tabEvents);
   tabs.push(tab);
   $('tabbar').append(tab.tabEl);
   tab.mount($('terminals'));
@@ -57,14 +70,14 @@ function applyLayout(next: Layout = layout): void {
   updateStatusBar();
 }
 
-function activate(tab: TerminalTab | null): void {
+function activate(tab: Tab | null): void {
   active = tab;
   for (const t of tabs) t.setActive(t === tab);
   updateStatusBar();
   updateToolbar();
 }
 
-function closeTab(tab: TerminalTab): void {
+function closeTab(tab: Tab): void {
   const i = tabs.indexOf(tab);
   if (i < 0) return;
   tabs.splice(i, 1);
@@ -81,8 +94,8 @@ function cycle(delta: number): void {
   activate(tabs[(i + delta + tabs.length) % tabs.length]);
 }
 
-let dragged: TerminalTab | null = null;
-function wireTabDrag(tab: TerminalTab): void {
+let dragged: Tab | null = null;
+function wireTabDrag(tab: Tab): void {
   const el = tab.tabEl;
   el.addEventListener('dragstart', () => { dragged = tab; el.classList.add('dragging'); });
   el.addEventListener('dragend', () => { dragged = null; el.classList.remove('dragging'); });
@@ -102,6 +115,7 @@ function wireTabDrag(tab: TerminalTab): void {
 
 api.onData((id, data) => byConnection.get(id)?.handleData(data));
 api.onStatus((id, status, message) => byConnection.get(id)?.setStatus(status, message));
+api.onTransfer((p) => { const t = byConnection.get(p.connectionId); if (t instanceof SftpTab) t.onProgress(p); });
 api.onHostKeyPrompt(async (p) => api.answerHostKey(p.requestId, await hostKeyDialog(p)));
 api.onCredentialPrompt(async (p) => api.answerCredentials(p.requestId, await credentialDialog(p)));
 
@@ -109,6 +123,7 @@ api.onCredentialPrompt(async (p) => api.answerCredentials(p.requestId, await cre
 
 const sessions = new SessionManager({
   connect: (s) => openTab(s),
+  sftp: (s) => openSftpTab(s),
   edit: (s) => void editSession(s),
   create: (folderId) => void createSession(folderId),
 });
@@ -150,6 +165,7 @@ function buildToolbar(): void {
   btn('reconnect', 'reconnect', 'Reconnect', 'Reconnect the current tab (Alt+R)', () => run('reconnect'));
   btn('disconnect', 'disconnect', 'Disconnect', 'Disconnect the current tab', () => active?.disconnect());
   btn('clone', 'clone', 'Clone', 'Open another tab for the same session (Ctrl+Shift+T)', () => run('duplicate-tab'));
+  btn('sftp', 'folder', 'SFTP', 'Open an SFTP file browser for this session (Alt+P)', () => run('open-sftp'));
   btn('keys', 'key', 'Keys', 'Key Manager (Alt+K)', () => run('key-manager'));
   btn('layout', 'tile', 'Layout', 'Switch between tabbed and tiled layouts (Alt+1 to Alt+4)', () => run('layout-cycle'));
   sep();
@@ -163,16 +179,17 @@ function updateToolbar(): void {
   const connected = active?.status === 'connected' || active?.status === 'connecting';
   toolbarButtons.reconnect && (toolbarButtons.reconnect.disabled = !active || connected);
   toolbarButtons.disconnect && (toolbarButtons.disconnect.disabled = !connected);
-  for (const k of ['copy', 'paste', 'find', 'clone']) toolbarButtons[k] && (toolbarButtons[k].disabled = !active);
+  for (const k of ['copy', 'paste', 'find']) toolbarButtons[k] && (toolbarButtons[k].disabled = !termTab());
+  for (const k of ['clone']) toolbarButtons[k] && (toolbarButtons[k].disabled = !active);
 }
 
 function updateStatusBar(): void {
   const t = active;
   $('st-message').textContent = t ? t.statusMessage || t.status : 'Ready';
-  $('st-protocol').textContent = t ? PROTOCOL_LABELS[t.session.protocol] : '';
+  $('st-protocol').textContent = t ? (t instanceof SftpTab ? 'SFTP' : PROTOCOL_LABELS[t.session.protocol]) : '';
   $('st-layout').textContent = tabs.length > 1 && layout !== 'tabs' ? LAYOUT_LABELS[layout] : '';
-  $('st-term').textContent = t ? t.session.terminal.terminalType : '';
-  $('st-size').textContent = t ? `${t.term.cols} × ${t.term.rows}` : '';
+  $('st-term').textContent = t instanceof TerminalTab ? t.session.terminal.terminalType : '';
+  $('st-size').textContent = t instanceof TerminalTab ? `${t.term.cols} × ${t.term.rows}` : '';
 }
 
 // ---------- find bar ----------
@@ -180,22 +197,22 @@ function updateStatusBar(): void {
 const findBar = $('find-bar');
 const findInput = $<HTMLInputElement>('find-input');
 function openFind(): void {
-  if (!active) return;
+  if (!termTab()) return;
   findBar.hidden = false;
   findInput.select();
   findInput.focus();
 }
 function closeFind(): void {
   findBar.hidden = true;
-  active?.search.clearDecorations();
-  active?.term.focus();
+  termTab()?.search.clearDecorations();
+  termTab()?.term.focus();
 }
 const findOpts = { decorations: { matchOverviewRuler: '#e3b341', activeMatchColorOverviewRuler: '#2bb3a3', matchBackground: '#e3b34155', activeMatchBackground: '#2bb3a399' } };
-$('find-next').onclick = () => active?.search.findNext(findInput.value, findOpts);
-$('find-prev').onclick = () => active?.search.findPrevious(findInput.value, findOpts);
+$('find-next').onclick = () => termTab()?.search.findNext(findInput.value, findOpts);
+$('find-prev').onclick = () => termTab()?.search.findPrevious(findInput.value, findOpts);
 $('find-close').onclick = closeFind;
 findInput.addEventListener('keydown', (e) => {
-  if (e.key === 'Enter') (e.shiftKey ? active?.search.findPrevious(findInput.value, findOpts) : active?.search.findNext(findInput.value, findOpts));
+  if (e.key === 'Enter') (e.shiftKey ? termTab()?.search.findPrevious(findInput.value, findOpts) : termTab()?.search.findNext(findInput.value, findOpts));
   if (e.key === 'Escape') closeFind();
 });
 
@@ -242,19 +259,25 @@ async function run(action: MenuAction): Promise<void> {
       return;
     }
     case 'reconnect': if (active && (active.status === 'disconnected' || active.status === 'error')) await active.connect(); return;
-    case 'duplicate-tab': if (active) openTab(active.session); return;
+    case 'duplicate-tab': if (active) openTab(active.session, active instanceof SftpTab ? 'sftp' : 'terminal'); return;
     case 'close-tab': if (active) closeTab(active); return;
     case 'next-tab': return cycle(1);
     case 'prev-tab': return cycle(-1);
-    case 'copy': return active?.copy();
-    case 'paste': return active?.paste();
-    case 'select-all': return active?.term.selectAll();
-    case 'clear-scrollback': return active?.term.clear();
+    case 'copy': return termTab()?.copy();
+    case 'paste': return termTab()?.paste();
+    case 'select-all': return termTab()?.term.selectAll();
+    case 'clear-scrollback': return termTab()?.term.clear();
     case 'find': return openFind();
-    case 'zoom-in': return active?.setZoom(1);
-    case 'zoom-out': return active?.setZoom(-1);
-    case 'zoom-reset': return active?.setZoom('reset');
+    case 'zoom-in': return termTab()?.setZoom(1);
+    case 'zoom-out': return termTab()?.setZoom(-1);
+    case 'zoom-reset': return termTab()?.setZoom('reset');
     case 'key-manager': await keyManagerDialog(); return;
+    case 'open-sftp': {
+      const s = active?.session.protocol === 'ssh2' ? active.session : sessions.selectedSession();
+      if (s?.protocol === 'ssh2') openSftpTab(s);
+      else await alertDialog('SFTP', 'Open an SSH2 tab, or select an SSH2 session in the session manager, first.');
+      return;
+    }
     case 'layout-tabs': return applyLayout('tabs');
     case 'layout-tile-v': return applyLayout('tile-v');
     case 'layout-tile-h': return applyLayout('tile-h');
