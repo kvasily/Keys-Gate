@@ -7,6 +7,7 @@ import { h, icon, uid } from './dom';
 
 export interface SessionManagerEvents {
   connect(session: SessionConfig): void;
+  sftp(session: SessionConfig): void;
   edit(session: SessionConfig): void;
   create(folderId: string): void;
 }
@@ -192,6 +193,7 @@ export class SessionManager {
     const items: (HTMLElement | null)[] = node.type === 'session'
       ? [
           item('Connect', () => this.events.connect(node.session)),
+          node.session.protocol === 'ssh2' ? item('Open SFTP', () => this.events.sftp(node.session)) : null,
           h('hr'),
           item('Properties...', () => this.events.edit(node.session)),
           item('Rename...', () => void this.rename(node.id)),
