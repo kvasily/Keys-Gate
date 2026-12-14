@@ -32,23 +32,3 @@ export function chooseDataDir(input: DataDirInput): DataDirChoice | null {
   return null;
 }
 
-export interface LegacyDirFs {
-  exists: (path: string) => boolean;
-  rename: (from: string, to: string) => void;
-  copy: (from: string, to: string) => void;
-}
-
-/**
- * Returns the settings folder to use, moving the folder of an install from before the app was
- * renamed into place first when the new one doesn't exist yet. Falls back to copying when the
- * folder can't be moved (for example, another program holds a file open).
- */
-export function adoptLegacyDataDir(legacy: string, current: string, fs: LegacyDirFs): string {
-  if (fs.exists(current) || !fs.exists(legacy)) return current;
-  try {
-    fs.rename(legacy, current);
-  } catch {
-    try { fs.copy(legacy, current); } catch { /* start fresh */ }
-  }
-  return current;
-}

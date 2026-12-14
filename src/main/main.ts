@@ -1,6 +1,6 @@
 import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, safeStorage, shell, type MenuItemConstructorOptions, type WebContents } from 'electron';
 import { randomUUID } from 'node:crypto';
-import { cpSync, existsSync, mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs';
 import { basename, dirname, isAbsolute, join, resolve } from 'node:path';
 import type { MenuAction } from '../shared/api';
 import type { GenerateKeyRequest, HostKeyDecision, SessionConfig, SessionTree } from '../shared/types';
@@ -37,7 +37,7 @@ import { ScriptRun } from './scriptRunner';
 import { sshCatalog } from './sshCatalog';
 import { LockPassword } from './lockPassword';
 import { checkForUpdates } from './updater';
-import { adoptLegacyDataDir, chooseDataDir } from '../shared/portable';
+import { chooseDataDir } from '../shared/portable';
 import { runSftpOp, type ScriptSftpOp } from './scriptSftp';
 import { ScriptRecorder } from '../shared/scriptRecorder';
 import { LoginStore, SettingsStore, WorkspaceStore } from './settingsStore';
@@ -58,12 +58,8 @@ import { SecretVault, mapSecrets, type VaultFile } from './vault';
 
 const APP_NAME = 'Key’s Gate';
 app.setName(APP_NAME);
-// The settings folder keeps a plain name. Settings from before the rename are moved over once.
-app.setPath('userData', adoptLegacyDataDir(join(app.getPath('appData'), 'SecureKeyRT'), join(app.getPath('appData'), 'KeysGate'), {
-  exists: existsSync,
-  rename: renameSync,
-  copy: (from, to) => cpSync(from, to, { recursive: true }),
-}));
+// The settings folder keeps a plain name rather than the display name.
+app.setPath('userData', join(app.getPath('appData'), 'KeysGate'));
 
 /** Headless command line: `keysgate --cli <command>`. No window opens. */
 const cliIndex = process.argv.indexOf('--cli');

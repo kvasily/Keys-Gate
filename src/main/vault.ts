@@ -21,8 +21,7 @@ export interface VaultFile {
 }
 
 const PREFIX = 'mp1:';
-// Fixed text from before the rename: changing it would lock existing vaults.
-const CHECK_TEXT = 'securekeyrt-master-password-check';
+const CHECK_TEXT = 'keysgate-master-password-check';
 export const DEFAULT_SCRYPT_N = 1 << 15;
 
 export function deriveKey(password: string, salt: Buffer, N = DEFAULT_SCRYPT_N): Buffer {
