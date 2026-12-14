@@ -10,6 +10,9 @@ export interface ConnectionHost {
   /** Resolves with one answer per prompt, or null if the user cancelled. */
   askCredentials(prompt: CredentialPrompt): Promise<string[] | null>;
   decryptPassword(encrypted: string): string | null;
+  /** Passphrase cache for encrypted private keys (in memory only). */
+  cachedPassphrase?(keyPath: string): string | undefined;
+  rememberPassphrase?(keyPath: string, passphrase: string): void;
   /** Looks up a saved session by id (used for jump hosts). */
   resolveSession?(id: string): SessionConfig | undefined;
   onData(connectionId: string, data: Uint8Array): void;

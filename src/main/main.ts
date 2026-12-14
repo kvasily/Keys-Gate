@@ -17,9 +17,13 @@ import { isSafeName, type TransferRequest } from '../shared/sftp';
 import type { Result } from '../shared/api';
 import { SessionLogger } from './sessionLogger';
 import { ScriptRun } from './scriptRunner';
-import { SettingsStore } from './settingsStore';
+import { LoginStore, SettingsStore } from './settingsStore';
+import { PassphraseCache } from './keyAgent';
+import { installPublicKey } from './keyInstall';
+import { PassphraseError, isPpk, publicLine, readPpk, writeOpenSshKey } from './ppk';
+import { applyLogin, type SavedLogin } from '../shared/logins';
 import { DEFAULT_LOG, expandLogPath, type AppSettings } from '../shared/productivity';
-import { buildExport, mergeSettings, parseExport, parseSshConfig, reidentify } from '../shared/importExport';
+import { buildExport, mergeLogins, mergeSettings, parseExport, parseSshConfig, reidentify } from '../shared/importExport';
 import { addFolder, listSessions } from '../shared/tree';
 
 const APP_NAME = 'SecureKeyRT';
@@ -28,6 +32,10 @@ app.setName(APP_NAME);
 let sessions: SessionStore;
 let knownHosts: KnownHostsStore;
 let settings: SettingsStore;
+let logins: LoginStore;
+const passphrases = new PassphraseCache();
+/** PuTTY key files picked in the import dialog, waiting for their passphrase. */
+const pendingPpk = new Map<string, string>();
 const loggers = new Map<string, SessionLogger>();
 const scripts = new Map<string, ScriptRun>();
 const connections = new Map<string, { conn: Connection; owner: WebContents; session: SessionConfig }>();
@@ -79,7 +87,12 @@ function hostFor(owner: WebContents): ConnectionHost {
         return null; // saved on another machine or user account: ask instead
       }
     },
-    resolveSession: (id) => listSessions(sessions.load().root).find((x) => x.id === id),
+    resolveSession: (id) => {
+      const s = listSessions(sessions.load().root).find((x) => x.id === id);
+      return s && withLogin(s);
+    },
+    cachedPassphrase: (path) => passphrases.get(path),
+    rememberPassphrase: (path, pass) => passphrases.set(path, pass),
     onData: (id, data) => {
       send('conn:data', id, data);
       loggers.get(id)?.write(data);
@@ -106,6 +119,30 @@ function hostFor(owner: WebContents): ConnectionHost {
       }
     },
   };
+}
+
+/** Fills in username, password and key from the session's saved login, if any. */
+function withLogin(session: SessionConfig): SessionConfig {
+  return applyLogin(session, logins.load());
+}
+
+/** Picks a file name in dir that is not taken yet: name, name-2, name-3... */
+function freeName(dir: string, name: string): string {
+  let candidate = join(dir, name);
+  for (let i = 2; existsSync(candidate) || existsSync(`${candidate}.pub`); i++) candidate = join(dir, `${name}-${i}`);
+  return candidate;
+}
+
+/** Converts a PuTTY key to an OpenSSH key in the app's key folder, keeping the same passphrase. */
+async function importPpk(text: string, srcName: string, destDir: string, passphrase = ''): Promise<import('../shared/types').KeyInfo> {
+  const key = await readPpk(text, passphrase);
+  mkdirSync(destDir, { recursive: true, mode: 0o700 });
+  const dest = freeName(destDir, srcName.replace(/\.ppk$/i, '') || 'putty-key');
+  writeFileSync(dest, writeOpenSshKey(key, passphrase), { mode: 0o600, flag: 'wx' });
+  writeFileSync(`${dest}.pub`, publicLine(key) + '\n', { mode: 0o644, flag: 'wx' });
+  const info = listKeys([destDir]).find((k) => k.path === dest);
+  if (!info) throw new Error('The converted key could not be read back.');
+  return info;
 }
 
 function newId(prefix: string): string {
@@ -180,7 +217,7 @@ function registerIpc(): void {
       filters: [{ name: 'SecureKeyRT export', extensions: ['json'] }],
     });
     if (r.canceled || !r.filePath) return null;
-    writeFileSync(r.filePath, JSON.stringify(buildExport(sessions.load(), settings.load()), null, 2), { mode: 0o600 });
+    writeFileSync(r.filePath, JSON.stringify(buildExport(sessions.load(), settings.load(), new Date(), logins.load()), null, 2), { mode: 0o600 });
     return r.filePath;
   }));
   ipcMain.handle('settings:import', async (e) => wrap(async () => {
@@ -191,6 +228,7 @@ function registerIpc(): void {
     const tree = sessions.load();
     const folder = addFolder(tree, tree.root.id, newId('f'), `Imported ${new Date().toISOString().slice(0, 10)}`);
     folder.children = reidentify(file.sessions.root, newId);
+    logins.save(mergeLogins(logins.load(), file.logins ?? [], folder.children, newId));
     sessions.save(tree);
     settings.save(mergeSettings(settings.load(), file.settings));
     return { sessions: listSessions(folder).length };
@@ -216,7 +254,36 @@ function registerIpc(): void {
     return { sessions: found.length, path };
   }));
   ipcMain.handle('settings:load', () => settings.load());
-  ipcMain.handle('settings:save', (_e, value: AppSettings) => settings.save(value));
+  ipcMain.handle('settings:save', (_e, value: AppSettings) => {
+    settings.save(value);
+    passphrases.setLifetime(settings.load().passphraseCacheMinutes);
+  });
+  ipcMain.handle('logins:load', () => logins.load());
+  ipcMain.handle('logins:save', (_e, value: SavedLogin[]) => logins.save(value));
+  ipcMain.handle('keys:forget-passphrases', () => { const n = passphrases.size; passphrases.clear(); return n; });
+  ipcMain.handle('keys:install', async (e, session: SessionConfig, publicKey: string) => {
+    if (session.protocol !== 'ssh2') return { ok: false, error: 'Keys can only be installed over SSH2.' };
+    const id = randomUUID();
+    const base = hostFor(e.sender);
+    return new Promise((resolve) => {
+      let conn: SshConnection;
+      const host: ConnectionHost = {
+        ...base,
+        onData: () => {},
+        onStatus: (_id, status, message) => {
+          if (status === 'connected' && conn.sftp) {
+            installPublicKey(conn.sftp, publicKey).then(
+              (r) => resolve({ ok: true, value: r }),
+              (err: Error) => resolve({ ok: false, error: err.message }),
+            ).finally(() => conn.close());
+          } else if (status === 'error') resolve({ ok: false, error: message ?? 'Could not connect.' });
+          else if (status === 'disconnected') resolve({ ok: false, error: 'The connection was closed.' });
+        },
+      };
+      conn = new SshConnection(id, { ...withLogin(session), forwards: undefined }, host, undefined, 'sftp');
+      conn.connect();
+    });
+  });
   ipcMain.handle('log:start', async (e, id: string) => {
     const entry = connections.get(id);
     if (!entry) return { ok: false, error: 'Not connected.' };
@@ -270,12 +337,31 @@ function registerIpc(): void {
   });
   ipcMain.handle('keys:import', async (e) => {
     const win = BrowserWindow.fromWebContents(e.sender)!;
-    const r = await dialog.showOpenDialog(win, { title: 'Import private key', defaultPath: sshDir(), properties: ['openFile', 'showHiddenFiles'] });
+    const r = await dialog.showOpenDialog(win, { title: 'Import private key', defaultPath: sshDir(), properties: ['openFile', 'showHiddenFiles'], filters: [{ name: 'All files', extensions: ['*'] }, { name: 'PuTTY keys', extensions: ['ppk'] }] });
     if (r.canceled) return null;
+    const src = r.filePaths[0];
     try {
-      return { key: remember(importKey(r.filePaths[0], keyDirs()[1])) };
+      const head = readFileSync(src, 'utf8').slice(0, 64 * 1024);
+      if (isPpk(head)) {
+        if (/^Encryption: none/m.test(head)) return { key: remember(await importPpk(head, basename(src), keyDirs()[1])) };
+        const token = randomUUID();
+        pendingPpk.set(token, src);
+        return { ppk: { token, name: basename(src) } };
+      }
+      return { key: remember(importKey(src, keyDirs()[1])) };
     } catch (err) {
       return { error: (err as Error).message };
+    }
+  });
+  ipcMain.handle('keys:import-ppk', async (_e, token: string, passphrase: string) => {
+    const src = pendingPpk.get(token);
+    if (!src) return { error: 'Pick the file again.' };
+    try {
+      const key = remember(await importPpk(readFileSync(src, 'utf8'), basename(src), keyDirs()[1], passphrase));
+      pendingPpk.delete(token);
+      return { key };
+    } catch (err) {
+      return { error: (err as Error).message, retry: err instanceof PassphraseError };
     }
   });
   ipcMain.on('file:reveal', (_e, path: string) => {
@@ -287,7 +373,7 @@ function registerIpc(): void {
 
   ipcMain.handle('conn:open', (e, session: SessionConfig, cols: number, rows: number) => {
     const id = randomUUID();
-    const conn = createConnection(id, session, hostFor(e.sender), { cols, rows });
+    const conn = createConnection(id, withLogin(session), hostFor(e.sender), { cols, rows });
     connections.set(id, { conn, owner: e.sender, session });
     // Start after the id has reached the renderer, so it can match the first status events.
     setImmediate(() => conn.connect());
@@ -295,7 +381,7 @@ function registerIpc(): void {
   });
   ipcMain.handle('sftp:open', (e, session: SessionConfig) => {
     const id = randomUUID();
-    const conn = new SshConnection(id, { ...session, forwards: undefined }, hostFor(e.sender), undefined, 'sftp');
+    const conn = new SshConnection(id, { ...withLogin(session), forwards: undefined }, hostFor(e.sender), undefined, 'sftp');
     connections.set(id, { conn, owner: e.sender, session });
     conn.connect();
     return id;
@@ -388,6 +474,8 @@ function buildMenu(): void {
       label: '&Tools',
       submenu: [
         { label: 'Key Manager...', accelerator: 'Alt+K', click: act('key-manager') },
+        { label: 'Saved Logins...', click: act('saved-logins') },
+        { label: 'Forget Cached Key Passphrases', click: act('forget-passphrases') },
         { label: 'Open SFTP Tab', accelerator: 'Alt+P', click: act('open-sftp') },
         { type: 'separator' },
         { label: 'Start or Stop Logging...', accelerator: 'Alt+L', click: act('toggle-logging') },
@@ -451,6 +539,8 @@ app.whenReady().then(() => {
   sessions = new SessionStore(join(data, 'sessions.json'));
   knownHosts = new KnownHostsStore(join(data, 'known_hosts.json'));
   settings = new SettingsStore(join(data, 'settings.json'));
+  logins = new LoginStore(join(data, 'logins.json'));
+  passphrases.setLifetime(settings.load().passphraseCacheMinutes);
   registerIpc();
   buildMenu();
   createWindow();

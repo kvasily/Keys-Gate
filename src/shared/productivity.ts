@@ -41,6 +41,8 @@ export interface AppSettings {
   commandSendToAll: boolean;
   terminalScheme: string;
   uiTheme: 'dark' | 'light' | 'system';
+  /** How long to remember key passphrases: minutes, 0 until the app closes, -1 never. */
+  passphraseCacheMinutes: number;
 }
 
 export const DEFAULT_SETTINGS: AppSettings = {
@@ -56,6 +58,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   commandSendToAll: false,
   terminalScheme: 'slate',
   uiTheme: 'dark',
+  passphraseCacheMinutes: 0,
 };
 
 export function normaliseSettings(raw: unknown): AppSettings {

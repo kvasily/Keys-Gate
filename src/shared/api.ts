@@ -8,6 +8,7 @@ import type { ConnectionStatus, CredentialPrompt, HostKeyDecision, HostKeyPrompt
 
 export type MenuAction =
   | 'quick-connect' | 'toggle-session-manager' | 'new-session' | 'connect-selected' | 'new-local-shell'
+  | 'saved-logins' | 'forget-passphrases'
   | 'close-tab' | 'next-tab' | 'prev-tab' | 'reconnect' | 'duplicate-tab'
   | 'copy' | 'paste' | 'select-all' | 'clear-scrollback' | 'find'
   | 'zoom-in' | 'zoom-out' | 'zoom-reset' | 'about'
@@ -25,7 +26,13 @@ export interface SkrtApi {
   listShells(): Promise<import('./types').ShellInfo[]>;
   listKeys(): Promise<{ dirs: string[]; defaultDir: string; keys: KeyInfo[] }>;
   generateKey(req: GenerateKeyRequest): Promise<{ key?: KeyInfo; error?: string }>;
-  importKey(): Promise<{ key?: KeyInfo; error?: string } | null>;
+  /** ppk: a passphrase-protected PuTTY key was picked; finish with importPpk. */
+  importKey(): Promise<{ key?: KeyInfo; error?: string; ppk?: { token: string; name: string } } | null>;
+  importPpk(token: string, passphrase: string): Promise<{ key?: KeyInfo; error?: string; retry?: boolean }>;
+  installKey(session: SessionConfig, publicKey: string): Promise<Result<{ added: boolean; path: string; note?: string }>>;
+  forgetPassphrases(): Promise<number>;
+  loadLogins(): Promise<import('./logins').SavedLogin[]>;
+  saveLogins(logins: import('./logins').SavedLogin[]): Promise<void>;
   revealFile(path: string): void;
   appInfo(): Promise<{ name: string; version: string; platform: string }>;
 

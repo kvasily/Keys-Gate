@@ -125,6 +125,8 @@ export interface SessionConfig {
   privateKeyPath?: string;
   /** Password encrypted with the OS keychain (Electron safeStorage), base64. Never plain text. */
   encryptedPassword?: string;
+  /** Saved login to take the username, password and key from (see shared/logins.ts). */
+  loginId?: string;
   keepAliveSeconds: number;
   terminal: TerminalOptions;
   serial?: SerialOptions;
