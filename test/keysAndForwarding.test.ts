@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { mkdtempSync, writeFileSync, statSync } from 'node:fs';
+import { keyPair } from './helpers/keys';
+import { mkdtempSync, readFileSync, writeFileSync, statSync } from 'node:fs';
 import { connect, createServer, type AddressInfo, type Server as NetServer, type Socket } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -24,6 +25,7 @@ describe('key store', () => {
     expect(enc.fingerprint).toBeDefined(); // from the .pub file
 
     expect(() => generateKey({ algorithm: 'ed25519', comment: '', path: join(dir, 'id_ed25519') })).toThrow(/exists/);
+
     writeFileSync(join(dir, 'notes.txt'), 'hello');
     expect(listKeys([dir, join(dir, 'missing')]).map((k) => k.type).sort()).toEqual(['ecdsa-sha2-nistp256', 'ssh-ed25519']);
 
@@ -34,8 +36,18 @@ describe('key store', () => {
     expect(describeKey(join(dir, 'notes.txt'))).toBeNull();
   });
 
+  it('always makes Ed25519 keys that can be read back (ssh2 drops a leading zero byte 1 time in 256)', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'ed-many-'));
+    let unreadable = 0;
+    for (let i = 0; i < 1500; i++) {
+      const k = generateKey({ algorithm: 'ed25519', comment: '', path: join(dir, `k${i}`) });
+      if (utils.parseKey(readFileSync(k.path)) instanceof Error) unreadable++;
+    }
+    expect(unreadable).toBe(0);
+  });
+
   it('fingerprints a public key line like OpenSSH', () => {
-    const line = utils.generateKeyPairSync('ed25519').public;
+    const line = keyPair('ed25519').public;
     expect(fingerprintOfPublicLine(line)).toMatch(/^SHA256:/);
     expect(fingerprintOfPublicLine('garbage')).toBeUndefined();
   });
@@ -79,7 +91,7 @@ async function upstream(tag: string): Promise<number> {
 }
 
 async function sshServer(onForwardIn: (client: import('ssh2').Connection, addr: string, port: number) => void): Promise<number> {
-  const hostKey = utils.generateKeyPairSync('ed25519').private;
+  const hostKey = keyPair('ed25519').private;
   const server = new Server({ hostKeys: [hostKey] }, (client) => {
     client.on('authentication', (ctx) => ctx.accept()).on('ready', () => {
       client.on('tcpip', (accept, _reject, info) => {
