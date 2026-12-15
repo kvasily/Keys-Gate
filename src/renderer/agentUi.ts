@@ -5,6 +5,8 @@ import { parseHostId } from '../shared/knownHosts';
 import type { AgentKey, KeyInfo } from '../shared/types';
 import { modal } from './dialogs';
 import { h } from './dom';
+import { vaultAssist } from './vaultAssist';
+import { sshKeyLink } from '../shared/passwordVault';
 
 const LIFETIMES: [number, string][] = [[0, 'until the app closes'], [15, '15 minutes'], [60, '1 hour'], [240, '4 hours'], [480, '8 hours'], [1440, '1 day']];
 const MODES: [AgentSettings['mode'], string][] = [
@@ -97,11 +99,12 @@ export function sshAgentDialog(): Promise<void> {
     const askPassphrase = (k: KeyInfo, error?: string) => {
       title.textContent = 'Key Passphrase';
       const pass = h('input', { type: 'password', autocomplete: 'off' });
+      const passVa = vaultAssist(pass, { kind: 'existing', title: () => `SSH key ${k.path}`, link: () => sshKeyLink(k.path) });
       const go = () => void add(k, pass.value);
       pass.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); go(); } });
       body.replaceChildren(
         h('p', {}, `Enter the passphrase for ${k.path}.`),
-        h('div', { class: 'form-grid' }, h('label', {}, 'Passphrase'), pass),
+        h('div', { class: 'form-grid' }, h('label', {}, 'Passphrase'), passVa.el),
         h('div', { class: 'field-error' }, error ?? ''));
       foot.replaceChildren(
         h('button', { class: 'btn', onclick: () => void showPick() }, 'Back'),

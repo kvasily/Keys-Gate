@@ -115,6 +115,20 @@ export function groupTree(groups: VaultGroup[]): { group: VaultGroup; depth: num
   return out;
 }
 
+/** Links for the app's own passwords. */
+export const APP_MASTER_LINK = 'app:master-password';
+export const APP_TAB_LOCK_LINK = 'app:tab-lock';
+
+/** Link from a vault entry to the SSH key file it unlocks. */
+export function sshKeyLink(path: string): string {
+  return `ssh-key:${path}`;
+}
+
+/** Link from a vault entry to the PGP key it unlocks. */
+export function pgpKeyLink(fingerprint: string): string {
+  return `pgp:${fingerprint.toUpperCase()}`;
+}
+
 // ---------- password generator ----------
 
 export interface GeneratorOptions {

@@ -3,6 +3,7 @@ import { loginUsage, type SavedLogin } from '../shared/logins';
 import type { SessionConfig } from '../shared/types';
 import { modal } from './dialogs';
 import { h, uid } from './dom';
+import { vaultAssist } from './vaultAssist';
 
 export function savedLoginsDialog(sessions: SessionConfig[]): Promise<void> {
   const api = window.kg;
@@ -55,12 +56,13 @@ export function savedLoginsDialog(sessions: SessionConfig[]): Promise<void> {
       const user = h('input', { type: 'text', value: l.username, spellcheck: 'false' });
       const pass = h('input', { type: 'password', autocomplete: 'off', placeholder: l.encryptedPassword ? '(saved, type to replace)' : 'Optional' });
       const clear = h('input', { type: 'checkbox' });
+      const passVa = vaultAssist(pass, { kind: 'new', usernameField: user, username: () => user.value.trim(), title: () => name.value.trim() || 'Saved login' });
       const key = h('input', { type: 'text', value: l.privateKeyPath ?? '', spellcheck: 'false', placeholder: 'Optional' });
       const err = h('div', { class: 'field-error' });
       body.replaceChildren(h('div', { class: 'form-grid' },
         h('label', {}, 'Name'), name,
         h('label', {}, 'Username'), user,
-        h('label', {}, 'Password'), pass,
+        h('label', {}, 'Password'), passVa.el,
         l.encryptedPassword ? h('span', {}) : null, l.encryptedPassword ? h('div', { class: 'inline' }, clear, h('span', {}, 'Forget the saved password')) : null,
         h('label', {}, 'Private key'), h('div', { class: 'inline' }, key, h('button', { type: 'button', class: 'btn', onclick: async () => { const p = await api.chooseKeyFile(); if (p) key.value = p; } }, 'Browse...')),
         h('span', {}), h('span', { class: 'muted small' }, 'The password is encrypted with your OS keychain.')), err);

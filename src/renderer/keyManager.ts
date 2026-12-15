@@ -2,6 +2,8 @@
 import type { KeyAlgorithm, KeyInfo } from '../shared/types';
 import { modal } from './dialogs';
 import { h } from './dom';
+import { vaultAssist } from './vaultAssist';
+import { sshKeyLink } from '../shared/passwordVault';
 
 const ALGORITHMS: { label: string; algorithm: KeyAlgorithm; bits?: number; file: string }[] = [
   { label: 'Ed25519 (recommended)', algorithm: 'ed25519', file: 'id_ed25519' },
@@ -88,12 +90,17 @@ export function keyManagerDialog(opts: { pick?: boolean; onInstall?: (k: KeyInfo
     const askPpkPassphrase = (token: string, name: string, p12 = false) => {
       title.textContent = p12 ? 'Import PKCS#12 Key' : 'Import PuTTY Key';
       const pass = h('input', { type: 'password', autocomplete: 'off', autofocus: true });
+      const passVa = vaultAssist(pass, { kind: 'existing', title: () => `Key ${name}` });
       const err = h('div', { class: 'field-error' });
       const convert = async () => {
         err.style.color = 'var(--muted)';
         err.textContent = 'Converting...';
         const r = await api.importPpk(token, pass.value);
-        if (r.key) return showList(r.key.path);
+        if (r.key) {
+          const id = passVa.entryId();
+          if (id) await api.pwVaultLink(id, sshKeyLink(r.key.path)); // the converted key keeps the passphrase
+          return showList(r.key.path);
+        }
         err.style.color = '';
         err.textContent = r.error ?? 'The key could not be imported.';
         if (r.retry) { pass.select(); return; }
@@ -103,7 +110,7 @@ export function keyManagerDialog(opts: { pick?: boolean; onInstall?: (k: KeyInfo
         h('p', {}, p12
           ? `${name} is protected by a password. Enter it to take out the private key and save it in OpenSSH format. The saved key uses the same password as its passphrase.`
           : `${name} is protected by a passphrase. Enter it to convert the key to OpenSSH format. The converted key keeps the same passphrase.`),
-        h('div', { class: 'form-grid' }, h('label', {}, p12 ? 'Password' : 'Passphrase'), pass),
+        h('div', { class: 'form-grid' }, h('label', {}, p12 ? 'Password' : 'Passphrase'), passVa.el),
         err);
       foot.replaceChildren(
         h('button', { class: 'btn', onclick: () => void showList() }, 'Cancel'),
@@ -118,6 +125,7 @@ export function keyManagerDialog(opts: { pick?: boolean; onInstall?: (k: KeyInfo
       const comment = h('input', { type: 'text', spellcheck: 'false', placeholder: 'e.g. you@laptop' });
       const pass = h('input', { type: 'password', autocomplete: 'new-password' });
       const pass2 = h('input', { type: 'password', autocomplete: 'new-password' });
+      const passVa = vaultAssist(pass, { kind: 'new', also: [pass2], title: () => `SSH key ${file.value.trim() || 'key'}${comment.value.trim() ? ` (${comment.value.trim()})` : ''}` });
       let lastDefault = ALGORITHMS[0].file;
       algo.onchange = () => {
         const next = ALGORITHMS[Number(algo.value)].file;
@@ -131,7 +139,7 @@ export function keyManagerDialog(opts: { pick?: boolean; onInstall?: (k: KeyInfo
           h('label', {}, 'File name'), file,
           h('span', {}, ''), h('span', { class: 'muted small' }, 'Saved in your .ssh folder, with a .pub file next to it.'),
           h('label', {}, 'Comment'), comment,
-          h('label', {}, 'Passphrase'), pass,
+          h('label', {}, 'Passphrase'), passVa.el,
           h('label', {}, 'Confirm'), pass2,
           h('span', {}, ''), h('span', { class: 'muted small' }, 'Optional but recommended. It encrypts the key file.')),
         err);
@@ -142,6 +150,8 @@ export function keyManagerDialog(opts: { pick?: boolean; onInstall?: (k: KeyInfo
         err.textContent = a.algorithm === 'rsa' ? 'Generating, this can take a few seconds...' : 'Generating...';
         const r = await api.generateKey({ algorithm: a.algorithm, bits: a.bits, comment: comment.value.trim(), passphrase: pass.value || undefined, path: file.value.trim() });
         if (r.error) { err.style.color = ''; err.textContent = r.error; return; }
+        const id = passVa.entryId();
+        if (id && r.key && pass.value) await api.pwVaultLink(id, sshKeyLink(r.key.path));
         await showList(r.key?.path);
       };
       foot.replaceChildren(

@@ -2,6 +2,8 @@
 import { alertDialog, modal } from './dialogs';
 import { h } from './dom';
 import { unlockVaultForSession } from './passwordVaultUi';
+import { vaultAssist } from './vaultAssist';
+import { APP_MASTER_LINK } from '../shared/passwordVault';
 
 const api = window.kg;
 
@@ -25,13 +27,14 @@ async function askUnlock(reason = 'Saved passwords are protected by a master pas
   for (;;) {
     const pass = await modal<string | null>((done) => {
       const input = passwordField(true);
+      const inputVa = vaultAssist(input, { kind: 'existing', title: () => 'Key’s Gate master password', link: () => APP_MASTER_LINK });
       const submit = () => done(input.value);
       return [
         h('div', { class: 'dlg-title' }, 'Unlock Saved Passwords'),
         h('div', { class: 'dlg-body' },
           h('p', {}, reason),
           h('form', { class: 'form-grid', onsubmit: (e: Event) => { e.preventDefault(); submit(); } },
-            h('label', {}, 'Master password'), input, h('button', { type: 'submit', hidden: true })),
+            h('label', {}, 'Master password'), inputVa.el, h('button', { type: 'submit', hidden: true })),
           error ? h('p', { class: 'field-error' }, error) : null,
           h('p', { class: 'muted' }, 'You can skip this; sessions will then ask for their passwords.')),
         h('div', { class: 'dlg-foot' },
@@ -52,6 +55,8 @@ export async function masterPasswordDialog(): Promise<void> {
     const current = passwordField(status.hasMaster);
     const next = passwordField(!status.hasMaster);
     const again = passwordField();
+    const currentVa = vaultAssist(current, { kind: 'existing', title: () => 'Key’s Gate master password', link: () => APP_MASTER_LINK });
+    const nextVa = vaultAssist(next, { kind: 'new', also: [again], title: () => 'Key’s Gate master password', link: () => APP_MASTER_LINK });
     const err = h('p', { class: 'field-error' });
     const fail = (msg: string) => { err.textContent = msg; };
     const save = () => {
@@ -67,8 +72,8 @@ export async function masterPasswordDialog(): Promise<void> {
           ? 'Saved passwords are encrypted with your master password. Change it here, or remove it to go back to the system keychain.'
           : 'A master password encrypts saved passwords with a key only you know, instead of the system keychain. You will be asked for it each time the app starts.'),
         h('form', { class: 'form-grid', onsubmit: (e: Event) => { e.preventDefault(); save(); } },
-          status.hasMaster ? h('label', {}, 'Current password') : null, status.hasMaster ? current : null,
-          h('label', {}, 'New password'), next,
+          status.hasMaster ? h('label', {}, 'Current password') : null, status.hasMaster ? currentVa.el : null,
+          h('label', {}, 'New password'), nextVa.el,
           h('label', {}, 'Repeat new password'), again,
           h('button', { type: 'submit', hidden: true })),
         !status.keychain && !status.hasMaster ? h('p', { class: 'muted' }, 'This computer has no system keychain, so a master password is the only way to save passwords here.') : null,

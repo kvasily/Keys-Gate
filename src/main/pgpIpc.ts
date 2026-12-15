@@ -23,7 +23,11 @@ function readPicked(token: string): Uint8Array {
   return new Uint8Array(readFileSync(path));
 }
 
-export function registerPgpIpc(ring: () => PgpKeyring, isLocked: () => boolean): void {
+/**
+ * `vaultPassphrase` gives the password vault's entry for a key (by fingerprint), so a key whose
+ * passphrase is in the vault doesn't have to be typed.
+ */
+export function registerPgpIpc(ring: () => PgpKeyring, isLocked: () => boolean, vaultPassphrase: (fingerprint: string) => string | undefined = () => undefined): void {
   ipcMain.handle('pgp:list', async () => ({ keys: await ring().list(), locked: isLocked() }));
   ipcMain.handle('pgp:generate', async (_e, req: PgpGenerateRequest) => {
     try { return { key: await ring().generate(req) }; } catch (err) { return fail(err); }
@@ -67,6 +71,16 @@ export function registerPgpIpc(ring: () => PgpKeyring, isLocked: () => boolean):
     try {
       const k = ring();
       const fromFile = !!req.fileToken;
+      if (req.signer && req.passphrase === undefined) req.passphrase = vaultPassphrase(req.signer);
+      if (req.op === 'decrypt') {
+        const given = { ...(req.passphrases ?? {}) };
+        for (const key of await k.list()) {
+          if (!key.hasPrivate || !key.passphrase || given[key.fingerprint] !== undefined) continue;
+          const p = vaultPassphrase(key.fingerprint);
+          if (p !== undefined) given[key.fingerprint] = p;
+        }
+        req.passphrases = given;
+      }
       const data: Uint8Array | string = fromFile ? readPicked(req.fileToken!) : String(req.text ?? '');
       const armor = fromFile ? !!req.armor : true;
       let out: Uint8Array | string | undefined;

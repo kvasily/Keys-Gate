@@ -3,6 +3,8 @@
 import type { PgpAlgorithm, PgpKeyInfo, PgpRunRequest, PgpRunResult, PgpSignatureInfo } from '../shared/types';
 import { modal } from './dialogs';
 import { h } from './dom';
+import { vaultAssist } from './vaultAssist';
+import { APP_MASTER_LINK, pgpKeyLink } from '../shared/passwordVault';
 
 type Op = PgpRunRequest['op'];
 
@@ -87,6 +89,7 @@ export function pgpKeyManagerDialog(): Promise<void> {
     /** Master password entry, inline because a second dialog can't open on top of this one. */
     const unlockBox = (then: () => void) => {
       const pass = h('input', { type: 'password', autocomplete: 'off' });
+      const passVa = vaultAssist(pass, { kind: 'existing', title: () => 'Key’s Gate master password', link: () => APP_MASTER_LINK });
       const err = h('span', { class: 'field-error' });
       const go = async () => {
         if (await api.unlockVault(pass.value)) return then();
@@ -96,7 +99,7 @@ export function pgpKeyManagerDialog(): Promise<void> {
       pass.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); void go(); } });
       return h('div', { class: 'pgp-unlock' },
         h('p', {}, 'Private keys are protected by your master password. Unlock it first.'),
-        h('div', { class: 'inline' }, h('label', {}, 'Master password'), pass, btn('Unlock', () => void go(), 'btn primary'), err));
+        h('div', { class: 'inline' }, h('label', {}, 'Master password'), passVa.el, btn('Unlock', () => void go(), 'btn primary'), err));
     };
 
     const importDone = (r: { added?: string[]; updated?: string[]; error?: string } | null) => {
@@ -134,12 +137,18 @@ export function pgpKeyManagerDialog(): Promise<void> {
       const expiry = h('select', {}, ...EXPIRY.map(([v, l]) => h('option', { value: v, selected: v === 730 }, l)));
       const pass = h('input', { type: 'password', autocomplete: 'new-password' });
       const pass2 = h('input', { type: 'password', autocomplete: 'new-password' });
+      const passVa = vaultAssist(pass, {
+        kind: 'new', also: [pass2], username: () => email.value.trim(),
+        title: () => `PGP key ${name.value.trim()}${email.value.trim() ? ` <${email.value.trim()}>` : ''}`.trim(),
+      });
       const err = h('div', { class: 'field-error' });
       const generate = async () => {
         if (pass.value !== pass2.value) { err.textContent = 'The passphrases do not match.'; return; }
         busy(err, algo.value.startsWith('rsa') ? 'Generating, this can take a few seconds...' : 'Generating...');
         const r = await api.pgpGenerate({ name: name.value, email: email.value, comment: comment.value, algorithm: algo.value as PgpAlgorithm, expiresDays: Number(expiry.value), passphrase: pass.value || undefined });
         if (r.error) { err.style.color = ''; err.textContent = r.error; return; }
+        const id = passVa.entryId();
+        if (id && r.key && pass.value) await api.pwVaultLink(id, pgpKeyLink(r.key.fingerprint));
         await showList(r.key?.fingerprint);
       };
       show('Generate PGP Key', [
@@ -149,7 +158,7 @@ export function pgpKeyManagerDialog(): Promise<void> {
           h('label', {}, 'Comment'), comment,
           h('label', {}, 'Type'), algo,
           h('label', {}, 'Expires'), expiry,
-          h('label', {}, 'Passphrase'), pass,
+          h('label', {}, 'Passphrase'), passVa.el,
           h('label', {}, 'Confirm'), pass2,
           h('span', {}, ''), h('span', { class: 'muted small' }, 'Recommended. Anyone with the key file and its passphrase can read your messages and sign as you.')),
         err,
@@ -209,6 +218,8 @@ export function pgpKeyManagerDialog(): Promise<void> {
       const current = h('input', { type: 'password', autocomplete: 'off', autofocus: k.passphrase });
       const next = h('input', { type: 'password', autocomplete: 'new-password', autofocus: !k.passphrase });
       const next2 = h('input', { type: 'password', autocomplete: 'new-password' });
+      const currentVa = vaultAssist(current, { kind: 'existing', title: () => `PGP key ${k.primaryUserId}`, link: () => pgpKeyLink(k.fingerprint) });
+      const nextVa = vaultAssist(next, { kind: 'new', also: [next2], title: () => `PGP key ${k.primaryUserId}` });
       const err = h('div', { class: 'field-error' });
       const save = async () => {
         if (next.value !== next2.value) { err.textContent = 'The passphrases do not match.'; return; }
@@ -217,13 +228,15 @@ export function pgpKeyManagerDialog(): Promise<void> {
         err.style.color = '';
         if (r.needPassphrase) { err.textContent = 'The current passphrase is not right.'; current.select(); return; }
         if (r.error) { err.textContent = r.error; return; }
+        const id = nextVa.entryId();
+        if (id && next.value) await api.pwVaultLink(id, pgpKeyLink(k.fingerprint));
         await showList(k.fingerprint);
         say(next.value ? 'Passphrase changed.' : 'Passphrase removed.', true);
       };
       show('Change Passphrase', [
         h('div', { class: 'form-grid' },
-          k.passphrase ? h('label', {}, 'Current passphrase') : null, k.passphrase ? current : null,
-          h('label', {}, 'New passphrase'), next,
+          k.passphrase ? h('label', {}, 'Current passphrase') : null, k.passphrase ? currentVa.el : null,
+          h('label', {}, 'New passphrase'), nextVa.el,
           h('label', {}, 'Confirm'), next2,
           h('span', {}, ''), h('span', { class: 'muted small' }, 'Leave the new passphrase empty to remove it.')),
         err,
@@ -278,8 +291,9 @@ export function pgpKeyManagerDialog(): Promise<void> {
       const passRow = h('div', { class: 'form-grid', hidden: true });
       let passFor = '';
       const passInput = h('input', { type: 'password', autocomplete: 'off' });
+      const passVa = vaultAssist(passInput, { kind: 'existing', title: () => 'PGP key', link: () => (passFor ? pgpKeyLink(passFor) : undefined) });
       const passLabel = raw('span', '');
-      passRow.append(h('label', {}, 'Passphrase'), passInput, h('span', {}, ''), passLabel);
+      passRow.append(h('label', {}, 'Passphrase'), passVa.el, h('span', {}, ''), passLabel);
 
       const output = h('textarea', { class: 'pgp-text', rows: 8, readonly: true, spellcheck: 'false', 'data-no-i18n': true, hidden: true });
       const copyOut = btn('Copy Result', async () => { await navigator.clipboard.writeText(output.value); say('Copied to the clipboard.', true); });
@@ -324,6 +338,7 @@ export function pgpKeyManagerDialog(): Promise<void> {
           passLabel.textContent = r.needPassphrase.userId;
           passInput.value = '';
           passInput.focus();
+          if (!r.needPassphrase.wrong) passVa.refresh();
           if (r.needPassphrase.wrong) err.textContent = 'That passphrase is not right.';
           return;
         }

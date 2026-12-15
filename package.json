@@ -1,6 +1,6 @@
 {
   "name": "keysgate",
-  "version": "1.0.6",
+  "version": "1.0.7",
   "description": "A free, open-source tabbed SSH and terminal client with a session manager.",
   "main": "dist/main/main.js",
   "license": "MIT",

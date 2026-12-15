@@ -99,6 +99,23 @@ export function applyVaultEntry(session: SessionConfig): SessionConfig {
   };
 }
 
+/** The password of the newest vault entry linked to `link`, when the vault is unlocked. */
+export function vaultSecretForLink(link: string): string | undefined {
+  if (!vault) return undefined;
+  const id = vault.findLinked(link);
+  const pw = id ? vault.secret(id)?.password : undefined;
+  return pw || undefined;
+}
+
+/** Links an entry to a key after the key was made with the entry's password. Best effort. */
+export async function linkVaultEntry(entryId: string | undefined, link: string): Promise<void> {
+  if (!entryId || !vault?.hasEntry(entryId)) return;
+  await vault.addLink(entryId, link).catch(() => undefined);
+}
+
+/** Group that secrets saved from other dialogs go into. */
+const APP_GROUP = 'Key\u2019s Gate';
+
 /** Resolves a reference made by applyVaultEntry; undefined when the value is not one. */
 export function readVaultRef(value: string): string | null | undefined {
   if (!value.startsWith(REF)) return undefined;
@@ -227,6 +244,17 @@ export function registerPasswordVaultIpc(deps: PasswordVaultDeps): void {
 
   /** Copies a freshly generated password (not yet saved anywhere) with the same auto-clear. */
   ipcMain.handle('pwvault:copy-text', async (_e, value: string) => { await copySecret(String(value), deps.settings().clipboardSeconds); return deps.settings().clipboardSeconds; });
+
+  /** Saves a secret from another dialog (a passphrase being set, a login) as a new entry. */
+  ipcMain.handle('pwvault:save-secret', (_e, input: VaultEntryInput, link?: string) => wrap(() => needVault().saveSecret(APP_GROUP, input, link || undefined)));
+  ipcMain.handle('pwvault:link', (_e, id: string, link: string) => wrap(() => needVault().addLink(id, link)));
+  /** The entry linked to a key or account, with its password, to fill an unlock prompt. */
+  ipcMain.handle('pwvault:find-linked', (_e, link: string) => {
+    if (!vault) return null;
+    const id = vault.findLinked(link);
+    const s = id ? vault.secret(id) : null;
+    return id && s ? { id, title: s.title, username: s.username, password: s.password } : null;
+  });
 
   // Lock after the computer has been idle for the set time, and when it locks or sleeps.
   setInterval(() => {

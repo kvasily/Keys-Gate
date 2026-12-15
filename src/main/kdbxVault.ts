@@ -34,6 +34,8 @@ export interface KdfSettings { memoryKiB: number; iterations: number; parallelis
 export const DEFAULT_KDF: KdfSettings = { memoryKiB: 64 * 1024, iterations: 3, parallelism: 2 };
 
 const STD_FIELDS = new Set(['Title', 'UserName', 'Password', 'URL', 'Notes']);
+/** Extra field on entries the app links to a key or account, one link per line. */
+export const LINK_FIELD = 'KeysGate Link';
 
 function text(v: kdbxweb.KdbxEntryField | undefined): string {
   if (v === undefined) return '';
@@ -243,6 +245,45 @@ export class KdbxVault {
   private discard(obj: kdbxweb.KdbxEntry | kdbxweb.KdbxGroup, parent: kdbxweb.KdbxGroup | undefined): void {
     if (this.inBin(parent) || !this.recycleBin) this.db.move(obj, null); // gone for good, remembered as deleted
     else this.db.remove(obj);
+  }
+
+  /** The group with this name directly under the top group, made if missing. */
+  private ensureGroup(name: string): kdbxweb.KdbxGroup {
+    const root = this.db.getDefaultGroup();
+    return root.groups.find((g) => g.name === name && g !== this.recycleBin) ?? this.db.createGroup(root, name);
+  }
+
+  /**
+   * Saves a secret the app made or was given (a key passphrase, a login) as a new entry in
+   * `groupName`, optionally linked to what it unlocks so it can be filled in later.
+   */
+  async saveSecret(groupName: string, input: VaultEntryInput, link?: string): Promise<string> {
+    const e = this.db.createEntry(this.ensureGroup(groupName));
+    this.apply(e, input);
+    if (link) e.fields.set(LINK_FIELD, link);
+    await this.save();
+    return e.uuid.id;
+  }
+
+  /** Adds a link (such as "ssh-key:/path" or "pgp:FINGERPRINT") to an entry; an entry can carry several. */
+  async addLink(id: string, link: string): Promise<void> {
+    const e = this.entry(id);
+    const links = text(e.fields.get(LINK_FIELD)).split('\n').filter(Boolean);
+    if (links.includes(link)) return;
+    e.fields.set(LINK_FIELD, [...links, link].join('\n'));
+    e.times.update();
+    await this.save();
+  }
+
+  /** The newest entry outside the recycle bin that carries this link. */
+  findLinked(link: string): string | null {
+    let best: kdbxweb.KdbxEntry | null = null;
+    for (const e of this.db.getDefaultGroup().allEntries()) {
+      if (this.inBin(e.parentGroup)) continue;
+      if (!text(e.fields.get(LINK_FIELD)).split('\n').includes(link)) continue;
+      if (!best || (e.times.lastModTime?.getTime() ?? 0) > (best.times.lastModTime?.getTime() ?? 0)) best = e;
+    }
+    return best?.uuid.id ?? null;
   }
 
   async moveEntry(id: string, groupId: string): Promise<void> {
