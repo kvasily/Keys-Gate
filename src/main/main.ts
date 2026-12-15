@@ -16,6 +16,8 @@ import { generateKey, importKey, importPkcs12, isPkcs12File, listKeys } from './
 import { Pkcs12PasswordError } from './pkcs12';
 import { BuiltinAgent } from './builtinAgent';
 import { registerAgentIpc } from './agentIpc';
+import { PgpKeyring } from './pgpKeyring';
+import { registerPgpIpc } from './pgpIpc';
 import { loadPolicy } from './policy';
 import { applySessionPolicy, sessionBlocked, stripTreePasswords } from '../shared/policy';
 import { KIOSK_ACTIONS, itemAllowed, type CustomMenuItem } from '../shared/customMenu';
@@ -156,6 +158,7 @@ function decryptSecret(enc: string): string | null {
 let vault: SecretVault;
 let lockPassword: LockPassword;
 let vaultPath: string;
+let pgpKeyring: PgpKeyring;
 
 function loadVault(): SecretVault {
   let file: VaultFile | null = null;
@@ -180,6 +183,7 @@ function setMasterPassword(current: string | null, next: string | null): { dropp
     newTree = mapSecrets(tree, convert);
     newLogins = mapSecrets(loginList, convert);
     newSettings = mapSecrets(appSettings, convert);
+    pgpKeyring.reencrypt(convert);
   });
   sessions.save(newTree);
   logins.save(newLogins);
@@ -668,6 +672,7 @@ function registerIpc(): void {
       return { error: (err as Error).message, retry: err instanceof PassphraseError || err instanceof Pkcs12PasswordError };
     }
   });
+  registerPgpIpc(() => pgpKeyring, () => vault.locked);
   registerAgentIpc(agent, {
     agentSettings: () => settings.load().agent,
     isKnownKey: (path) => knownKeyPaths.has(path),
@@ -947,6 +952,7 @@ function buildMenu(): void {
       label: '&Tools',
       submenu: [
         { label: 'Key Manager...', accelerator: 'Alt+K', click: act('key-manager') },
+        { label: 'PGP Keys...', click: act('pgp-keys') },
         { label: 'SSH Agent...', click: act('ssh-agent') },
         { label: 'Trusted Host Keys...', click: act('host-keys') },
         { label: 'Smart Card Keys...', click: act('smart-card-keys') },
@@ -1270,6 +1276,7 @@ function openStores(): void {
   workspaces = new WorkspaceStore(join(data, 'workspaces.json'));
   vaultPath = join(data, 'vault.json');
   vault = loadVault();
+  pgpKeyring = new PgpKeyring(join(data, 'pgp-keyring.json'), vault);
   lockPassword = new LockPassword(join(data, 'lock.json'));
   passphrases.setLifetime(settings.load().passphraseCacheMinutes);
 }

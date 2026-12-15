@@ -74,6 +74,8 @@ export const HELP_TOPICS: HelpTopic[] = [
     body: 'Put a file named "portable" next to the program to keep settings in a "data" folder beside it. Open Settings Folder shows where settings are kept.' },
   { id: 'larp', title: 'LARP mode', keywords: 'larp hacker matrix fun green screen movie speed slow fast',
     body: 'Choose the LARP color scheme in Appearance and a LARP Mode menu appears next to Help. It fills the window with made-up logs for fun; nothing it shows is real. Pick Slow, Normal or Fast under LARP Mode > Speed, or press 1, 2 or 3 while it runs; the choice is remembered. Press Esc to leave.', action: 'appearance' },
+  { id: 'pgp', title: 'PGP keys', keywords: 'pgp gpg gnupg openpgp encrypt decrypt sign verify signature email public key private key',
+    body: 'Tools > PGP Keys keeps your OpenPGP keys and other people\'s public keys. Generate, import, export and delete keys there, and encrypt, decrypt, sign or verify text and files. Private keys are stored encrypted, under your master password when one is set.', action: 'pgp-keys' },
   { id: 'updates', title: 'Updates', keywords: 'update upgrade new version download release',
     body: 'Check for Updates looks for a newer release and asks before downloading it.' },
 ];
