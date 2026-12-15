@@ -423,6 +423,7 @@ dialog:has(.help-search) { max-width: 680px; }
 .help-row { padding: 8px 10px; border-radius: 6px; border: 1px solid transparent; }
 .help-row.selected, .help-row:hover { background: var(--hover, rgba(255,255,255,.05)); border-color: var(--border); }
 .help-command { display: grid; grid-template-columns: 1fr auto auto; gap: 12px; align-items: center; cursor: pointer; }
+.help-cmd-desc { margin-top: 2px; }
 .help-command kbd { font-family: inherit; font-size: 11px; padding: 1px 6px; border: 1px solid var(--border); border-radius: 4px; color: var(--muted); }
 .help-title { font-weight: 600; margin-bottom: 4px; }
 .help-body { margin: 0 0 6px; line-height: 1.45; }

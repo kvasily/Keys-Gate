@@ -44,8 +44,10 @@ export function helpSearchDialog(commands: HelpCommand[], platform: string): Pro
     const commandRow = (r: Extract<HelpResult, { kind: 'command' }>) => {
       const { command } = r;
       const pick = () => done({ commandId: command.id });
-      const el = h('div', { class: 'help-row help-command', role: 'option', onclick: pick },
-        h('span', { class: 'help-cmd-label', 'data-no-i18n': true }, command.label),
+      const el = h('div', { class: 'help-row help-command', role: 'option', onclick: pick, title: command.description },
+        h('div', { 'data-no-i18n': true },
+          h('span', { class: 'help-cmd-label' }, command.label),
+          command.description ? h('div', { class: 'help-cmd-desc muted small' }, command.description) : null),
         h('span', { class: 'muted small', 'data-no-i18n': true }, command.path.join(' › ')),
         command.accelerator ? h('kbd', {}, shortcutText(command.accelerator, platform)) : null);
       return { el, pick };

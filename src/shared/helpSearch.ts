@@ -19,6 +19,8 @@ export interface HelpCommand {
   /** Menus above the item, for example ['Tools']. */
   path: string[];
   accelerator?: string;
+  /** What the command does and when to use it (already in the UI language). */
+  description?: string;
 }
 
 export type HelpResult =
@@ -126,7 +128,7 @@ export function searchHelp(query: string, commands: HelpCommand[], translate: (s
     if (score) results.push({ kind: 'topic', topic, score });
   }
   for (const command of commands) {
-    const score = scoreFields([[command.label, 4], [command.path.join(' '), 1]], terms);
+    const score = scoreFields([[command.label, 4], [command.path.join(' '), 1], [command.description ?? '', 1]], terms);
     if (score) results.push({ kind: 'command', command, score });
   }
   return results.sort((a, b) => b.score - a.score);
