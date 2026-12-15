@@ -12,6 +12,9 @@ import { allSchemes, isBuiltinScheme } from '../shared/themes';
 import { DEFAULT_PORTS, DEFAULT_RECONNECT, DEFAULT_SERIAL, PROTOCOL_LABELS, PROXY_DEFAULT_PORTS, hasHostPort, isNetworkProtocol, newSession } from '../shared/types';
 import { h, uid } from './dom';
 import { algorithmEditor } from './sshAlgoUi';
+import { vaultAssist } from './vaultAssist';
+import { tr } from './localize';
+import { sshKeyLink } from '../shared/passwordVault';
 
 const dlg = () => document.getElementById('dialog') as HTMLDialogElement;
 let queue: Promise<unknown> = Promise.resolve();
@@ -135,9 +138,18 @@ export function credentialDialog(p: CredentialPrompt): Promise<string[] | null> 
   return modal<string[] | null>((done) => {
     const inputs = p.prompts.map((q, i) =>
       h('input', { type: q.echo ? 'text' : 'password', autofocus: i === 0, spellcheck: 'false', autocomplete: 'off' }));
+    // Secret answers can come from the password vault; a key passphrase picked there is linked to
+    // the key (its path is the last line of the instructions), so it fills by itself next time.
+    const keyPath = p.title === 'Key passphrase' ? p.instructions.split('\n').pop()?.trim() : undefined;
+    const user = p.prompts.findIndex((q) => q.echo);
+    const fields = inputs.map((input, i) => p.prompts[i].echo ? input : vaultAssist(input, {
+      kind: 'existing', title: () => p.title,
+      usernameField: user >= 0 ? inputs[user] : undefined,
+      link: () => (keyPath ? sshKeyLink(keyPath) : undefined),
+    }).el);
     const submit = () => done(inputs.map((i) => i.value));
     const form = h('form', { class: 'form-grid', onsubmit: (e: Event) => { e.preventDefault(); submit(); } },
-      ...p.prompts.flatMap((q, i) => [h('label', {}, q.prompt.replace(/:\s*$/, '')), inputs[i]]),
+      ...p.prompts.flatMap((q, i) => [h('label', {}, q.prompt.replace(/:\s*$/, '')), fields[i]]),
       h('button', { type: 'submit', hidden: true }));
     return [
       h('div', { class: 'dlg-title' }, p.title),
@@ -289,6 +301,20 @@ export function sessionDialog(
       : 'Unlock or create a vault in Tools > Password Vault to pick an entry.');
     const savePw = el('input', { type: 'checkbox', checked: !!s.encryptedPassword });
     const password = el('input', { type: 'password', autocomplete: 'off', placeholder: s.encryptedPassword ? '(saved, type to replace)' : '' });
+    // Generating or picking a vault password makes the session use that vault entry, so the
+    // password is kept in one place instead of being copied into the session.
+    const passwordVa = vaultAssist(password, {
+      kind: 'new', usernameField: user, username: () => user.value.trim(),
+      title: () => name.value.trim() || [user.value.trim(), host.value.trim()].filter(Boolean).join('@') || 'Session login',
+      onEntry: (e) => {
+        if (![...vaultSel.options].some((o) => o.value === e.id)) vaultSel.append(h('option', { value: e.id, 'data-no-i18n': true }, `${e.title || '—'}${e.username ? ` (${e.username})` : ''}`));
+        vaultSel.value = e.id;
+        pickedVaultTitle = e.title;
+        password.value = '';
+        vaultNote.textContent = tr('This session now logs in with that vault entry (see Password vault above).');
+      },
+    });
+    let pickedVaultTitle: string | undefined;
 
     const answerback = el('input', { type: 'text', value: s.terminal.answerback ?? '', spellcheck: 'false', placeholder: 'No reply' });
     const encoding = el('select');
@@ -485,12 +511,13 @@ export function sessionDialog(
     const proxyUser = el('input', { type: 'text', value: px.username ?? '', spellcheck: 'false', placeholder: 'Optional. DOMAIN\\user for NTLM proxies' });
     const proxyPass = el('input', { type: 'password', autocomplete: 'off', placeholder: px.encryptedPassword ? '(saved, type to replace)' : 'Optional, saved encrypted' });
     const proxyClear = el('input', { type: 'checkbox' });
+    const proxyPassVa = vaultAssist(proxyPass, { kind: 'new', usernameField: proxyUser, username: () => proxyUser.value.trim(), title: () => `Proxy ${proxyHost.value.trim()}`.trim() });
     const proxyCmd = el('input', { type: 'text', value: px.command ?? '', spellcheck: 'false', placeholder: 'e.g. ncat --proxy-type socks5 --proxy gw:1080 %h %p' });
     const proxyRows: Record<string, HTMLElement[]> = {
       jump: [h('label', {}, 'Jump session'), jumpSel,
         h('span', {}), h('span', { class: 'muted small' }, 'This session is opened through an SSH connection to the chosen session. That session can use a jump host too, to chain several hops.')],
       server: [h('label', {}, 'Proxy server'), proxyHost, h('label', {}, 'Proxy port'), proxyPort,
-        h('label', {}, 'Proxy username'), proxyUser, h('label', {}, 'Proxy password'), proxyPass,
+        h('label', {}, 'Proxy username'), proxyUser, h('label', {}, 'Proxy password'), proxyPassVa.el,
         h('span', {}), h('div', { class: 'inline' }, proxyClear, h('span', {}, 'Forget the saved proxy password'))],
       command: [h('label', {}, 'Command'), proxyCmd,
         h('span', {}), h('span', { class: 'muted small' }, 'Runs on this computer; the session talks to it over standard input and output. %h is the host, %p the port, %r the username.')],
@@ -609,7 +636,7 @@ export function sessionDialog(
         h('span', {}), h('span', { class: 'muted small' }, 'For the Kerberos method: uses your ticket (from kinit, or your Linux or macOS login); without one it asks for your Kerberos password and keeps the ticket in memory only.'),
         h('span', {}), h('span', { class: 'muted small' }, 'For the Smart card method: the PKCS#11 library of your card middleware (such as opensc-pkcs11). The PIN is asked for each login and never saved.'),
         h('label', {}, 'Save password'), h('div', { class: 'inline' }, savePw, h('span', {}, 'Encrypted with your OS keychain')),
-        h('label', {}, 'Password'), password,
+        h('label', {}, 'Password'), passwordVa.el,
         h('label', {}, 'Agent forwarding'), h('div', { class: 'inline' }, agentFwd, h('span', {}, 'Let the server use your local SSH agent (only for servers you trust)'))),
       'Port Forwarding': h('div', {}, fwdTable,
         h('div', { class: 'form-grid', style: 'margin-top: 14px' },
@@ -792,7 +819,7 @@ export function sessionDialog(
         loginId: pr === 'ssh2' || pr === 'telnet' || pr === 'rlogin' ? loginSel.value || undefined : undefined,
         vaultEntryId: (pr === 'ssh2' || pr === 'ftp') && vaultSel.value ? vaultSel.value : undefined,
         vaultEntryTitle: (pr === 'ssh2' || pr === 'ftp') && vaultSel.value
-          ? (vaultEntries ?? []).find((e) => e.id === vaultSel.value)?.title ?? s.vaultEntryTitle
+          ? (vaultEntries ?? []).find((e) => e.id === vaultSel.value)?.title ?? pickedVaultTitle ?? s.vaultEntryTitle
           : undefined,
         keepAliveSeconds: Math.max(0, Number(keepAlive.value) || 0),
         logonScript: logonScript.value.trim() || undefined,

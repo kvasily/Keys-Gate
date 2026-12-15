@@ -3,10 +3,10 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
 import * as kdbxweb from 'kdbxweb';
-import { KdbxVault, vaultErrorMessage, type KdfSettings } from '../src/main/kdbxVault';
+import { KdbxVault, LINK_FIELD, vaultErrorMessage, type KdfSettings } from '../src/main/kdbxVault';
 import {
   generatePassword, generatorBits, groupTree, normalisePasswordVault, passwordStrength, searchEntries, sortEntries,
-  DEFAULT_GENERATOR, type VaultEntry,
+  DEFAULT_GENERATOR, pgpKeyLink, sshKeyLink, type VaultEntry,
 } from '../src/shared/passwordVault';
 
 const dir = mkdtempSync(join(tmpdir(), 'kg-kdbx-'));
@@ -114,6 +114,29 @@ describe('password vault file', () => {
     const reopened = await KdbxVault.open(path, 'pw');
     expect(reopened.secret(fromA)!.password).toBe('a');
     expect(reopened.secret(fromB)!.password).toBe('b');
+  });
+
+  it('saves secrets from other dialogs in their own group and finds them by link', async () => {
+    const path = join(dir, 'links.kdbx');
+    const v = await KdbxVault.create(path, 'pw', null, 'L', FAST);
+    const a = await v.saveSecret('Key’s Gate', { title: 'SSH key id_a', username: '', url: '', notes: '', password: 'one' }, sshKeyLink('/k/id_a'));
+    const b = await v.saveSecret('Key’s Gate', { title: 'PGP key', username: '', url: '', notes: '', password: 'two' });
+    const groups = v.snapshot().groups.filter((g) => g.name === 'Key’s Gate');
+    expect(groups).toHaveLength(1); // made once, then reused
+    expect(v.findLinked(sshKeyLink('/k/id_a'))).toBe(a);
+    expect(v.findLinked(pgpKeyLink('abcd'))).toBeNull();
+    await v.addLink(b, pgpKeyLink('abcd'));
+    await v.addLink(b, pgpKeyLink('ABCD')); // same link, not added twice
+    await v.addLink(b, sshKeyLink('/k/id_b'));
+    expect(v.findLinked(pgpKeyLink('ABCD'))).toBe(b);
+    expect(v.findLinked(sshKeyLink('/k/id_b'))).toBe(b);
+    // The link survives saving and is visible to other apps as an ordinary extra field.
+    const again = await KdbxVault.open(path, 'pw');
+    expect(again.findLinked(pgpKeyLink('abcd'))).toBe(b);
+    expect(again.snapshot().entries.find((e) => e.id === b)!.custom).toEqual([{ name: LINK_FIELD, protected: false, value: 'pgp:ABCD\nssh-key:/k/id_b' }]);
+    // A deleted entry no longer fills anything.
+    await again.deleteEntry(a);
+    expect(again.findLinked(sshKeyLink('/k/id_a'))).toBeNull();
   });
 
   it('reads entries written by kdbxweb directly, including extra fields', async () => {

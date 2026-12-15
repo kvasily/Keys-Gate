@@ -39,3 +39,23 @@ On a session's Authentication page (SSH2 and FTP), pick an entry under "Password
 the session connects, its username and password come from that entry. If the vault is locked,
 Key’s Gate offers to unlock it first; if you skip, the session asks for its password as usual.
 The session stores only the entry's ID, never the password.
+
+## From any password field
+
+Fields that ask for a password or passphrase have vault buttons next to them:
+
+- **Generate & Save** (where you choose a new secret: PGP and SSH key passphrases, session,
+  proxy and saved-login passwords, the master password and the tab lock password) makes a strong
+  random value, saves it as an entry in the vault's "Key’s Gate" group and fills the field (and
+  its "confirm" field).
+- **From Vault** fills the field from an entry you pick, with a search box.
+
+If the vault is locked, the buttons unlock it right there; if you have none yet, they offer to
+make one. Picking or generating a password on a session's Authentication page makes the session
+use that vault entry rather than keeping its own copy.
+
+Entries saved for a key are linked to it (an extra field named "KeysGate Link" holds
+`ssh-key:<path>` or `pgp:<fingerprint>`). While the vault is unlocked, a linked key unlocks by
+itself: SSH logins with an encrypted key, adding the key to the SSH agent, and signing or
+decrypting with a PGP key don't ask for the passphrase. Picking an entry with From Vault in an
+unlock prompt links it too, so it fills itself the next time.

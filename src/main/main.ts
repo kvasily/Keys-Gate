@@ -16,7 +16,8 @@ import { generateKey, importKey, importPkcs12, isPkcs12File, listKeys } from './
 import { Pkcs12PasswordError } from './pkcs12';
 import { BuiltinAgent } from './builtinAgent';
 import { registerAgentIpc } from './agentIpc';
-import { applyVaultEntry, disposePasswordVault, lockPasswordVault, readVaultRef, registerPasswordVaultIpc } from './passwordVaultIpc';
+import { applyVaultEntry, disposePasswordVault, lockPasswordVault, readVaultRef, registerPasswordVaultIpc, vaultSecretForLink } from './passwordVaultIpc';
+import { pgpKeyLink, sshKeyLink } from '../shared/passwordVault';
 import { PgpKeyring } from './pgpKeyring';
 import { registerPgpIpc } from './pgpIpc';
 import { loadPolicy } from './policy';
@@ -239,7 +240,7 @@ function hostFor(owner: WebContents): ConnectionHost {
       if (!a.addOnLogin || agent.has(key.getPublicSSH())) return;
       try { agent.add(key, { source: path, lifetimeMinutes: a.lifetimeMinutes, confirm: a.confirm }); } catch { /* key type the agent can't hold */ }
     },
-    cachedPassphrase: (path) => passphrases.get(path),
+    cachedPassphrase: (path) => passphrases.get(path) ?? vaultSecretForLink(sshKeyLink(path)),
     rememberPassphrase: (path, pass) => passphrases.set(path, pass),
     onPrintJob: (id, job) => printJob(owner, connections.get(id)?.session, job),
     onData: (id, data) => {
@@ -683,11 +684,11 @@ function registerIpc(): void {
     saveSettings: (next) => settings.save({ ...settings.load(), passwordVault: next }),
     documentsDir: () => app.getPath('documents'),
   });
-  registerPgpIpc(() => pgpKeyring, () => vault.locked);
+  registerPgpIpc(() => pgpKeyring, () => vault.locked, (fp) => vaultSecretForLink(pgpKeyLink(fp)));
   registerAgentIpc(agent, {
     agentSettings: () => settings.load().agent,
     isKnownKey: (path) => knownKeyPaths.has(path),
-    cachedPassphrase: (path) => passphrases.get(path),
+    cachedPassphrase: (path) => passphrases.get(path) ?? vaultSecretForLink(sshKeyLink(path)),
     rememberPassphrase: (path, pass) => passphrases.set(path, pass),
     knownHosts: () => knownHosts,
   });

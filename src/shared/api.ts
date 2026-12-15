@@ -93,6 +93,9 @@ export interface KgApi {
   /** Resolves to the seconds until the clipboard clears (0: it won't). */
   pwVaultCopy(id: string, field: string): Promise<Result<number>>;
   pwVaultCopyText(value: string): Promise<number>;
+  pwVaultSaveSecret(input: VaultEntryInput, link?: string): Promise<Result<string>>;
+  pwVaultLink(id: string, link: string): Promise<Result<void>>;
+  pwVaultFindLinked(link: string): Promise<{ id: string; title: string; username: string; password: string } | null>;
   onPwVaultChanged(cb: (status: PasswordVaultStatus) => void): void;
   listSerialPorts(): Promise<{ path: string; description: string }[]>;
   listShells(): Promise<import('./types').ShellInfo[]>;

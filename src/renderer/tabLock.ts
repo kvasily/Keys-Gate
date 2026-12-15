@@ -2,6 +2,8 @@
 // Unlocking takes the master password, or a lock password chosen the first time.
 import { alertDialog, modal } from './dialogs';
 import { h, icon } from './dom';
+import { vaultAssist } from './vaultAssist';
+import { APP_MASTER_LINK, APP_TAB_LOCK_LINK } from '../shared/passwordVault';
 
 const api = window.kg;
 
@@ -21,13 +23,14 @@ async function ensurePassword(): Promise<boolean> {
     const pw = await modal<string | null>((done) => {
       const a = h('input', { type: 'password', autofocus: true, autocomplete: 'off' });
       const b = h('input', { type: 'password', autocomplete: 'off' });
+      const aVa = vaultAssist(a, { kind: 'new', also: [b], title: () => 'Key’s Gate tab lock password', link: () => APP_TAB_LOCK_LINK });
       const ok = () => done(a.value === b.value ? a.value : '\u0000');
       return [
         h('div', { class: 'dlg-title' }, 'Choose a Lock Password'),
         h('div', { class: 'dlg-body' },
           h('p', {}, 'Locked tabs stay connected but hide their contents until this password is entered. (With a master password set, that unlocks them instead.)'),
           h('form', { class: 'form-grid', onsubmit: (e: Event) => { e.preventDefault(); ok(); } },
-            h('label', {}, 'Password'), a, h('label', {}, 'Repeat'), b, h('button', { type: 'submit', hidden: true })),
+            h('label', {}, 'Password'), aVa.el, h('label', {}, 'Repeat'), b, h('button', { type: 'submit', hidden: true })),
           error ? h('div', { class: 'field-error' }, error) : null),
         h('div', { class: 'dlg-foot' },
           h('button', { class: 'btn', onclick: () => done(null) }, 'Cancel'),
@@ -87,11 +90,12 @@ export class TabLocker {
     for (;;) {
       const pw = await modal<string | null>((done) => {
         const input = h('input', { type: 'password', autofocus: true, autocomplete: 'off' });
+        const inputVa = vaultAssist(input, { kind: 'existing', title: () => 'Key’s Gate tab lock password', link: () => (st.usesMaster ? APP_MASTER_LINK : APP_TAB_LOCK_LINK) });
         return [
           h('div', { class: 'dlg-title' }, 'Unlock Tabs'),
           h('div', { class: 'dlg-body' },
             h('form', { class: 'form-grid', onsubmit: (e: Event) => { e.preventDefault(); done(input.value); } },
-              h('label', {}, st.usesMaster ? 'Master password' : 'Lock password'), input, h('button', { type: 'submit', hidden: true })),
+              h('label', {}, st.usesMaster ? 'Master password' : 'Lock password'), inputVa.el, h('button', { type: 'submit', hidden: true })),
             error ? h('div', { class: 'field-error' }, error) : null),
           h('div', { class: 'dlg-foot' },
             h('button', { class: 'btn', onclick: () => done(null) }, 'Cancel'),

@@ -496,3 +496,23 @@ dialog:has(.pv-body) { max-width: 860px; }
 .pgp .pgp-sig.ok { color: var(--ok); border: 1px solid var(--ok); }
 .pgp .pgp-sig.bad { color: var(--danger); border: 1px solid var(--danger); }
 dialog:has(.pgp) { max-width: 760px; width: 760px; }
+
+/* Password vault help on password fields */
+.va-wrap { display: flex; flex-direction: column; gap: 4px; min-width: 0; flex: 1; }
+.va-row > input { flex: 1; min-width: 0; }
+.va-buttons { display: flex; gap: 4px; flex-shrink: 0; }
+.va-buttons .btn { padding: 3px 8px; font-size: 12px; }
+.va-panel { display: flex; flex-direction: column; gap: 6px; padding: 8px; border: 1px solid var(--border); border-radius: 6px; background: var(--bg); }
+.va-panel input[type='text'], .va-panel input[type='password'], .va-panel input[type='search'], .va-panel input[type='number'] {
+  padding: 4px 8px; background: var(--panel); color: var(--text); border: 1px solid var(--border); border-radius: 4px; font: inherit; min-width: 0;
+}
+.va-panel .inline > input[type='text'], .va-panel .inline > input[type='password'], .va-panel .inline > input[type='search'] { flex: 1; }
+.va-panel input[type='number'] { width: 64px; }
+.va-head { font-size: 12px; }
+.va-generated { font-family: var(--mono, monospace); }
+.va-list { display: flex; flex-direction: column; gap: 2px; max-height: 180px; overflow: auto; }
+.va-item { text-align: left; padding: 4px 8px; background: none; border: 1px solid transparent; border-radius: 4px; color: var(--text); cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.va-item:hover, .va-item:focus { background: var(--panel-2); border-color: var(--border); }
+.va-note:empty { display: none; }
+.pgp-unlock .va-wrap { flex: 1; }
+.va-panel .field-error:empty { display: none; }
