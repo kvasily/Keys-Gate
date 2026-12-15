@@ -14,6 +14,7 @@ import { h, uid } from './dom';
 import { algorithmEditor } from './sshAlgoUi';
 import { vaultAssist } from './vaultAssist';
 import { tr } from './localize';
+import { applyOptionHelp } from './optionHelp';
 import { sshKeyLink } from '../shared/passwordVault';
 
 const dlg = () => document.getElementById('dialog') as HTMLDialogElement;
@@ -34,6 +35,7 @@ export function modal<T>(build: (done: (v: T) => void) => HTMLElement[], cancelV
       };
       d.replaceChildren(...build(done));
       linkLabels(d);
+      applyOptionHelp(d);
       d.oncancel = (e) => {
         e.preventDefault();
         done(cancelValue);
@@ -444,7 +446,7 @@ export function sessionDialog(
     const redials = el('input', { type: 'number', value: mdm.redials, min: 0, max: 99 });
     const redialDelay = el('input', { type: 'number', value: mdm.redialDelay, min: 1, max: 3600 });
     const modemHangup = el('input', { type: 'checkbox', checked: mdm.hangup });
-    const row = (label: string, field: Node) => h('div', { class: 'row' }, h('label', {}, label), field);
+    const row = (label: string, field: Node, help?: string) => h('div', { class: 'row' }, h('label', { 'data-help': help }, label), field);
 
     // Local shell
     const shellPath = el('input', { type: 'text', value: s.local?.shell ?? '', spellcheck: 'false', placeholder: 'Default shell', list: 'local-shells' });
@@ -477,7 +479,7 @@ export function sessionDialog(
     const tnPrinterRows = [
       row('Printer LU', tnLu),
       row('Print to', tnOut),
-      row('Folder', tnFolder),
+      row('Folder', tnFolder, 'Print folder'),
       row('Job ends after (sec)', tnIdle),
       row('', h('span', { class: 'muted small' }, 'Mainframe applications print to this computer. A job ends when the host says so, or after this many seconds without data (0: only when the host says so).')),
     ];
@@ -519,7 +521,7 @@ export function sessionDialog(
       server: [h('label', {}, 'Proxy server'), proxyHost, h('label', {}, 'Proxy port'), proxyPort,
         h('label', {}, 'Proxy username'), proxyUser, h('label', {}, 'Proxy password'), proxyPassVa.el,
         h('span', {}), h('div', { class: 'inline' }, proxyClear, h('span', {}, 'Forget the saved proxy password'))],
-      command: [h('label', {}, 'Command'), proxyCmd,
+      command: [h('label', { 'data-help': 'Proxy › Command' }, 'Command'), proxyCmd,
         h('span', {}), h('span', { class: 'muted small' }, 'Runs on this computer; the session talks to it over standard input and output. %h is the host, %p the port, %r the username.')],
     };
     const applyProxy = () => {
@@ -573,7 +575,7 @@ export function sessionDialog(
     };
     const userRow = row('Username', user);
     const serialRows = [
-      row('Port', h('div', {}, serialPath, serialList)),
+      row('Port', h('div', {}, serialPath, serialList), 'Serial port'),
       row('Baud rate', h('div', {}, baud, baudList)),
       row('Data bits', dataBits), row('Parity', parity), row('Stop bits', stopBits), row('Flow control', flow),
       row('Enter sends', newline),
@@ -636,7 +638,7 @@ export function sessionDialog(
         h('span', {}), h('span', { class: 'muted small' }, 'For the Kerberos method: uses your ticket (from kinit, or your Linux or macOS login); without one it asks for your Kerberos password and keeps the ticket in memory only.'),
         h('span', {}), h('span', { class: 'muted small' }, 'For the Smart card method: the PKCS#11 library of your card middleware (such as opensc-pkcs11). The PIN is asked for each login and never saved.'),
         h('label', {}, 'Save password'), h('div', { class: 'inline' }, savePw, h('span', {}, 'Encrypted with your OS keychain')),
-        h('label', {}, 'Password'), passwordVa.el,
+        h('label', { 'data-help': 'Authentication › Password' }, 'Password'), passwordVa.el,
         h('label', {}, 'Agent forwarding'), h('div', { class: 'inline' }, agentFwd, h('span', {}, 'Let the server use your local SSH agent (only for servers you trust)'))),
       'Port Forwarding': h('div', {}, fwdTable,
         h('div', { class: 'form-grid', style: 'margin-top: 14px' },
@@ -649,7 +651,7 @@ export function sessionDialog(
         ...proxyRows.jump, ...proxyRows.server, ...proxyRows.command),
       Logging: h('div', { class: 'form-grid' },
         h('label', {}, 'Log automatically'), h('div', { class: 'inline' }, logAuto, h('span', {}, 'Start logging when this session connects')),
-        h('label', {}, 'File name'), logPath,
+        h('label', { 'data-help': 'Log file name' }, 'File name'), logPath,
         h('span', {}), h('span', { class: 'muted small' }, 'Relative names go in Documents/KeysGate Logs. %S session, %H host, %Y %M %D date, %h %m %s time.'),
         h('label', {}, 'Format'), logMode,
         h('label', {}, 'Timestamps'), h('div', { class: 'inline' }, logStamps, h('span', {}, 'Add the date and time to each line (plain text only)')),

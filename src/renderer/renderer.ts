@@ -11,6 +11,7 @@ import { ProductivityUi } from './productivityUi';
 import { SftpTab } from './sftpTab';
 import { TerminalTab } from './terminalTab';
 import { startLocalizing } from './localize';
+import { startOptionHelp } from './optionHelp';
 import { resolveLanguage } from '../shared/i18n';
 import { groupColor, resolveTargets, stripSecrets, workspaceSession, type WorkspaceTab } from '../shared/terminalPrefs';
 import { workspaceDialog } from './workspaceUi';
@@ -983,6 +984,7 @@ const policyReady = api.policy().then((p) => {
   document.body.classList.toggle('kiosk', kiosk);
   if (kiosk) $('empty-state').querySelector('p')!.textContent = 'Double-click a saved session to connect.';
 });
+startOptionHelp();
 void api.loadSettings().then((s) => startLocalizing(resolveLanguage(s.language, navigator.language)));
 sessionsReady = Promise.all([sessions.load(), productivity.load(), policyReady]);
 void sessionsReady.then(async () => {

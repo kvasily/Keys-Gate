@@ -86,7 +86,7 @@ export async function tftpDialog(): Promise<void> {
       h('div', { class: 'dlg-title' }, 'TFTP Server'),
       h('div', { class: 'dlg-body' },
         h('div', { class: 'form-grid' },
-          h('label', {}, 'Folder'), h('div', { class: 'inline' }, folder, browse),
+          h('label', { 'data-help': 'TFTP folder' }, 'Folder'), h('div', { class: 'inline' }, folder, browse),
           h('label', {}, 'UDP port'), portIn,
           h('label', {}, 'Listen on'), hostIn,
           h('label', {}, 'Uploads'), h('div', { class: 'inline' }, allowWrite, h('span', {}, 'Let devices upload files into the folder')),

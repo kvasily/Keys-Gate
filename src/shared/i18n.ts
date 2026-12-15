@@ -3,6 +3,7 @@
 // partial catalog is safe. Menus are translated in main; the window's text in the renderer
 // (renderer/localize.ts), which also catches text added later by dialogs.
 import { ja } from './locales/ja';
+import { jaHelp } from './locales/jaHelp';
 
 export type Language = 'en' | 'ja';
 export type LanguageSetting = 'auto' | Language;
@@ -12,7 +13,7 @@ export const LANGUAGES: { id: Language; name: string }[] = [
   { id: 'ja', name: '日本語 (Japanese)' },
 ];
 
-const CATALOGS: Record<Exclude<Language, 'en'>, Record<string, string>> = { ja };
+const CATALOGS: Record<Exclude<Language, 'en'>, Record<string, string>> = { ja: { ...ja, ...jaHelp } };
 
 /** The language to show: the setting, or for "auto" the system's locale when we have it. */
 export function resolveLanguage(setting: LanguageSetting | undefined, systemLocale: string): Language {
@@ -59,4 +60,26 @@ export function hasTranslation(lang: Exclude<Language, 'en'>, text: string): boo
 
 export function catalog(lang: Exclude<Language, 'en'>): Readonly<Record<string, string>> {
   return CATALOGS[lang];
+}
+
+const REVERSE: Partial<Record<Exclude<Language, 'en'>, Map<string, string>>> = {};
+
+/**
+ * The English text a translated string came from, or the text itself when it isn't in the
+ * catalog. Lets code that keys on English text (hover help) work after the DOM was translated.
+ */
+export function untranslate(lang: Language, text: string): string {
+  if (lang === 'en' || !text) return text;
+  let rev = REVERSE[lang];
+  if (!rev) {
+    rev = new Map();
+    for (const [en, t] of Object.entries(CATALOGS[lang])) if (!rev.has(t)) rev.set(t, en);
+    REVERSE[lang] = rev;
+  }
+  const trimmed = text.trim();
+  const hit = rev.get(trimmed);
+  if (hit !== undefined) return hit;
+  const m = /^(.*?)(\.\.\.|…|：|:)$/.exec(trimmed);
+  if (m && rev.has(m[1])) return rev.get(m[1])! + (m[2] === '：' || m[2] === ':' ? ':' : '...');
+  return text;
 }

@@ -43,6 +43,7 @@ import { LockPassword } from './lockPassword';
 import { checkForUpdates } from './updater';
 import { chooseDataDir } from '../shared/portable';
 import { cleanMenuLabel, type HelpCommand } from '../shared/helpSearch';
+import { menuHelp } from '../shared/optionHelp';
 import { LARP_SCHEME_ID } from '../shared/themes';
 import { LARP_SPEEDS, larpSpeed } from '../shared/larp';
 import { runSftpOp, type ScriptSftpOp } from './scriptSftp';
@@ -1099,6 +1100,7 @@ function buildMenu(): void {
     });
     strip(template);
   }
+  addMenuHelp(template, uiLanguage());
   localizeMenu(template, uiLanguage());
   collectHelpCommands(template);
   Menu.setApplicationMenu(Menu.buildFromTemplate(template));
@@ -1113,6 +1115,20 @@ const ROLE_LABELS: Record<string, string> = {
   undo: 'Undo', redo: 'Redo', cut: 'Cut', copy: 'Copy', paste: 'Paste', selectAll: 'Select All', togglefullscreen: 'Toggle Full Screen',
   toggleDevTools: 'Toggle Developer Tools', minimize: 'Minimize', close: 'Close', reload: 'Reload', quit: 'Exit',
 };
+
+/**
+ * Gives menu commands their description: a hover tooltip where the system shows one (macOS),
+ * and the text under each command in Help > Search Help. Runs before the labels are translated.
+ */
+function addMenuHelp(items: MenuItemConstructorOptions[], lang: Language): void {
+  for (const i of items) {
+    if (Array.isArray(i.submenu)) addMenuHelp(i.submenu as MenuItemConstructorOptions[], lang);
+    else if (i.label && !i.toolTip) {
+      const help = menuHelp(i.label);
+      if (help) i.toolTip = translate(lang, help);
+    }
+  }
+}
 
 /** Translates menu labels in place (roles without labels get one, so they translate too). */
 // ---------- help search ----------
@@ -1130,7 +1146,7 @@ function collectHelpCommands(items: MenuItemConstructorOptions[], path: string[]
       const click = i.click;
       const accelerator = typeof i.accelerator === 'string' ? i.accelerator : undefined;
       helpCommands.push({
-        command: { id: String(helpCommands.length), label, path, accelerator },
+        command: { id: String(helpCommands.length), label, path, accelerator, description: i.toolTip },
         run: () => (click as (...a: unknown[]) => void)(undefined, BrowserWindow.getFocusedWindow() ?? undefined, {}),
       });
     }
