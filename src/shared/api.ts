@@ -4,6 +4,7 @@ import type { Listing, TransferProgress, TransferRequest } from './sftp';
 import type { AppSettings } from './productivity';
 import type { IndFileOptions } from './indFile';
 import type { LaunchParse } from './launchArgs';
+import type { PasswordVaultStatus, VaultEntryInput, VaultSnapshot } from './passwordVault';
 
 export type Result<T> = { ok: true; value: T } | { ok: false; error: string };
 import type { ConnectionStatus, CredentialPrompt, HostKeyDecision, HostKeyPrompt, SessionConfig, SessionTree } from './types';
@@ -21,7 +22,7 @@ export type MenuAction =
   | 'layout-tabs' | 'layout-tile-v' | 'layout-tile-h' | 'layout-grid' | 'layout-cycle'
   | TransferAction | 'ind-file' | 'cancel-transfer' | 'send-break' | 'transfer-options' | 'toggle-hex-view'
   | 'default-session' | 'bulk-edit' | 'command-manager' | 'command-picker' | 'active-sessions' | 'focus-connect-bar'
-  | 'quick-highlight' | 'clear-highlights' | 'lock-tab' | 'lock-all' | 'master-password' | 'lock-vault' | 'pause-logging' | 'record-script' | 'register-links' | 'search-help' | 'larp-mode' | 'larp-speed-slow' | 'larp-speed-normal' | 'larp-speed-fast';
+  | 'quick-highlight' | 'clear-highlights' | 'lock-tab' | 'lock-all' | 'master-password' | 'lock-vault' | 'password-vault' | 'pause-logging' | 'record-script' | 'register-links' | 'search-help' | 'larp-mode' | 'larp-speed-slow' | 'larp-speed-normal' | 'larp-speed-fast';
 
 export type TransferAction =
   | 'zmodem-send' | 'xmodem-send' | 'xmodem-1k-send' | 'ymodem-send'
@@ -66,6 +67,31 @@ export interface KgApi {
   /** Sets, changes or (next = null) removes the master password. */
   setMasterPassword(current: string | null, next: string | null): Promise<Result<{ dropped: number }>>;
   chooseKeyFile(): Promise<string | null>;
+  // Password vault (.kdbx)
+  pwVaultStatus(): Promise<PasswordVaultStatus>;
+  pwVaultSnapshot(): Promise<VaultSnapshot | null>;
+  pwVaultChooseFile(mode: 'open' | 'create'): Promise<string | null>;
+  /** 'create' makes a new random key file where the user says. */
+  pwVaultChooseKeyFile(mode: 'open' | 'create'): Promise<Result<string | null>>;
+  pwVaultCreate(path: string, password: string, keyFile: string | null): Promise<Result<VaultSnapshot>>;
+  pwVaultOpen(path: string, password: string, keyFile: string | null): Promise<Result<VaultSnapshot>>;
+  pwVaultLock(): Promise<void>;
+  /** Locks and stops offering the last file. */
+  pwVaultForget(): Promise<void>;
+  pwVaultAddGroup(parentId: string, name: string): Promise<Result<VaultSnapshot>>;
+  pwVaultRenameGroup(id: string, name: string): Promise<Result<VaultSnapshot>>;
+  pwVaultDeleteGroup(id: string): Promise<Result<VaultSnapshot>>;
+  pwVaultAddEntry(groupId: string, input: VaultEntryInput): Promise<Result<{ id: string; snapshot: VaultSnapshot }>>;
+  pwVaultUpdateEntry(id: string, input: VaultEntryInput): Promise<Result<VaultSnapshot>>;
+  pwVaultDeleteEntry(id: string): Promise<Result<VaultSnapshot>>;
+  pwVaultMoveEntry(id: string, groupId: string): Promise<Result<VaultSnapshot>>;
+  pwVaultEmptyBin(): Promise<Result<VaultSnapshot>>;
+  pwVaultChangeKey(password: string, keyFile: string | null): Promise<Result<void>>;
+  pwVaultReveal(id: string, field?: string): Promise<Result<string>>;
+  /** Resolves to the seconds until the clipboard clears (0: it won't). */
+  pwVaultCopy(id: string, field: string): Promise<Result<number>>;
+  pwVaultCopyText(value: string): Promise<number>;
+  onPwVaultChanged(cb: (status: PasswordVaultStatus) => void): void;
   listSerialPorts(): Promise<{ path: string; description: string }[]>;
   listShells(): Promise<import('./types').ShellInfo[]>;
   lockStatus(): Promise<{ hasPassword: boolean; usesMaster: boolean }>;

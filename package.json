@@ -115,6 +115,7 @@
     "electron-updater": "^6.8.11",
     "hash-wasm": "^4.13.0",
     "iconv-lite": "^0.7.3",
+    "kdbxweb": "^2.1.1",
     "node-pty": "^1.1.0",
     "serialport": "^13.0.0",
     "ssh2": "^1.17.0",
@@ -132,5 +133,10 @@
   },
   "optionalDependencies": {
     "pkcs11js": "^2.1.7"
+  },
+  "overrides": {
+    "kdbxweb": {
+      "@xmldom/xmldom": "^0.8.15"
+    }
   }
 }

@@ -180,6 +180,8 @@ export interface SessionDialogDeps {
   /** Saved sessions, offered as jump hosts. */
   savedSessions?: SessionConfig[];
   savedLogins?: import('../shared/logins').SavedLogin[];
+  /** Password vault entries to log in with; null when the vault is locked or none is open. */
+  vaultEntries?: import('../shared/passwordVault').VaultEntry[] | null;
   /** Algorithms the SSH library supports, for the SSH page. */
   sshCatalog?: import('../shared/sshAlgorithms').AlgorithmCatalog;
 }
@@ -208,7 +210,7 @@ export function sessionDialog(
   mode: 'quick' | 'edit' | 'new' | 'default',
   deps: SessionDialogDeps,
 ): Promise<SessionDialogResult | null> {
-  const { encrypt, chooseKey, listSerial = async () => [], listShells = async () => [], savedSessions = [], savedLogins = [] } = deps;
+  const { encrypt, chooseKey, listSerial = async () => [], listShells = async () => [], savedSessions = [], savedLogins = [], vaultEntries = null } = deps;
   return modal<SessionDialogResult | null>((done) => {
     const s: SessionConfig = structuredClone(initial);
     const el = <K extends keyof HTMLElementTagNameMap>(tag: K, attrs: Record<string, string | number | boolean | undefined> = {}) =>
@@ -268,6 +270,23 @@ export function sessionDialog(
     };
     loginSel.onchange = applyLoginSel;
     applyLoginSel();
+    // Password vault entry: shown by title; the vault itself is only read when connecting.
+    const vaultSel = el('select');
+    vaultSel.append(h('option', { value: '' }, 'None'));
+    const byGroup = new Map<string, import('../shared/passwordVault').VaultEntry[]>();
+    for (const e of vaultEntries ?? []) byGroup.set(e.groupPath, [...(byGroup.get(e.groupPath) ?? []), e]);
+    for (const [group, list] of [...byGroup].sort((a, b) => a[0].localeCompare(b[0]))) {
+      const opts = list.sort((a, b) => a.title.localeCompare(b.title)).map((e) =>
+        h('option', { value: e.id, selected: e.id === s.vaultEntryId, 'data-no-i18n': true }, `${e.title || '—'}${e.username ? ` (${e.username})` : ''}`));
+      if (group) vaultSel.append(h('optgroup', { label: group, 'data-no-i18n': true }, ...opts));
+      else vaultSel.append(...opts);
+    }
+    if (s.vaultEntryId && !(vaultEntries ?? []).some((e) => e.id === s.vaultEntryId)) {
+      vaultSel.append(h('option', { value: s.vaultEntryId, selected: true, 'data-no-i18n': true }, s.vaultEntryTitle || s.vaultEntryId));
+    }
+    const vaultNote = h('span', { class: 'muted small' }, vaultEntries
+      ? 'Its username and password are used when the vault is unlocked; it takes the place of a saved login or password.'
+      : 'Unlock or create a vault in Tools > Password Vault to pick an entry.');
     const savePw = el('input', { type: 'checkbox', checked: !!s.encryptedPassword });
     const password = el('input', { type: 'password', autocomplete: 'off', placeholder: s.encryptedPassword ? '(saved, type to replace)' : '' });
 
@@ -577,6 +596,8 @@ export function sessionDialog(
       Authentication: h('div', { class: 'form-grid' },
         h('label', {}, 'Saved login'), loginSel,
         h('span', {}), loginNote,
+        h('label', {}, 'Password vault'), vaultSel,
+        h('span', {}), vaultNote,
         h('label', {}, 'Methods'), authList,
         h('label', {}, 'Private key'), h('div', { class: 'inline' }, keyPath, browse),
         h('label', {}, 'Certificate'), h('div', { class: 'inline' }, certPath, browseCert),
@@ -769,6 +790,10 @@ export function sessionDialog(
         sshAlgorithms: pr === 'ssh2' ? (algoEditor ? algoEditor.read() : s.sshAlgorithms) : undefined,
         encryptedPassword,
         loginId: pr === 'ssh2' || pr === 'telnet' || pr === 'rlogin' ? loginSel.value || undefined : undefined,
+        vaultEntryId: (pr === 'ssh2' || pr === 'ftp') && vaultSel.value ? vaultSel.value : undefined,
+        vaultEntryTitle: (pr === 'ssh2' || pr === 'ftp') && vaultSel.value
+          ? (vaultEntries ?? []).find((e) => e.id === vaultSel.value)?.title ?? s.vaultEntryTitle
+          : undefined,
         keepAliveSeconds: Math.max(0, Number(keepAlive.value) || 0),
         logonScript: logonScript.value.trim() || undefined,
         logonScriptArgs: logonScript.value.trim() && logonScriptArgs.value.trim() ? logonScriptArgs.value.trim() : undefined,

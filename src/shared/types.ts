@@ -168,6 +168,10 @@ export interface SessionConfig {
   encryptedPassword?: string;
   /** Saved login to take the username, password and key from (see shared/logins.ts). */
   loginId?: string;
+  /** Password vault entry to take the username and password from, when the vault is unlocked. */
+  vaultEntryId?: string;
+  /** That entry's title when it was picked, to show while the vault is locked. */
+  vaultEntryTitle?: string;
   keepAliveSeconds: number;
   terminal: TerminalOptions;
   serial?: SerialOptions;

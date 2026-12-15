@@ -16,6 +16,7 @@ import { generateKey, importKey, importPkcs12, isPkcs12File, listKeys } from './
 import { Pkcs12PasswordError } from './pkcs12';
 import { BuiltinAgent } from './builtinAgent';
 import { registerAgentIpc } from './agentIpc';
+import { applyVaultEntry, disposePasswordVault, lockPasswordVault, readVaultRef, registerPasswordVaultIpc } from './passwordVaultIpc';
 import { loadPolicy } from './policy';
 import { applySessionPolicy, sessionBlocked, stripTreePasswords } from '../shared/policy';
 import { KIOSK_ACTIONS, itemAllowed, type CustomMenuItem } from '../shared/customMenu';
@@ -148,6 +149,8 @@ function ask<T, P extends { requestId: string } = { requestId: string }>(owner: 
 }
 
 function decryptSecret(enc: string): string | null {
+  const fromPasswordVault = readVaultRef(enc);
+  if (fromPasswordVault !== undefined) return fromPasswordVault; // null: the password vault is locked
   return vault.decrypt(enc); // null: locked, saved on another computer, or damaged
 }
 
@@ -282,9 +285,9 @@ function hostFor(owner: WebContents): ConnectionHost {
   };
 }
 
-/** Fills in username, password and key from the session's saved login, if any. */
+/** Fills in username, password and key from the session's saved login and password vault entry, if any. */
 function withLogin(session: SessionConfig): SessionConfig {
-  return applyLogin(session, logins.load());
+  return applyVaultEntry(applyLogin(session, logins.load()));
 }
 
 /** Picks a file name in dir that is not taken yet: name, name-2, name-3... */
@@ -464,6 +467,9 @@ function registerIpc(): void {
   ipcMain.handle('settings:save', (_e, value: AppSettings) => {
     // The Default Session can hold a password too.
     const noPasswords = policy.disableSavedPasswords && value.defaultSession;
+    // The window's copy may be older than the password vault's own record of the file last opened.
+    const { lastFile, lastKeyFile } = settings.load().passwordVault;
+    value = { ...value, passwordVault: { ...value.passwordVault, lastFile, lastKeyFile } };
     settings.save(noPasswords ? { ...value, defaultSession: stripSecrets(value.defaultSession!) } : value);
     refreshTray();
     passphrases.setLifetime(settings.load().passphraseCacheMinutes);
@@ -667,6 +673,11 @@ function registerIpc(): void {
     } catch (err) {
       return { error: (err as Error).message, retry: err instanceof PassphraseError || err instanceof Pkcs12PasswordError };
     }
+  });
+  registerPasswordVaultIpc({
+    settings: () => settings.load().passwordVault,
+    saveSettings: (next) => settings.save({ ...settings.load(), passwordVault: next }),
+    documentsDir: () => app.getPath('documents'),
   });
   registerAgentIpc(agent, {
     agentSettings: () => settings.load().agent,
@@ -950,6 +961,8 @@ function buildMenu(): void {
         { label: 'SSH Agent...', click: act('ssh-agent') },
         { label: 'Trusted Host Keys...', click: act('host-keys') },
         { label: 'Smart Card Keys...', click: act('smart-card-keys') },
+        { label: 'Password Vault...', click: act('password-vault') },
+        { label: 'Lock Password Vault', click: () => lockPasswordVault() },
         { label: 'Saved Logins...', click: act('saved-logins') },
         { label: 'Default Session...', click: act('default-session') },
         { label: 'Edit Several Sessions...', click: act('bulk-edit') },
@@ -1312,6 +1325,8 @@ app.whenReady().then(() => {
   launchFromArgv(process.argv, 'command-line');
   app.on('activate', () => BrowserWindow.getAllWindows().length === 0 && createWindow());
 });
+
+app.on('will-quit', () => disposePasswordVault());
 
 app.on('window-all-closed', () => {
   if (cliMode) return;

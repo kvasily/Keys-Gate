@@ -455,3 +455,33 @@ dialog:has(.scheme-editor) { max-width: 720px; }
 .larp-speed > span { opacity: .7; margin-right: 4px; }
 .larp-speed-btn { background: none; color: inherit; border: 1px solid transparent; padding: 1px 8px; font: inherit; cursor: pointer; opacity: .7; }
 .larp-speed-btn.active { border-color: currentColor; opacity: 1; font-weight: 700; }
+
+/* Password vault */
+dialog:has(.pv-body) { max-width: 860px; }
+.pv-toolbar { display: flex; gap: 8px; align-items: center; margin-bottom: 10px; }
+.pv-search { flex: 1; padding: 5px 8px; background: var(--bg); color: var(--text); border: 1px solid var(--border); border-radius: 4px; font: inherit; }
+.pv-main { display: grid; grid-template-columns: 200px 1fr; gap: 10px; min-height: 300px; }
+.pv-side { display: flex; flex-direction: column; gap: 8px; }
+.pv-groups { display: flex; flex-direction: column; gap: 1px; overflow: auto; max-height: 50vh; border: 1px solid var(--border); border-radius: 6px; padding: 4px; background: var(--bg); flex: 1; }
+.pv-group { text-align: left; padding: 4px 8px; background: none; border: none; border-radius: 4px; color: var(--text); cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pv-group:hover { background: var(--panel-2); }
+.pv-group.active { background: var(--accent-dim); }
+.pv-group.bin { color: var(--muted); margin-top: 6px; }
+.pv-group-actions { display: flex; flex-wrap: wrap; gap: 4px; }
+.pv-entries { display: flex; flex-direction: column; gap: 6px; overflow: auto; max-height: 50vh; }
+.pv-entry { display: flex; gap: 10px; align-items: center; padding: 7px 10px; background: var(--bg); border: 1px solid var(--border); border-radius: 6px; }
+.pv-entry-main { flex: 1; min-width: 0; }
+.pv-entry-main > div { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pv-entry-actions { display: flex; gap: 4px; }
+.pv-note { min-height: 16px; margin-top: 8px; }
+.pv-meter { display: flex; align-items: center; gap: 8px; }
+.pv-meter-track { flex: 1; height: 4px; border-radius: 2px; background: var(--panel-2); overflow: hidden; }
+.pv-meter-bar { display: block; height: 100%; width: 0; background: var(--muted); transition: width 0.15s; }
+.pv-meter-bar[data-level='weak'] { background: var(--danger); }
+.pv-meter-bar[data-level='fair'] { background: var(--warn); }
+.pv-meter-bar[data-level='good'], .pv-meter-bar[data-level='strong'] { background: var(--ok); }
+.pv-keyfile { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pv-generated { flex: 1; padding: 8px; font-family: var(--mono, monospace); font-size: 15px; background: var(--bg); color: var(--text); border: 1px solid var(--border); border-radius: 4px; }
+.pv-checks { display: flex; flex-wrap: wrap; gap: 12px; }
+.pv-extras { display: flex; flex-direction: column; gap: 4px; }
+.pv-extra-name { min-width: 90px; }
