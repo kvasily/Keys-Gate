@@ -455,3 +455,14 @@ dialog:has(.scheme-editor) { max-width: 720px; }
 .larp-speed > span { opacity: .7; margin-right: 4px; }
 .larp-speed-btn { background: none; color: inherit; border: 1px solid transparent; padding: 1px 8px; font: inherit; cursor: pointer; opacity: .7; }
 .larp-speed-btn.active { border-color: currentColor; opacity: 1; font-weight: 700; }
+.pgp .pgp-text { width: 100%; box-sizing: border-box; font-family: var(--mono, monospace); font-size: 12px; margin: 6px 0; }
+.pgp .pgp-ops { display: flex; gap: 4px; margin-bottom: 8px; }
+.pgp .pgp-recipients { display: flex; flex-direction: column; gap: 4px; max-height: 140px; overflow: auto; padding: 6px 8px; background: var(--bg); border: 1px solid var(--border); border-radius: 6px; margin-bottom: 8px; }
+.pgp .pgp-recipients .inline { gap: 8px; }
+.pgp .pgp-label { font-weight: 600; margin: 4px 0; }
+.pgp .pgp-unlock { padding: 8px 10px; border: 1px solid var(--warn); border-radius: 6px; margin-bottom: 8px; }
+.pgp .pgp-pre { white-space: pre-wrap; }
+.pgp .pgp-sig { padding: 4px 8px; border-radius: 4px; margin: 4px 0; }
+.pgp .pgp-sig.ok { color: var(--ok); border: 1px solid var(--ok); }
+.pgp .pgp-sig.bad { color: var(--danger); border: 1px solid var(--danger); }
+dialog:has(.pgp) { max-width: 760px; width: 760px; }

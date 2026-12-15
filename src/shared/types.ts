@@ -333,3 +333,68 @@ export interface AgentKey {
   /** Ask before each use. */
   confirm: boolean;
 }
+
+export type PgpAlgorithm = 'curve25519' | 'rsa4096' | 'rsa3072';
+
+export interface PgpGenerateRequest {
+  name: string;
+  email: string;
+  comment?: string;
+  algorithm: PgpAlgorithm;
+  passphrase?: string;
+  /** 0 or unset: never expires. */
+  expiresDays?: number;
+}
+
+export interface PgpKeyInfo {
+  fingerprint: string;
+  keyId: string;
+  userIds: string[];
+  primaryUserId: string;
+  algorithm: string;
+  created: string;
+  expires: string | null;
+  expired: boolean;
+  revoked: boolean;
+  canEncrypt: boolean;
+  hasPrivate: boolean;
+  /** The private key has its own passphrase. */
+  passphrase: boolean;
+}
+
+export interface PgpSignatureInfo {
+  keyId: string;
+  fingerprint?: string;
+  signer?: string;
+  valid: boolean;
+  problem?: string;
+}
+
+export interface PgpRunRequest {
+  op: 'encrypt' | 'decrypt' | 'sign' | 'verify';
+  /** Text input; ignored when fileToken is given. */
+  text?: string;
+  /** A file picked with pickPgpFile. */
+  fileToken?: string;
+  /** Detached signature for verify: a picked file or pasted text. */
+  signatureToken?: string;
+  signatureText?: string;
+  recipients?: string[];
+  signer?: string;
+  /** Passphrase of the signer's key. */
+  passphrase?: string;
+  /** Passphrases by fingerprint, for decrypting. */
+  passphrases?: Record<string, string>;
+  mode?: 'cleartext' | 'detached' | 'inline';
+  /** For files: ASCII-armored output instead of binary. Text output is always armored. */
+  armor?: boolean;
+}
+
+export interface PgpRunResult {
+  text?: string;
+  savedPath?: string;
+  cancelled?: boolean;
+  signatures?: PgpSignatureInfo[];
+  error?: string;
+  needPassphrase?: { fingerprint: string; userId: string; wrong: boolean };
+}
