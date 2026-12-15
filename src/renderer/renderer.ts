@@ -3,6 +3,7 @@ import type { MenuAction } from '../shared/api';
 import { DEFAULT_PORTS, PROTOCOL_LABELS, newSession, type KeyInfo, type SessionConfig } from '../shared/types';
 import { alertDialog, chooseDialog, confirmDialog, credentialDialog, hostKeyDialog, indFileDialog, sessionDialog, textDialog, type SessionDialogDeps } from './dialogs';
 import { savedLoginsDialog } from './loginsUi';
+import { passwordVaultDialog } from './passwordVaultUi';
 import { h, icon, uid } from './dom';
 import { keyManagerDialog } from './keyManager';
 import { SessionManager } from './sessionManager';
@@ -456,7 +457,7 @@ let sshCatalogCache: import('../shared/sshAlgorithms').AlgorithmCatalog | undefi
 
 async function dialogDeps(): Promise<SessionDialogDeps> {
   sshCatalogCache ??= await api.sshAlgorithms();
-  return { encrypt: api.encryptSecret, chooseKey: api.chooseKeyFile, listSerial: api.listSerialPorts, listShells: api.listShells, savedSessions: sessions.allSessions(), savedLogins: await api.loadLogins(), sshCatalog: sshCatalogCache };
+  return { encrypt: api.encryptSecret, chooseKey: api.chooseKeyFile, listSerial: api.listSerialPorts, listShells: api.listShells, savedSessions: sessions.allSessions(), savedLogins: await api.loadLogins(), vaultEntries: (await api.pwVaultSnapshot())?.entries.filter((e) => !e.inRecycleBin) ?? null, sshCatalog: sshCatalogCache };
 }
 
 /** Puts a public key on the server of a saved SSH2 session, then offers to use the key there. */
@@ -746,6 +747,7 @@ async function runAction(action: MenuAction): Promise<void> {
     case 'ssh-agent': await sshAgentDialog(); return;
     case 'host-keys': await hostKeysDialog(); return;
     case 'saved-logins': await savedLoginsDialog(sessions.allSessions()); return;
+    case 'password-vault': await passwordVaultDialog(); return;
     case 'forget-passphrases': {
       const n = await api.forgetPassphrases();
       setStatusText(n ? `Forgot ${n} cached key passphrase${n === 1 ? '' : 's'}.` : 'No key passphrases were cached.');

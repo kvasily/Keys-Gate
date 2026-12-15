@@ -1,6 +1,6 @@
 {
   "name": "keysgate",
-  "version": "1.0.5",
+  "version": "1.0.6",
   "description": "A free, open-source tabbed SSH and terminal client with a session manager.",
   "main": "dist/main/main.js",
   "license": "MIT",
@@ -115,6 +115,7 @@
     "electron-updater": "^6.8.11",
     "hash-wasm": "^4.13.0",
     "iconv-lite": "^0.7.3",
+    "kdbxweb": "^2.1.1",
     "node-pty": "^1.1.0",
     "openpgp": "^6.3.3",
     "serialport": "^13.0.0",
@@ -133,5 +134,10 @@
   },
   "optionalDependencies": {
     "pkcs11js": "^2.1.7"
+  },
+  "overrides": {
+    "kdbxweb": {
+      "@xmldom/xmldom": "^0.8.15"
+    }
   }
 }

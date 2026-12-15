@@ -4,6 +4,7 @@ import { normaliseCommands } from './sessionTools';
 import { DEFAULT_CUSTOMIZATION, normaliseCustomization } from './customMenu';
 import { normaliseSchemes, type ColorScheme } from './themes';
 import { DEFAULT_BEHAVIOR, normaliseBehavior, type KeyMapping, type TerminalBehavior } from './terminalPrefs';
+import { DEFAULT_PASSWORD_VAULT, normalisePasswordVault, type PasswordVaultSettings } from './passwordVault';
 
 export interface LogOptions {
   auto: boolean; // start logging when the session connects
@@ -145,6 +146,8 @@ export interface AppSettings {
   customSchemes: ColorScheme[];
   /** How fast LARP Mode streams its made-up logs. */
   larpSpeed?: import('./larp').LarpSpeed;
+  /** Password vault options and the file last opened. */
+  passwordVault: PasswordVaultSettings;
 }
 
 export interface AgentSettings {
@@ -192,6 +195,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   agent: DEFAULT_AGENT,
   custom: DEFAULT_CUSTOMIZATION,
   customSchemes: [],
+  passwordVault: DEFAULT_PASSWORD_VAULT,
 };
 
 export function normaliseSettings(raw: unknown): AppSettings {
@@ -210,6 +214,7 @@ export function normaliseSettings(raw: unknown): AppSettings {
     custom: normaliseCustomization(r.custom),
     customSchemes: normaliseSchemes(r.customSchemes),
     larpSpeed: larpSpeed(r.larpSpeed),
+    passwordVault: normalisePasswordVault(r.passwordVault),
     // Older settings only had "send to all" on or off.
     commandTarget: typeof r.commandTarget === 'string' ? r.commandTarget : r.commandSendToAll ? 'all' : 'current',
   };

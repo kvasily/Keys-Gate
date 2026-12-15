@@ -32,6 +32,8 @@ export const HELP_TOPICS: HelpTopic[] = [
     body: 'The Session Manager lists saved sessions in folders. Double-click a session to connect, drag it to another folder, or right-click it to change its properties, rename, duplicate or delete it.', action: 'toggle-session-manager' },
   { id: 'auth', title: 'Passwords and public keys', keywords: 'authentication publickey private key password keyboard interactive passphrase login',
     body: 'Each session lists the sign-in methods to try in order. Pick a key file on the Authentication page, or create and manage keys in the Key Manager. Saved passwords are encrypted by your operating system.', action: 'key-manager' },
+  { id: 'password-vault', title: 'Password vault', keywords: 'password manager kdbx database vault generator entry credentials safe clipboard',
+    body: 'Tools > Password Vault keeps passwords in an encrypted .kdbx file that other password managers can open too. Add entries in groups, generate strong passwords, and copy them; a copied password clears from the clipboard after a while. Pick an entry on a session\'s Authentication page to log in with it.', action: 'password-vault' },
   { id: 'agent', title: 'SSH agent and agent forwarding', keywords: 'agent forwarding pageant ssh-agent keys cache',
     body: 'The built-in agent holds unlocked keys for the whole app. Turn on agent forwarding for a session to use those keys on the server you connect to.', action: 'ssh-agent' },
   { id: 'hostkeys', title: 'Trusted host keys', keywords: 'host key fingerprint known hosts changed warning man in the middle',

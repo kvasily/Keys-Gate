@@ -1,6 +1,7 @@
 // Master password: the unlock prompt at start-up and the set / change / remove dialog.
 import { alertDialog, modal } from './dialogs';
 import { h } from './dom';
+import { unlockVaultForSession } from './passwordVaultUi';
 
 const api = window.kg;
 
@@ -101,6 +102,7 @@ let skipped = false;
  * Asks once; after Skip the session goes on and asks for its password as usual.
  */
 export async function unlockForSession(session: import('../shared/types').SessionConfig): Promise<void> {
+  await unlockVaultForSession(session);
   const usesSecret = !!session.encryptedPassword || !!session.loginId || !!session.logonActions?.some((a) => a.encryptedSend);
   if (!usesSecret || skipped) return;
   if (!(await api.vaultStatus()).locked) return;
