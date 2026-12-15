@@ -485,3 +485,14 @@ dialog:has(.pv-body) { max-width: 860px; }
 .pv-checks { display: flex; flex-wrap: wrap; gap: 12px; }
 .pv-extras { display: flex; flex-direction: column; gap: 4px; }
 .pv-extra-name { min-width: 90px; }
+.pgp .pgp-text { width: 100%; box-sizing: border-box; font-family: var(--mono, monospace); font-size: 12px; margin: 6px 0; }
+.pgp .pgp-ops { display: flex; gap: 4px; margin-bottom: 8px; }
+.pgp .pgp-recipients { display: flex; flex-direction: column; gap: 4px; max-height: 140px; overflow: auto; padding: 6px 8px; background: var(--bg); border: 1px solid var(--border); border-radius: 6px; margin-bottom: 8px; }
+.pgp .pgp-recipients .inline { gap: 8px; }
+.pgp .pgp-label { font-weight: 600; margin: 4px 0; }
+.pgp .pgp-unlock { padding: 8px 10px; border: 1px solid var(--warn); border-radius: 6px; margin-bottom: 8px; }
+.pgp .pgp-pre { white-space: pre-wrap; }
+.pgp .pgp-sig { padding: 4px 8px; border-radius: 4px; margin: 4px 0; }
+.pgp .pgp-sig.ok { color: var(--ok); border: 1px solid var(--ok); }
+.pgp .pgp-sig.bad { color: var(--danger); border: 1px solid var(--danger); }
+dialog:has(.pgp) { max-width: 760px; width: 760px; }

@@ -1,5 +1,7 @@
 // The API the preload script exposes to the renderer as window.kg.
 import type { GenerateKeyRequest, KeyInfo } from './types';
+
+export type PgpImportResult = { added?: string[]; updated?: string[]; error?: string };
 import type { Listing, TransferProgress, TransferRequest } from './sftp';
 import type { AppSettings } from './productivity';
 import type { IndFileOptions } from './indFile';
@@ -22,7 +24,7 @@ export type MenuAction =
   | 'layout-tabs' | 'layout-tile-v' | 'layout-tile-h' | 'layout-grid' | 'layout-cycle'
   | TransferAction | 'ind-file' | 'cancel-transfer' | 'send-break' | 'transfer-options' | 'toggle-hex-view'
   | 'default-session' | 'bulk-edit' | 'command-manager' | 'command-picker' | 'active-sessions' | 'focus-connect-bar'
-  | 'quick-highlight' | 'clear-highlights' | 'lock-tab' | 'lock-all' | 'master-password' | 'lock-vault' | 'password-vault' | 'pause-logging' | 'record-script' | 'register-links' | 'search-help' | 'larp-mode' | 'larp-speed-slow' | 'larp-speed-normal' | 'larp-speed-fast';
+  | 'quick-highlight' | 'clear-highlights' | 'lock-tab' | 'lock-all' | 'master-password' | 'lock-vault' | 'password-vault' | 'pause-logging' | 'record-script' | 'register-links' | 'search-help' | 'larp-mode' | 'larp-speed-slow' | 'larp-speed-normal' | 'larp-speed-fast' | 'pgp-keys';
 
 export type TransferAction =
   | 'zmodem-send' | 'xmodem-send' | 'xmodem-1k-send' | 'ymodem-send'
@@ -111,6 +113,17 @@ export interface KgApi {
   dataDir(): Promise<{ dir: string; reason: 'default' | 'command-line' | 'environment' | 'portable'; logs: string }>;
   sshAlgorithms(): Promise<import('./sshAlgorithms').AlgorithmCatalog>;
   listKeys(): Promise<{ dirs: string[]; defaultDir: string; keys: KeyInfo[] }>;
+  pgpList(): Promise<{ keys: import('./types').PgpKeyInfo[]; locked: boolean }>;
+  pgpGenerate(req: import('./types').PgpGenerateRequest): Promise<{ key?: import('./types').PgpKeyInfo; error?: string }>;
+  pgpImportText(text: string): Promise<PgpImportResult>;
+  /** null: the user cancelled the file picker. */
+  pgpImportFile(): Promise<PgpImportResult | null>;
+  /** toFile: asks where to save it (null if cancelled); otherwise returns the armored text. */
+  pgpExport(fingerprint: string, which: 'public' | 'private', toFile: boolean): Promise<{ text?: string; savedPath?: string; error?: string } | null>;
+  pgpDelete(fingerprint: string, privateOnly: boolean): Promise<{ error?: string }>;
+  pgpChangePassphrase(fingerprint: string, current: string, next: string): Promise<{ error?: string; needPassphrase?: { wrong: boolean } }>;
+  pickPgpFile(title: string): Promise<{ token: string; name: string } | null>;
+  pgpRun(req: import('./types').PgpRunRequest): Promise<import('./types').PgpRunResult | null>;
   generateKey(req: GenerateKeyRequest): Promise<{ key?: KeyInfo; error?: string }>;
   /** ppk: a passphrase-protected PuTTY key was picked; finish with importPpk. */
   /** ppk.kind 'p12': a password-protected PKCS#12 (.pfx/.p12) file. */

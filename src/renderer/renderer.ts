@@ -21,6 +21,7 @@ import { hostKeysDialog, sshAgentDialog } from './agentUi';
 import { customizeDialog } from './customizeUi';
 import { helpSearchDialog } from './helpSearchUi';
 import { setLarpSpeed, startLarpMode } from './larpUi';
+import { pgpKeyManagerDialog } from './pgpManager';
 import type { LarpSpeed } from '../shared/larp';
 import { KIOSK_ACTIONS, itemAllowed, toolbarVisible, type CustomMenuItem, type Customization } from '../shared/customMenu';
 import { POLICY_KEYS, type Policy } from '../shared/policy';
@@ -741,6 +742,7 @@ async function runAction(action: MenuAction): Promise<void> {
       else setStatusText(r.value ? 'Sent to the printer.' : 'Printing cancelled.');
       return;
     }
+    case 'pgp-keys': return pgpKeyManagerDialog();
     case 'key-manager': await keyManagerDialog({ onInstall: (k) => void installKeyFlow(k) }); return;
     case 'ssh-agent': await sshAgentDialog(); return;
     case 'host-keys': await hostKeysDialog(); return;
