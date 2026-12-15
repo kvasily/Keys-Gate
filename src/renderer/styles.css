@@ -517,3 +517,15 @@ dialog:has(.pgp) { max-width: 760px; width: 760px; }
 .va-note:empty { display: none; }
 .pgp-unlock .va-wrap { flex: 1; }
 .va-panel .field-error:empty { display: none; }
+
+/* Help > Cisco IOS Command Help */
+dialog:has(.ios-help) { max-width: 760px; }
+.ios-controls { display: flex; gap: 8px; align-items: center; }
+.ios-controls select { flex: none; }
+.ios-results { max-height: 52vh; }
+.ios-head { display: flex; gap: 10px; align-items: baseline; justify-content: space-between; margin-bottom: 4px; }
+.ios-syntax, .ios-context code { font: 13px Consolas, "DejaVu Sans Mono", Menlo, monospace; color: var(--accent, inherit); white-space: pre-wrap; }
+.ios-mode { flex: none; font-size: 11px; padding: 1px 6px; border: 1px solid var(--border); border-radius: 4px; color: var(--muted); margin-left: 8px; }
+.ios-example { margin: 0 0 6px; padding: 6px 8px; background: var(--bg); border-radius: 4px; font: 12px Consolas, "DejaVu Sans Mono", Menlo, monospace; white-space: pre-wrap; }
+.ios-context { padding: 6px 8px; border: 1px solid var(--border); border-radius: 6px; }
+.ios-note { margin: 4px 0 0; }

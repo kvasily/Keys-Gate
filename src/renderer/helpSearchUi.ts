@@ -1,14 +1,16 @@
 // Help > Search Help: a search box over the help topics and every menu command.
 import type { MenuAction } from '../shared/api';
 import { HELP_TOPICS, searchHelp, type HelpCommand, type HelpResult } from '../shared/helpSearch';
+import { iosSyntax, searchIos } from '../shared/iosHelp';
 import { modal } from './dialogs';
 import { h } from './dom';
 import { tr } from './localize';
 
 /** What the user picked: a feature to open, a menu command to run, or nothing. */
-export type HelpPick = { action: MenuAction } | { commandId: string } | null;
+export type HelpPick = { action: MenuAction } | { commandId: string } | { ios: string } | null;
 
 const MAX_COMMANDS = 12;
+const MAX_IOS = 5;
 
 /** Shows how a shortcut is typed on this computer, e.g. CmdOrCtrl+Shift+/ as Ctrl+Shift+/. */
 export function shortcutText(accelerator: string, platform: string): string {
@@ -70,9 +72,24 @@ export function helpSearchDialog(commands: HelpCommand[], platform: string): Pro
         parts.push(h('div', { class: 'help-heading' }, q ? 'Help topics' : 'All help topics'));
         for (const t of topics) { const row = topicRow(t); rows.push(row); parts.push(row.el); }
       }
+      // Network commands, so "ospf" or "sh ip int br" find the Cisco IOS help as well.
+      const ios = q ? searchIos(q, tr).filter((r) => r.kind === 'command').slice(0, MAX_IOS) : [];
+      if (ios.length) {
+        parts.push(h('div', { class: 'help-heading' }, 'Cisco IOS commands'));
+        for (const r of ios) {
+          if (r.kind !== 'command') continue;
+          const pick = () => done({ ios: r.command.cmd });
+          const el = h('div', { class: 'help-row help-command', role: 'option', onclick: pick },
+            h('div', {},
+              h('code', { class: 'ios-syntax', 'data-no-i18n': true }, iosSyntax(r.command)),
+              h('div', { class: 'help-cmd-desc muted small' }, r.command.text)),
+            h('span', { class: 'muted small' }, 'Cisco IOS Command Help'), null);
+          rows.push({ el, pick }); parts.push(el);
+        }
+      }
       if (!parts.length) parts.push(h('p', { class: 'muted' }, 'Nothing matches. Try another word.'));
       list.replaceChildren(...parts);
-      count.textContent = q ? `${tr('Results')}: ${topics.length + cmds.length}` : '';
+      count.textContent = q ? `${tr('Results')}: ${topics.length + cmds.length + ios.length}` : '';
       selected = -1;
       if (q && rows.length) select(0);
     };

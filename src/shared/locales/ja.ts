@@ -141,6 +141,14 @@ export const ja: Record<string, string> = {
   'Ctrl+Break sends a break (Ctrl+C)': 'Ctrl+Break でブレーク (Ctrl+C) を送る',
 
   // ----- help search -----
+  // ----- Cisco IOS command help -----
+  'Look Up IOS Command': 'IOS コマンドを調べる', 'Cisco IOS Command Help': 'Cisco IOS コマンド ヘルプ', 'Look up the IOS command at the cursor': 'カーソル位置の IOS コマンドを調べる',
+  'Cisco IOS commands': 'Cisco IOS コマンド', 'Type a command or a word, for example: sh ip int br, trunk or ospf': 'コマンドや語句を入力 (例: sh ip int br、trunk、ospf)',
+  'Search commands': 'コマンドを検索', 'Mode': 'モード', 'Any mode': 'すべてのモード', 'Copied': 'コピーしました', 'Insert': '入力',
+  'Types the command at the prompt without pressing Enter, so you can fill in the rest.': 'Enter を押さずにプロンプトへコマンドを入力します。続きは自分で入力できます。',
+  'Copy Commands': 'コマンドをコピー', 'Commands': 'コマンド', 'Common tasks': 'よくある作業', 'From the terminal': '端末から',
+  'Written for this app, not taken from Cisco documentation. Commands vary between IOS releases and models; type ? at the device\'s prompt to see exactly what it accepts.': 'このアプリのために書いたもので、Cisco の資料から取ったものではありません。コマンドは IOS のリリースや機種によって異なります。機器のプロンプトで ? を入力すると、受け付けるコマンドを正確に確認できます。',
+  'Help > Cisco IOS Command Help explains commands for configuring routers and switches, with examples and step-by-step tasks such as setting up SSH or a trunk. In a terminal, Look Up IOS Command (Edit menu or right-click) explains the command at the cursor, even shortened like "sh ip int br".': '[ヘルプ] > [Cisco IOS コマンド ヘルプ] では、ルーターやスイッチの設定に使うコマンドを、例と、SSH やトランクの設定などの手順付きで説明します。端末では [IOS コマンドを調べる] ([編集] メニューまたは右クリック) で、"sh ip int br" のように省略したものでもカーソル位置のコマンドを説明します。',
   'Search Help': 'ヘルプを検索', 'Search help': 'ヘルプを検索', 'Type a keyword, for example: tunnel, log or font': 'キーワードを入力 (例: トンネル、ログ、フォント)',
   'Menu commands': 'メニュー コマンド', 'Help topics': 'ヘルプ トピック', 'All help topics': 'すべてのヘルプ トピック', 'Results': '結果',
   'Nothing matches. Try another word.': '一致するものがありません。別の言葉で試してください。',

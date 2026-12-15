@@ -935,6 +935,7 @@ function buildMenu(): void {
         { label: 'Highlight a Word...', accelerator: 'CmdOrCtrl+Shift+K', click: act('quick-highlight') },
         { label: 'Clear Quick Highlights', click: act('clear-highlights') },
         { label: 'Search the Web for Selection', accelerator: 'CmdOrCtrl+Shift+G', click: act('search-web') },
+        { label: 'Look Up IOS Command', accelerator: 'CmdOrCtrl+Shift+E', click: act('ios-lookup') },
         { type: 'separator' },
         { label: 'Clear Scrollback', click: act('clear-scrollback') },
       ],
@@ -1039,6 +1040,7 @@ function buildMenu(): void {
       label: '&Help',
       submenu: [
         { label: 'Search Help...', accelerator: 'CmdOrCtrl+Shift+/', click: act('search-help') },
+        { label: 'Cisco IOS Command Help...', click: act('ios-help') },
         { type: 'separator' },
         { label: 'Project Website', click: () => shell.openExternal('https://github.com/kvasily/Keys-Gate') },
         ...(policy.disableUpdateCheck ? [] : [{ label: 'Check for Updates...', click: () => void checkForUpdates(BrowserWindow.getFocusedWindow(), { quiet: false, portable: isPortable }) }]),

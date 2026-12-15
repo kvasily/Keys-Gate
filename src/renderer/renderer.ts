@@ -21,6 +21,8 @@ import { smartCardDialog } from './smartCardUi';
 import { hostKeysDialog, sshAgentDialog } from './agentUi';
 import { customizeDialog } from './customizeUi';
 import { helpSearchDialog } from './helpSearchUi';
+import { iosHelpDialog } from './iosHelpUi';
+import { planIosLookup } from '../shared/iosHelp';
 import { setLarpSpeed, startLarpMode } from './larpUi';
 import { pgpKeyManagerDialog } from './pgpManager';
 import type { LarpSpeed } from '../shared/larp';
@@ -157,6 +159,7 @@ function terminalMenu(t: TerminalTab, e: MouseEvent): void {
     { label: 'Select All', run: () => t.term.selectAll() },
     'sep',
     { label: 'Search the Web', disabled: !t.term.hasSelection(), run: () => void t.searchWeb() },
+    { label: 'Look Up IOS Command', run: () => void run('ios-lookup') },
     { label: 'Find...', run: () => void run('find') },
     { label: 'Clear Scrollback', run: () => t.term.clear() },
   ]);
@@ -907,10 +910,23 @@ async function runAction(action: MenuAction): Promise<void> {
       setLarpSpeed(speed); // takes effect at once if the screen is up
       return productivity.setLarpSpeed(speed);
     }
+    case 'ios-help': return openIosHelp({});
+    case 'ios-lookup': {
+      const t = termTab();
+      if (!t) return openIosHelp({});
+      const plan = planIosLookup(t.cursorLineText(), t.selectionText());
+      const text = await iosHelpDialog({ ...plan, canInsert: t.status === 'connected' });
+      if (text !== null) {
+        t.send(plan.clearLine ? `\x15${text}` : text); // Ctrl+U clears what was typed at the prompt
+        t.term.focus();
+      }
+      return;
+    }
     case 'search-help': {
       const [commands, info] = await Promise.all([api.helpCommands(), api.appInfo()]);
       const pick = await helpSearchDialog(commands, info.platform);
       if (pick && 'action' in pick) return run(pick.action);
+      if (pick && 'ios' in pick) return openIosHelp({ query: pick.ios });
       if (pick) return api.runHelpCommand(pick.commandId);
       return;
     }
@@ -924,6 +940,13 @@ async function runAction(action: MenuAction): Promise<void> {
       return alertDialog(`About ${info.name}`, `${info.name} ${info.version}. A free, open-source SSH and terminal client. Released under the MIT license.\n\nSettings folder${where}: ${data.dir}${p.kiosk ? '\n\nKiosk mode is on.' : ''}${managed}`);
     }
   }
+}
+
+/** Opens the IOS command help; a command picked there is typed into the active terminal. */
+async function openIosHelp(opts: { query?: string }): Promise<void> {
+  const t = termTab();
+  const text = await iosHelpDialog({ ...opts, canInsert: t?.status === 'connected' });
+  if (text !== null && t) { t.send(text); t.term.focus(); }
 }
 
 api.onMenu((a) => void run(a));

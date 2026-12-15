@@ -272,6 +272,12 @@ export class TerminalTab {
     return lines.join('\n');
   }
 
+  /** The text of the line the cursor is on (where a prompt and what is typed after it are). */
+  cursorLineText(): string {
+    const buf = this.term.buffer.active;
+    return buf.getLine(buf.baseY + buf.cursorY)?.translateToString(true) ?? '';
+  }
+
   selectionText(): string {
     return this.term.getSelection();
   }

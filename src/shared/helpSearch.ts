@@ -80,6 +80,8 @@ export const HELP_TOPICS: HelpTopic[] = [
     body: 'Choose the LARP color scheme in Appearance and a LARP Mode menu appears next to Help. It fills the window with made-up logs for fun; nothing it shows is real. Pick Slow, Normal or Fast under LARP Mode > Speed, or press 1, 2 or 3 while it runs; the choice is remembered. Press Esc to leave.', action: 'appearance' },
   { id: 'pgp', title: 'PGP keys', keywords: 'pgp gpg gnupg openpgp encrypt decrypt sign verify signature email public key private key',
     body: 'Tools > PGP Keys keeps your OpenPGP keys and other people\'s public keys. Generate, import, export and delete keys there, and encrypt, decrypt, sign or verify text and files. Private keys are stored encrypted, under your master password when one is set.', action: 'pgp-keys' },
+  { id: 'cisco-ios', title: 'Cisco IOS commands', keywords: 'cisco ios router switch network configure vlan trunk ospf eigrp bgp acl nat interface show running-config console',
+    body: 'Help > Cisco IOS Command Help explains commands for configuring routers and switches, with examples and step-by-step tasks such as setting up SSH or a trunk. In a terminal, Look Up IOS Command (Edit menu or right-click) explains the command at the cursor, even shortened like "sh ip int br".', action: 'ios-help' },
   { id: 'updates', title: 'Updates', keywords: 'update upgrade new version download release',
     body: 'Check for Updates looks for a newer release and asks before downloading it.' },
 ];

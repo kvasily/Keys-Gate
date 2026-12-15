@@ -4,6 +4,7 @@
 // (renderer/localize.ts), which also catches text added later by dialogs.
 import { ja } from './locales/ja';
 import { jaHelp } from './locales/jaHelp';
+import { jaIos } from './locales/jaIos';
 
 export type Language = 'en' | 'ja';
 export type LanguageSetting = 'auto' | Language;
@@ -13,7 +14,7 @@ export const LANGUAGES: { id: Language; name: string }[] = [
   { id: 'ja', name: '日本語 (Japanese)' },
 ];
 
-const CATALOGS: Record<Exclude<Language, 'en'>, Record<string, string>> = { ja: { ...ja, ...jaHelp } };
+const CATALOGS: Record<Exclude<Language, 'en'>, Record<string, string>> = { ja: { ...ja, ...jaHelp, ...jaIos } };
 
 /** The language to show: the setting, or for "auto" the system's locale when we have it. */
 export function resolveLanguage(setting: LanguageSetting | undefined, systemLocale: string): Language {
