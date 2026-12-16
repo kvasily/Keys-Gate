@@ -1044,6 +1044,7 @@ function buildMenu(): void {
       label: '&Help',
       submenu: [
         { label: 'Search Help...', accelerator: 'CmdOrCtrl+Shift+/', click: act('search-help') },
+        { label: 'Welcome Tour', click: act('welcome-tour') },
         { type: 'separator' },
         { label: 'Project Website', click: () => shell.openExternal('https://github.com/kvasily/Keys-Gate') },
         ...(policy.disableUpdateCheck ? [] : [{ label: 'Check for Updates...', click: () => { const w = BrowserWindow.getFocusedWindow(); void checkForUpdates(w, { quiet: false, portable: isPortable, extensions: (appOffered) => offerExtensionUpdates(w, appOffered) }); } }]),

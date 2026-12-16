@@ -356,4 +356,5 @@ export const jaHelp: Record<string, string> = {
   "Looks for a newer version of the app.": "アプリの新しいバージョンを確認します。",
   "Opens the folder that holds sessions and settings, for backups or troubleshooting.": "セッションと設定が入ったフォルダーを開きます。バックアップやトラブルシューティングに使います。",
   "Starts the playful hacker-movie screen effect.": "映画のハッカー風の画面演出を開始します。",
+  "A short tour of the window: the toolbar, saved sessions, tabs, the button bar and the menus. Use Back, Next or Skip Tour.": "ウィンドウの短いツアーです。ツール バー、保存したセッション、タブ、ボタン バー、メニューを紹介します。[戻る]、[次へ]、[ツアーをスキップ] で操作します。",
 };
