@@ -323,7 +323,9 @@ api.onCredentialPrompt(async (p) => {
   const t = byConnection.get(p.connectionId);
   const inline = t instanceof TerminalTab && t.session.terminal.promptsInTerminal && p.prompts.length > 0;
   if (inline) activate(t);
-  api.answerCredentials(p.requestId, inline ? await t.readPrompts(p) : await credentialDialog(p));
+  const sess = (t as { session?: SessionConfig } | undefined)?.session;
+  const ctx = sess?.host ? { protocol: sess.protocol, host: sess.host, port: sess.port, username: sess.username || undefined, sessionName: sess.name || undefined } : undefined;
+  api.answerCredentials(p.requestId, inline ? await t.readPrompts(p) : await credentialDialog(p, ctx));
 });
 
 // ---------- session dialogs ----------

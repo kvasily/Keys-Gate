@@ -1,5 +1,6 @@
 // Password vault help for any password or passphrase field: "Generate" makes a strong value,
-// saves it in the vault and fills the field; "From Vault" fills it from an entry. Everything
+// saves it in the vault and fills the field; "Save to Vault" keeps the value typed in the field,
+// labeled with where it is used; "From Vault" fills it from an entry. Everything
 // happens in a small panel under the field, because a second dialog can't open on top of the
 // one the field is in. If the vault is locked, the panel unlocks it; if there is none, it makes one.
 import { DEFAULT_GENERATOR, generatePassword, searchEntries, sortEntries, type VaultEntry } from '../shared/passwordVault';
@@ -15,6 +16,10 @@ export interface VaultAssistOptions {
   title: () => string;
   /** Username to keep with a saved entry. */
   username?: () => string;
+  /** Address to keep with a saved entry, such as "ssh://10.0.0.5:22". */
+  url?: () => string;
+  /** Where the secret is used, in words, kept in the entry's notes ("SSH login to admin@10.0.0.5"). */
+  source?: () => string;
   /** What the secret unlocks ("ssh-key:/path", "pgp:FINGERPRINT"); for 'existing', the linked entry fills the field by itself. */
   link?: () => string | undefined;
   /** Other fields that take the same value (the "confirm" box). */
@@ -116,7 +121,7 @@ export function vaultAssist(input: HTMLInputElement, o: VaultAssistOptions): Vau
     len.oninput = roll;
     const save = async () => {
       const link = o.link?.();
-      const r = await api.pwVaultSaveSecret({ title: title.value.trim() || o.title(), username: o.username?.() ?? '', url: '', notes: tr('Saved from Key’s Gate.'), password: out.value }, link);
+      const r = await api.pwVaultSaveSecret({ title: title.value.trim() || o.title(), username: o.username?.() ?? '', url: o.url?.() ?? '', notes: notesFor(), password: out.value }, link);
       if (!r.ok) { e.textContent = r.error; return; }
       set(out.value, r.value);
       o.onEntry?.({ id: r.value, title: title.value.trim(), username: o.username?.() ?? '' });
@@ -133,6 +138,48 @@ export function vaultAssist(input: HTMLInputElement, o: VaultAssistOptions): Vau
       e);
     roll();
   });
+
+  const notesFor = () => {
+    const where = o.source?.();
+    return where ? `${tr('Saved from Key’s Gate:')} ${where}` : tr('Saved from Key’s Gate.');
+  };
+
+  // Keeps what was typed in the field, with a title and username taken from where the field is.
+  const saveTyped = () => {
+    if (!input.value) { say('Type the password first, then save it.'); input.focus(); return; }
+    return withVault(() => {
+      panel.hidden = false;
+      const title = h('input', { type: 'text', value: o.title(), spellcheck: 'false', 'aria-label': 'Entry title' });
+      const user = h('input', { type: 'text', value: o.usernameField?.value.trim() || o.username?.() || '', spellcheck: 'false', 'aria-label': 'Entry username', placeholder: 'Username' });
+      const e = err();
+      const where = o.source?.();
+      const save = async () => {
+        if (!input.value) { e.textContent = tr('Type the password first, then save it.'); return; }
+        const t = title.value.trim() || o.title();
+        const username = user.value.trim();
+        const r = await api.pwVaultSaveSecret({ title: t, username, url: o.url?.() ?? '', notes: notesFor(), password: input.value }, o.link?.());
+        if (!r.ok) { e.textContent = r.error; return; }
+        entryId = r.value;
+        o.onEntry?.({ id: r.value, title: t, username });
+        close();
+        say('Saved in the vault as', t);
+      };
+      const enter = (k: KeyboardEvent) => { if (k.key === 'Enter') { k.preventDefault(); void save(); } };
+      title.addEventListener('keydown', enter);
+      user.addEventListener('keydown', enter);
+      panel.replaceChildren(
+        h('div', { class: 'va-head' }, 'Save this password in the vault'),
+        ...(where ? [h('div', { class: 'muted small' }, h('span', {}, 'Used for:'), ' ', h('span', { 'data-no-i18n': true }, where))] : []),
+        h('div', { class: 'inline' }, h('span', { class: 'muted' }, 'Save as'), title),
+        h('div', { class: 'inline' }, h('span', { class: 'muted' }, 'Username'), user),
+        h('div', { class: 'inline va-actions' },
+          h('button', { type: 'button', class: 'btn primary', onclick: () => void save() }, 'Save to Vault'),
+          h('button', { type: 'button', class: 'btn', onclick: close }, 'Cancel')),
+        e);
+      title.focus();
+      title.select();
+    });
+  };
 
   const pick = () => withVault(async () => {
     panel.hidden = false;
@@ -172,6 +219,7 @@ export function vaultAssist(input: HTMLInputElement, o: VaultAssistOptions): Vau
 
   const buttons = h('span', { class: 'va-buttons' },
     o.kind === 'new' ? h('button', { type: 'button', class: 'btn', title: 'Generate a strong password and save it in the password vault', onclick: () => void generate() }, 'Generate & Save') : null,
+    h('button', { type: 'button', class: 'btn', title: 'Save the password typed here in the password vault, labeled with where it is used', onclick: () => void saveTyped() }, 'Save to Vault'),
     h('button', { type: 'button', class: 'btn', title: 'Fill from the password vault', onclick: () => void pick() }, 'From Vault'));
   const el = h('div', { class: 'va-wrap' }, h('div', { class: 'inline va-row' }, input, buttons), panel, note);
 

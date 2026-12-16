@@ -1,6 +1,6 @@
 {
   "name": "keysgate",
-  "version": "1.0.17",
+  "version": "1.0.18",
   "description": "A free, open-source tabbed SSH and terminal client with a session manager.",
   "main": "dist/main/main.js",
   "license": "MIT",
@@ -139,6 +139,9 @@
   "overrides": {
     "kdbxweb": {
       "@xmldom/xmldom": "^0.8.15"
+    },
+    "electron-updater": {
+      "semver": "^7.8.6"
     }
   }
 }

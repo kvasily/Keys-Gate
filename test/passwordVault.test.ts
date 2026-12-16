@@ -215,3 +215,12 @@ describe('password vault helpers', () => {
     expect(normalisePasswordVault({ autoLockMinutes: -3, clipboardSeconds: 5.7, lockOnSleep: false })).toEqual({ autoLockMinutes: 10, clipboardSeconds: 5, lockOnSleep: false, lastFile: undefined, lastKeyFile: undefined });
   });
 });
+
+describe('sign-in links', () => {
+  it('names the protocol, user, server and port', async () => {
+    const { loginLink } = await import('../src/shared/passwordVault');
+    expect(loginLink('ssh', '10.67.0.29', 22, 'admin')).toBe('login:ssh://admin@10.67.0.29:22');
+    expect(loginLink('telnet', 'Router.Lab', 23)).toBe('login:telnet://router.lab:23');
+    expect(loginLink('ssh', 'h', undefined, 'u')).toBe('login:ssh://u@h');
+  });
+});

@@ -124,6 +124,12 @@ export function sshKeyLink(path: string): string {
   return `ssh-key:${path}`;
 }
 
+/** Link from a vault entry to a sign-in on a server ("login:ssh://admin@10.0.0.5:22"). */
+export function loginLink(protocol: string, host: string, port: number | undefined, username?: string): string {
+  const who = username ? `${username}@` : '';
+  return `login:${protocol}://${who}${host.toLowerCase()}${port ? `:${port}` : ''}`;
+}
+
 /** Link from a vault entry to the PGP key it unlocks. */
 export function pgpKeyLink(fingerprint: string): string {
   return `pgp:${fingerprint.toUpperCase()}`;
