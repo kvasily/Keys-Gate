@@ -34,6 +34,24 @@ export interface TerminalView {
    * first use; the extension owns its contents.
    */
   overlay(): HTMLElement;
+  /**
+   * Highlights rows of the screen (0 is the top row, as in screenLines()), for example while the
+   * pointer is over a panel row that explains them. Null removes the highlight. (API 2)
+   */
+  markLines(rows: { from: number; to: number } | null): void;
+}
+
+/** A panel in the side dock, to the right of the terminals. (API 2) */
+export interface SidePanel {
+  /** The extension owns its contents. It fills the dock below the dock's tabs. */
+  readonly body: HTMLElement;
+  readonly visible: boolean;
+  show(): void;
+  hide(): void;
+  toggle(): void;
+  setTitle(title: string): void;
+  /** Called when the panel is shown or hidden, by the extension or by the user. */
+  onVisibilityChange(fn: (visible: boolean) => void): void;
 }
 
 export interface HelpEntry {
@@ -71,6 +89,11 @@ export interface ExtensionHost {
    * terminal tab is in front.
    */
   onTerminalUpdate(fn: (t: TerminalView | null) => void): void;
+  /**
+   * The extension's panel in the side dock (one per extension; later calls return the same
+   * panel). Hidden until show() unless it was open when the app last closed. (API 2)
+   */
+  panel(title: string): SidePanel;
   /** Small per-extension settings kept between runs. */
   storage: { get<T>(key: string, fallback: T): T; set(key: string, value: unknown): void };
 }

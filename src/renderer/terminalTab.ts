@@ -291,6 +291,21 @@ export class TerminalTab {
     return this.overlayEl;
   }
 
+  private markEl: HTMLElement | null = null;
+  /** Highlights screen rows (0 is the top row) for an extension's panel; null removes it. */
+  markLines(rows: { from: number; to: number } | null): void {
+    if (!rows) { if (this.markEl) this.markEl.hidden = true; return; }
+    const screen = this.termEl.querySelector('.xterm-screen') as HTMLElement | null;
+    if (!screen || !this.term.rows) return;
+    if (!this.markEl) { this.markEl = h('div', { class: 'term-mark' }); this.termEl.append(this.markEl); }
+    const rowH = screen.clientHeight / this.term.rows;
+    const from = Math.max(0, Math.min(rows.from, this.term.rows - 1));
+    const to = Math.max(from, Math.min(rows.to, this.term.rows - 1));
+    const top = screen.getBoundingClientRect().top - this.termEl.getBoundingClientRect().top;
+    Object.assign(this.markEl.style, { top: `${top + from * rowH}px`, height: `${(to - from + 1) * rowH}px` });
+    this.markEl.hidden = false;
+  }
+
   /** The lines on screen now, top to bottom (trailing blank lines dropped). */
   screenLines(): string[] {
     const text = this.screenText();

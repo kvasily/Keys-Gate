@@ -1,5 +1,6 @@
-// The Linux Command Help dialog, also opened by Explain This Linux Command for the line at the
-// cursor, which it shows broken into its parts. The reference itself is in linuxHelp.ts.
+// The "Commands" view of the Linux panel: a searchable command reference, also opened by Explain
+// This Linux Command for the line at the cursor, which it shows broken into its parts. The
+// reference itself is in linuxHelp.ts.
 import type { ExtensionHost } from '../../../src/shared/extensionApi';
 import {
   LINUX_CATEGORIES, LINUX_COMMANDS, LINUX_TASKS, explainCommandLine, linuxSyntax, searchLinux,
@@ -13,13 +14,16 @@ export interface LinuxHelpOptions {
   explain?: string;
   /** Whether a terminal is there to type a command into. */
   canInsert?: boolean;
+  /** Puts the cursor in the search box. */
+  focus?: boolean;
 }
 
-/** Resolves to the text to type into the terminal, or null. */
-export function linuxHelpDialog(host: ExtensionHost, opts: LinuxHelpOptions = {}): Promise<string | null> {
+/** Fills `area` with the reference; `insert` types text at the prompt. */
+export function linuxHelpView(host: ExtensionHost, area: HTMLElement, opts: LinuxHelpOptions, insertText: (text: string) => void): void {
   const { h, tr } = host;
-  return host.modal<string | null>((done) => {
-    const input = h('input', { type: 'search', class: 'help-search-input', autofocus: true, spellcheck: 'false',
+  const done = (text: string | null) => { if (text !== null) insertText(text); };
+  {
+    const input = h('input', { type: 'search', class: 'help-search-input', spellcheck: 'false',
       placeholder: 'Type a command or a word, for example: tar -xzf, disk full or firewall', 'aria-label': 'Search commands' });
     input.value = opts.query ?? '';
     const catSel = h('select', { 'aria-label': 'Topic' }, h('option', { value: '' }, 'All topics'), ...LINUX_CATEGORIES.map((c) => h('option', { value: c }, c)));
@@ -127,14 +131,13 @@ export function linuxHelpDialog(host: ExtensionHost, opts: LinuxHelpOptions = {}
     });
     render();
 
-    return [
-      h('div', { class: 'dlg-title' }, 'Linux Command Help'),
-      h('div', { class: 'dlg-body help-search lx-help' },
+    area.replaceChildren(
+      h('div', { class: 'help-search lx-help' },
         breakdown,
         h('div', { class: 'lx-controls' }, input, catSel),
         count, list,
-        h('p', { class: 'muted small lx-note' }, 'Written for this app. Options differ a little between distributions and versions; "man" followed by a command name shows exactly what your system has.')),
-      h('div', { class: 'dlg-foot' }, h('button', { class: 'btn', onclick: () => done(null) }, 'Close')),
-    ];
-  }, null);
+        h('p', { class: 'muted small lx-note' }, 'Written for this app. Options differ a little between distributions and versions; "man" followed by a command name shows exactly what your system has.')));
+    area.scrollTop = 0;
+    if (opts.focus) requestAnimationFrame(() => input.focus());
+  }
 }

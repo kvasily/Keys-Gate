@@ -76,8 +76,21 @@ a { color: var(--accent); }
 .node-row .ico-session { color: var(--accent); }
 .empty-tree { color: var(--muted); padding: 12px; line-height: 1.5; }
 
-#splitter { width: 4px; cursor: col-resize; background: var(--border); }
-#splitter:hover, #splitter.dragging { background: var(--accent); }
+#splitter, #dock-splitter { width: 4px; cursor: col-resize; background: var(--border); flex: none; }
+#splitter:hover, #splitter.dragging, #dock-splitter:hover, #dock-splitter.dragging { background: var(--accent); }
+#dock-splitter[hidden], #side-dock[hidden] { display: none; }
+
+/* Side dock: panels that extensions show beside the terminals */
+#side-dock { width: 420px; min-width: 260px; max-width: 70vw; display: flex; flex-direction: column; background: var(--panel); min-height: 0; flex: none; }
+.dock-head { display: flex; align-items: center; gap: 4px; padding: 0 4px 0 0; border-bottom: 1px solid var(--border); min-height: 32px; }
+.dock-tabs { display: flex; flex: 1; min-width: 0; overflow-x: auto; }
+.dock-tab { border: none; background: none; color: var(--muted); padding: 0 12px; height: 32px; cursor: pointer; font: inherit; font-weight: 600; white-space: nowrap; }
+.dock-tab:hover { color: var(--text); }
+.dock-tab.active { color: var(--text); box-shadow: inset 0 -2px 0 var(--accent); }
+.dock-body { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.dock-panel { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
+.dock-panel[hidden] { display: none; }
+.term-mark { position: absolute; left: 0; right: 0; pointer-events: none; z-index: 4; background: color-mix(in srgb, var(--accent) 22%, transparent); box-shadow: inset 3px 0 0 var(--accent); }
 
 /* Workspace and tabs */
 #workspace { flex: 1; display: flex; flex-direction: column; min-width: 0; position: relative; }
@@ -537,3 +550,13 @@ dialog.dlg-nudge { animation: dlg-nudge .3s ease; }
 @media (prefers-reduced-motion: reduce) { dialog.dlg-nudge { animation: none; outline: 2px solid var(--accent); } }
 .tb-btn.tb-more { padding: 0 4px; margin-left: -6px; }
 .tb-btn.tb-more svg { width: 12px; height: 12px; }
+
+/* Extension panels in the side dock (see extensions/shared/panel.ts) */
+.ext-panel-nav { display: flex; gap: 4px; padding: 8px 10px 0; flex: none; }
+.ext-panel-navbtn { border: 1px solid var(--border); background: var(--bg); color: var(--muted); border-radius: 14px; padding: 3px 12px; cursor: pointer; font: inherit; }
+.ext-panel-navbtn:hover { color: var(--text); }
+.ext-panel-navbtn.active { background: var(--accent-dim); border-color: var(--accent); color: var(--text); }
+.ext-panel-view { flex: 1; min-height: 0; overflow: auto; padding: 8px 10px 10px; display: flex; flex-direction: column; gap: 8px; }
+.ext-panel-view[hidden] { display: none; }
+.ext-panel-view .help-results { max-height: none; overflow: visible; }
+.ext-panel-view .help-search-input { font-size: 13px; padding: 6px 8px; }

@@ -490,4 +490,5 @@ export const ja: Record<string, string> = {
   'Generate a strong password and save it in the password vault': '強力なパスワードを生成して、パスワード保管庫に保存します',
   'From Vault': '保管庫から',
   'This session now logs in with that vault entry (see Password vault above).': 'このセッションは、その保管庫エントリでログインするようになりました (上の [パスワード保管庫] を参照)。',
+  'Close the panel': 'パネルを閉じる', 'Help panel': 'ヘルプ パネル',
 };
