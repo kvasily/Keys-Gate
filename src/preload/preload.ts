@@ -145,6 +145,11 @@ const api: KgApi = {
   onLaunch: (cb) => void ipcRenderer.on('launch', (_e, p) => cb(p)),
   registerLinkHandler: () => ipcRenderer.invoke('links:register'),
   onMenu: (cb) => void ipcRenderer.on('menu', (_e, action) => cb(action)),
+  listExtensions: () => ipcRenderer.invoke('ext:list'),
+  pickExtension: () => ipcRenderer.invoke('ext:pick'),
+  installExtension: (token) => ipcRenderer.invoke('ext:install', token),
+  removeExtension: (id) => ipcRenderer.invoke('ext:remove', id),
+  onExtensionCommand: (cb) => void ipcRenderer.on('ext-command', (_e, key) => cb(key)),
 };
 
 contextBridge.exposeInMainWorld('kg', api);

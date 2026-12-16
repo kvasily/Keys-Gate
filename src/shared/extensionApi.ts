@@ -1,0 +1,87 @@
+// The API the app hands to an extension's script. Extensions import these types only (they are
+// bundled separately and get the real objects at run time): keep this file free of code, and
+// bump EXTENSION_API_VERSION in shared/extensions.ts when something is removed or changed.
+// Documented in docs/extensions.md.
+
+/** Builds an element: h('div', { class: 'x', onclick: fn }, 'text', child). */
+export type ElementBuilder = <K extends keyof HTMLElementTagNameMap>(
+  tag: K,
+  attrs?: Record<string, string | number | boolean | EventListener | undefined>,
+  ...children: (Node | string | null | undefined | false)[]
+) => HTMLElementTagNameMap[K];
+
+/** Shows a dialog built by `build`; resolves with what `done` was called with (or `cancelValue` on Esc). */
+export type ModalFn = <T>(build: (done: (v: T) => void) => HTMLElement[], cancelValue: T) => Promise<T>;
+
+/** A terminal tab, as an extension sees it. */
+export interface TerminalView {
+  /** Stays the same for the life of the tab. */
+  readonly id: string;
+  /** Session name shown on the tab (user data: never translate it). */
+  readonly title: string;
+  readonly connected: boolean;
+  /** The text of the line the cursor is on. */
+  cursorLine(): string;
+  /** The selected text, or ''. */
+  selection(): string;
+  /** The lines on screen now, top to bottom, trailing blank lines dropped. */
+  screenLines(): string[];
+  /** Sends text as if typed. False when not connected or the tab is locked. */
+  send(text: string): boolean;
+  focus(): void;
+  /**
+   * A layer over the top right of the terminal for small controls such as a badge. Created on
+   * first use; the extension owns its contents.
+   */
+  overlay(): HTMLElement;
+}
+
+export interface HelpEntry {
+  title: string;
+  /** Shown under the title. */
+  text?: string;
+  /** Shown in a code font, never translated. */
+  code?: string;
+  run(): void;
+}
+
+export interface HelpProvider {
+  /** The heading in Help > Search Help, such as "Cisco IOS commands". */
+  heading: string;
+  search(query: string): HelpEntry[];
+}
+
+export interface ExtensionHost {
+  readonly apiVersion: number;
+  /** The interface language, such as 'en' or 'ja'. */
+  readonly language: string;
+  /** Translates interface text with the app's and the extension's catalogs. */
+  tr(text: string): string;
+  h: ElementBuilder;
+  modal: ModalFn;
+  /** Runs `fn` when the user picks one of the extension's commands (menu, shortcut or right-click). */
+  onCommand(commandId: string, fn: () => void): void;
+  /** Adds a section to Help > Search Help. */
+  addHelpProvider(p: HelpProvider): void;
+  /** The terminal tab in front, if any. */
+  activeTerminal(): TerminalView | null;
+  /**
+   * Calls `fn` when a terminal's screen settles after new output, when its cursor line may have
+   * changed, and when another tab comes to the front (with that tab). Called with null when no
+   * terminal tab is in front.
+   */
+  onTerminalUpdate(fn: (t: TerminalView | null) => void): void;
+  /** Small per-extension settings kept between runs. */
+  storage: { get<T>(key: string, fallback: T): T; set(key: string, value: unknown): void };
+}
+
+/** What an extension's script calls, once, when it loads. */
+export interface ExtensionRegistry {
+  register(id: string, activate: (host: ExtensionHost) => void): void;
+}
+
+declare global {
+  interface Window {
+    keysGateExtensions?: ExtensionRegistry;
+  }
+}

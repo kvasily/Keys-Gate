@@ -286,6 +286,7 @@ export const jaHelp: Record<string, string> = {
   "Searches the terminal text and scrollback. Use to find an error message or a value in long output.": "端末のテキストとスクロールバックを検索します。長い出力の中からエラー メッセージや値を探すときに使います。",
   "Highlights a word in every session as it appears. Use to watch for a host name, an error code or a user.": "指定した単語を、すべてのセッションで表示されるたびに強調します。ホスト名、エラー コード、ユーザー名を見張るときに使います。",
   "Removes the words highlighted with Highlight a Word.": "[単語を強調表示] で強調した単語をすべて解除します。",
+  "Installs and removes extensions: optional add-ons, downloaded as .kgext files, that add features to the app.": "拡張機能をインストール、削除します。拡張機能は .kgext ファイルとしてダウンロードする、アプリに機能を追加するアドオンです。",
   "Looks up the selected text with your web search, for example an error message.": "選択したテキストを Web 検索で調べます。エラー メッセージなどに使います。",
   "Deletes the lines that scrolled off the screen. Use before a test so only new output is kept.": "画面外へスクロールした行を削除します。テストの前に使うと、新しい出力だけが残ります。",
   "Makes the terminal text bigger.": "端末の文字を大きくします。",

@@ -1,14 +1,16 @@
 // Help > Search Help: a search box over the help topics and every menu command.
 import type { MenuAction } from '../shared/api';
 import { HELP_TOPICS, searchHelp, type HelpCommand, type HelpResult } from '../shared/helpSearch';
+import type { HelpEntry, HelpProvider } from '../shared/extensionApi';
 import { modal } from './dialogs';
 import { h } from './dom';
 import { tr } from './localize';
 
 /** What the user picked: a feature to open, a menu command to run, or nothing. */
-export type HelpPick = { action: MenuAction } | { commandId: string } | null;
+export type HelpPick = { action: MenuAction } | { commandId: string } | { entry: HelpEntry } | null;
 
 const MAX_COMMANDS = 12;
+const MAX_EXTENSION = 5;
 
 /** Shows how a shortcut is typed on this computer, e.g. CmdOrCtrl+Shift+/ as Ctrl+Shift+/. */
 export function shortcutText(accelerator: string, platform: string): string {
@@ -16,7 +18,7 @@ export function shortcutText(accelerator: string, platform: string): string {
   return accelerator.replace(/CmdOrCtrl|CommandOrControl/g, mac ? 'Cmd' : 'Ctrl').replace(/\bAlt\b/g, mac ? 'Option' : 'Alt');
 }
 
-export function helpSearchDialog(commands: HelpCommand[], platform: string): Promise<HelpPick> {
+export function helpSearchDialog(commands: HelpCommand[], platform: string, providers: HelpProvider[] = []): Promise<HelpPick> {
   return modal<HelpPick>((done) => {
     const input = h('input', { type: 'search', class: 'help-search-input', autofocus: true, spellcheck: 'false', placeholder: 'Type a keyword, for example: tunnel, log or font', 'aria-label': 'Search help' });
     const list = h('div', { class: 'help-results', role: 'listbox' });
@@ -70,9 +72,27 @@ export function helpSearchDialog(commands: HelpCommand[], platform: string): Pro
         parts.push(h('div', { class: 'help-heading' }, q ? 'Help topics' : 'All help topics'));
         for (const t of topics) { const row = topicRow(t); rows.push(row); parts.push(row.el); }
       }
+      // Sections added by extensions.
+      let extra = 0;
+      for (const p of q ? providers : []) {
+        let found: HelpEntry[] = [];
+        try { found = p.search(q).slice(0, MAX_EXTENSION); } catch { /* a broken extension must not break help */ }
+        if (!found.length) continue;
+        parts.push(h('div', { class: 'help-heading' }, p.heading));
+        for (const entry of found) {
+          const pick = () => done({ entry });
+          const el = h('div', { class: 'help-row help-command', role: 'option', onclick: pick },
+            h('div', {},
+              entry.code ? h('code', { class: 'help-code', 'data-no-i18n': true }, entry.code) : h('span', { class: 'help-cmd-label' }, entry.title),
+              entry.text ? h('div', { class: 'help-cmd-desc muted small' }, entry.text) : null),
+            h('span', { class: 'muted small' }, entry.code ? entry.title : ''), null);
+          rows.push({ el, pick }); parts.push(el);
+          extra++;
+        }
+      }
       if (!parts.length) parts.push(h('p', { class: 'muted' }, 'Nothing matches. Try another word.'));
       list.replaceChildren(...parts);
-      count.textContent = q ? `${tr('Results')}: ${topics.length + cmds.length}` : '';
+      count.textContent = q ? `${tr('Results')}: ${topics.length + cmds.length + extra}` : '';
       selected = -1;
       if (q && rows.length) select(0);
     };

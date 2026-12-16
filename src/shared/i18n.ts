@@ -65,6 +65,17 @@ export function catalog(lang: Exclude<Language, 'en'>): Readonly<Record<string, 
 const REVERSE: Partial<Record<Exclude<Language, 'en'>, Map<string, string>>> = {};
 
 /**
+ * Adds an extension's translations. Text the app already translates keeps the app's wording, so
+ * an extension can't change the rest of the interface.
+ */
+export function addTranslations(lang: string, entries: Record<string, string>): void {
+  if (!(lang in CATALOGS)) return;
+  const cat = CATALOGS[lang as Exclude<Language, 'en'>];
+  for (const [en, t] of Object.entries(entries)) if (cat[en] === undefined && typeof t === 'string') cat[en] = t;
+  delete REVERSE[lang as Exclude<Language, 'en'>];
+}
+
+/**
  * The English text a translated string came from, or the text itself when it isn't in the
  * catalog. Lets code that keys on English text (hover help) work after the DOM was translated.
  */

@@ -78,6 +78,8 @@ export class TerminalTab {
       /** Right-click in the terminal when the right-click action is "menu". */
       onTerminalMenu?(t: TerminalTab, e: MouseEvent): void;
       onAction?(action: MenuAction): void;
+      /** The screen settled after output (for extensions that watch the prompt). */
+      onScreen?(t: TerminalTab): void;
     },
   ) {
     this.term = new Terminal({
@@ -247,7 +249,7 @@ export class TerminalTab {
     if (this.session.terminal.answerback && data.includes(0x05)) this.answerback();
     const printed = this.printer.filter(data);
     const screen = this.emulationFilter && printed.length ? this.emulationFilter.filter(printed) : printed;
-    if (screen.length) this.term.write(screen, () => this.keywords.schedule());
+    if (screen.length) this.term.write(screen, () => { this.keywords.schedule(); this.scheduleScreen(); });
   }
 
   /** Replies to ENQ with the session's answerback text (even while the tab is locked, like a real terminal). */
@@ -270,6 +272,35 @@ export class TerminalTab {
     for (let y = buf.viewportY; y < buf.viewportY + this.term.rows; y++) lines.push(buf.getLine(y)?.translateToString(true) ?? '');
     while (lines.length && !lines[lines.length - 1]) lines.pop();
     return lines.join('\n');
+  }
+
+  private screenTimer: number | null = null;
+  private scheduleScreen(): void {
+    if (!this.events.onScreen) return;
+    if (this.screenTimer !== null) clearTimeout(this.screenTimer);
+    this.screenTimer = window.setTimeout(() => { this.screenTimer = null; this.events.onScreen?.(this); }, 150);
+  }
+
+  private overlayEl: HTMLElement | null = null;
+  /** A layer over the top right of the terminal, for extensions' badges. */
+  overlay(): HTMLElement {
+    if (!this.overlayEl) {
+      this.overlayEl = h('div', { class: 'ext-overlay' });
+      this.termEl.append(this.overlayEl);
+    }
+    return this.overlayEl;
+  }
+
+  /** The lines on screen now, top to bottom (trailing blank lines dropped). */
+  screenLines(): string[] {
+    const text = this.screenText();
+    return text ? text.split('\n') : [];
+  }
+
+  /** The text of the line the cursor is on (where a prompt and what is typed after it are). */
+  cursorLineText(): string {
+    const buf = this.term.buffer.active;
+    return buf.getLine(buf.baseY + buf.cursorY)?.translateToString(true) ?? '';
   }
 
   selectionText(): string {

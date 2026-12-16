@@ -340,6 +340,7 @@ export const MENU_HELP: Record<string, string> = {
   "Key Mapping": "Makes keys send other text or run menu commands. Use when a host expects special keys your keyboard lacks.",
   "Keyword Highlighting": "Colors words such as error or failed wherever they appear in the terminal, so problems stand out.",
   "Appearance": "Chooses the color scheme, the window theme and the interface language.",
+  "Extensions": "Installs and removes extensions: optional add-ons, downloaded as .kgext files, that add features to the app.",
   "Customize Menus and Toolbar": "Adds your own menu, hides toolbar buttons, or locks the app down for kiosk use.",
   "Add Button to Button Bar": "Creates a button that sends text, runs a menu command or runs a script.",
   "Open ssh:// and telnet:// Links with This App": "Makes ssh:// and telnet:// links in browsers and documents open here.",

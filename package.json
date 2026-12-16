@@ -1,12 +1,13 @@
 {
   "name": "keysgate",
-  "version": "1.0.8",
+  "version": "1.0.9",
   "description": "A free, open-source tabbed SSH and terminal client with a session manager.",
   "main": "dist/main/main.js",
   "license": "MIT",
   "author": "KeysGate contributors",
   "scripts": {
     "build": "node scripts/build.mjs",
+    "build:extensions": "node scripts/build-extensions.mjs",
     "start": "npm run build && electron .",
     "dev": "node scripts/build.mjs --watch",
     "typecheck": "tsc --noEmit",

@@ -517,3 +517,13 @@ dialog:has(.pgp) { max-width: 760px; width: 760px; }
 .va-note:empty { display: none; }
 .pgp-unlock .va-wrap { flex: 1; }
 .va-panel .field-error:empty { display: none; }
+
+/* Extensions */
+.term-body { position: relative; }
+.ext-overlay { position: absolute; top: 6px; right: 16px; z-index: 5; display: flex; gap: 6px; pointer-events: none; }
+.ext-overlay > * { pointer-events: auto; }
+dialog:has(.ext-dialog) { max-width: 620px; }
+.ext-list { display: flex; flex-direction: column; gap: 6px; margin: 8px 0; }
+.ext-row { display: grid; grid-template-columns: 1fr auto; gap: 12px; align-items: center; padding: 8px 10px; border: 1px solid var(--border); border-radius: 6px; }
+.ext-name { font-weight: 600; }
+.help-code { font: 13px Consolas, "DejaVu Sans Mono", Menlo, monospace; color: var(--accent, inherit); }

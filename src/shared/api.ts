@@ -24,7 +24,7 @@ export type MenuAction =
   | 'layout-tabs' | 'layout-tile-v' | 'layout-tile-h' | 'layout-grid' | 'layout-cycle'
   | TransferAction | 'ind-file' | 'cancel-transfer' | 'send-break' | 'transfer-options' | 'toggle-hex-view'
   | 'default-session' | 'bulk-edit' | 'command-manager' | 'command-picker' | 'active-sessions' | 'focus-connect-bar'
-  | 'quick-highlight' | 'clear-highlights' | 'lock-tab' | 'lock-all' | 'master-password' | 'lock-vault' | 'password-vault' | 'pause-logging' | 'record-script' | 'register-links' | 'search-help' | 'larp-mode' | 'larp-speed-slow' | 'larp-speed-normal' | 'larp-speed-fast' | 'pgp-keys';
+  | 'quick-highlight' | 'clear-highlights' | 'lock-tab' | 'lock-all' | 'master-password' | 'lock-vault' | 'password-vault' | 'pause-logging' | 'record-script' | 'register-links' | 'search-help' | 'larp-mode' | 'larp-speed-slow' | 'larp-speed-normal' | 'larp-speed-fast' | 'pgp-keys' | 'extensions';
 
 export type TransferAction =
   | 'zmodem-send' | 'xmodem-send' | 'xmodem-1k-send' | 'ymodem-send'
@@ -155,6 +155,16 @@ export interface KgApi {
   helpCommands(): Promise<import('./helpSearch').HelpCommand[]>;
   /** Runs a menu command found by Help > Search Help. */
   runHelpCommand(id: string): Promise<void>;
+
+  /** Installed extensions, and whether each was loaded this session. */
+  listExtensions(): Promise<{ extensions: import('./extensions').InstalledExtension[]; blocked: boolean }>;
+  /** Asks for a .kgext file and reads it; nothing is installed yet. Null if cancelled. */
+  pickExtension(): Promise<{ token: string; manifest: import('./extensions').ExtensionManifest; replaces?: string } | { error: string } | null>;
+  /** Installs a file read by pickExtension. `load` is true when the window can load it now. */
+  installExtension(token: string): Promise<{ ok: true; manifest: import('./extensions').ExtensionManifest; load: boolean } | { ok: false; error: string }>;
+  removeExtension(id: string): Promise<boolean>;
+  /** An extension command picked from the menu or by its shortcut ("extension-id/command-id"). */
+  onExtensionCommand(cb: (key: string) => void): void;
 
   open(session: SessionConfig, cols: number, rows: number): Promise<string>;
   write(id: string, data: string): void;
