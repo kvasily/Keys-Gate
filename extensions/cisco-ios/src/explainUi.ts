@@ -29,7 +29,9 @@ function repeated(lines: ExplainedLine[], i: number): boolean {
 /** Builds the view into `area`; the list of lines scrolls under the summary. */
 export function explainView(host: ExtensionHost, area: HTMLElement, actions: ExplainActions): ExplainView {
   const { h, tr } = host;
-  let showAll = host.storage.get('explainAllNotes', true);
+  // Starts compact: explanations show when a line is clicked, unless the user ticks the box.
+  let showAll = host.storage.get('explainEveryLine', false);
+  let aboutOpen = false;
   let lastKey = '';
   let current: TerminalView | null = null;
 
@@ -37,7 +39,7 @@ export function explainView(host: ExtensionHost, area: HTMLElement, actions: Exp
   const list = h('div', { class: 'cx-lines', role: 'list' });
   const toggle = h('input', { type: 'checkbox' });
   toggle.checked = showAll;
-  toggle.addEventListener('change', () => { showAll = toggle.checked; host.storage.set('explainAllNotes', showAll); render(true); });
+  toggle.addEventListener('change', () => { showAll = toggle.checked; host.storage.set('explainEveryLine', showAll); render(true); });
   const legend = h('details', { class: 'cx-legend-box' },
     h('summary', { class: 'muted small' }, 'What the colors mean'),
     h('div', { class: 'cx-legend' }, ...LEGEND.map(([cls, label]) => h('span', { class: `cx-chip ${cls}` }, label))));
@@ -62,10 +64,10 @@ export function explainView(host: ExtensionHost, area: HTMLElement, actions: Exp
     return el;
   };
 
-  // What the mode means: open until the user folds it away.
+  // What the mode means: folded until the user opens it; stays as they left it while the panel is open.
   const about = (...children: HTMLElement[]) => {
-    const d = h('details', { class: 'cx-about', open: host.storage.get('aboutOpen', true) }, h('summary', { class: 'muted small' }, 'What this means'), ...children);
-    d.addEventListener('toggle', () => host.storage.set('aboutOpen', d.open));
+    const d = h('details', { class: 'cx-about', open: aboutOpen }, h('summary', { class: 'muted small' }, 'What this means'), ...children);
+    d.addEventListener('toggle', () => { aboutOpen = d.open; });
     return d;
   };
 
