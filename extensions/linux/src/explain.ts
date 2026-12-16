@@ -4,7 +4,7 @@
 // interfaces, logs, and whether you are inside an editor or a pager. Each line gets a tone (for
 // its color) and, where it helps, a short note. Notes are fixed English sentences so they can be
 // translated; what varies (names, numbers) stays in the line itself. Pure, so testable.
-import { explainCommandLine, parsePrompt, type LinuxCommand } from './linuxHelp';
+import { explainCommandLine, parseEnvLine, parsePrompt, parsePromptHeader, parseSigilLine, type LinuxCommand, type PromptParts } from './linuxHelp';
 
 export type ShellMode = 'user' | 'root' | 'vim' | 'nano' | 'pager' | 'password' | 'python';
 export type LineKind = 'prompt' | 'error' | 'warning' | 'listing' | 'disk' | 'memory' | 'service' | 'network' | 'log' | 'heading' | 'progress' | 'output';
@@ -31,6 +31,12 @@ export interface Explanation {
   user?: string;
   host?: string;
   path?: string;
+  /** Git Bash or MSYS2 on Windows: the environment the prompt names, such as MINGW64 or UCRT64. */
+  system?: string;
+  /** An active environment named in brackets, such as a Python virtual environment. */
+  env?: string;
+  /** The index in `lines` of the last prompt's command line, if any. */
+  promptLine?: number;
   lines: ExplainedLine[];
 }
 
@@ -75,6 +81,11 @@ export const NOTES = {
   promptRoot: 'The prompt of a root shell: # means every command runs as the administrator.',
   promptEnv: 'The name in brackets before the prompt is an active environment, such as a Python virtual environment or a conda environment.',
   promptPlain: 'The prompt: the shell is waiting for a command. # means root, $ an ordinary user.',
+  promptHeader: 'The first line of a two-line prompt: who you are (user@computer) and the folder you are in (~ is your home folder). You type on the line below it, after the $.',
+  promptHeaderMsys: 'The first line of the Git Bash (MSYS2) prompt: who you are (user@computer), the MSYS2 environment such as MINGW64 or UCRT64, and the folder you are in (~ is your home folder). You type on the line below it, after the $.',
+  promptSigil: 'The prompt: the shell is waiting for a command. The line above says who you are and the folder; $ means an ordinary user, # means root.',
+  msysShell: 'Git Bash (MSYS2) on Windows: a Linux-style bash shell. Most everyday commands work, Windows drives are under /c, /d and so on, and some Linux tools (such as man, apt and systemctl) are not there.',
+  notFoundMsys: 'The shell could not find a program with that name: a typing mistake, or it is not installed. Git Bash comes with a small set of tools (no man page reader, for example: try the command followed by --help); a full MSYS2 install can add more with pacman.',
   unknownCommand: 'A command this help does not know. "man" followed by its name, or the name followed by --help, explains it.',
   sudoCommand: 'Runs as the administrator through sudo.',
   notFound: 'The shell could not find a program with that name: a typing mistake, or it is not installed. The package that provides it can be installed with apt, dnf or similar.',
@@ -197,8 +208,7 @@ function span(line: string, part: string | undefined, cls: SpanClass, from = 0):
   return at < 0 ? [] : [{ start: at, end: at + part.length, cls }];
 }
 
-function explainPromptLine(line: string): ExplainedLine | null {
-  const p = parsePrompt(line);
+function explainPromptLine(line: string, p: PromptParts | null = parsePrompt(line), header = false): ExplainedLine | null {
   if (!p) return null;
   const spans: Span[] = [];
   let at = 0;
@@ -209,7 +219,7 @@ function explainPromptLine(line: string): ExplainedLine | null {
   const sigilAt = p.prompt.length - 1;
   spans.push({ start: sigilAt, end: sigilAt + 1, cls: p.sigil === '#' ? 'root' : 'code' });
   const root = p.sigil === '#';
-  let note: string = p.user ? (root ? NOTES.promptRoot : NOTES.promptUser) : NOTES.promptPlain;
+  let note: string = header ? (root ? NOTES.promptRoot : NOTES.promptSigil) : p.user ? (root ? NOTES.promptRoot : NOTES.promptUser) : NOTES.promptPlain;
   let command: LinuxCommand | undefined;
   const rest = p.rest.trim();
   if (rest) {
@@ -233,7 +243,7 @@ function explainPromptLine(line: string): ExplainedLine | null {
     if (first?.wrappers.includes('sudo') && first.command) note = first.command.text;
   }
   spans.sort((a, b) => a.start - b.start);
-  return { text: line, kind: 'prompt', tone: root ? 'warn' : 'info', note: rest ? note : (p.env ? NOTES.promptEnv : note), command, spans };
+  return { text: line, kind: 'prompt', tone: root ? 'warn' : 'info', note: rest ? note : (p.env && !header ? NOTES.promptEnv : note), command, spans };
 }
 
 function explainOutputLine(line: string, prev: ExplainedLine | undefined): ExplainedLine {
@@ -370,11 +380,34 @@ function explainOutputLine(line: string, prev: ExplainedLine | undefined): Expla
 
 /** Reads the screen, top to bottom. The mode is where you are now (the last prompt, editor or pager). */
 export function explainScreen(screen: string[]): Explanation {
+  const clean = screen.map((l) => l.replace(/\s+$/, ''));
   const lines: ExplainedLine[] = [];
-  let last: ReturnType<typeof parsePrompt> = null;
+  let last: PromptParts | null = null;
   let lastPromptIndex = -1;
-  for (const raw of screen) {
-    const line = raw.replace(/\s+$/, '');
+  let system: string | undefined;
+  for (let i = 0; i < clean.length; i++) {
+    const line = clean[i];
+    // A two-line prompt: an optional "(env)" line, then "user@host [MINGW64] ~/folder", then "$ command".
+    const header = parsePromptHeader(line);
+    if (header && parseSigilLine(clean[i + 1] ?? '')) {
+      const spans: Span[] = [...span(line, header.user, 'user'), ...span(line, header.host, 'host', header.user.length)];
+      let at = header.user.length + 1 + header.host.length;
+      if (header.system) { const s = span(line, header.system, 'value', at); spans.push(...s); at = s[0]?.end ?? at; }
+      spans.push(...span(line, header.path, 'path', at));
+      if (header.branch) spans.push(...span(line, `(${header.branch})`, 'name', at));
+      lines.push({ text: line, kind: 'prompt', tone: 'info', note: header.system ? NOTES.promptHeaderMsys : NOTES.promptHeader, spans });
+      const sigil = parseSigilLine(clean[i + 1])!;
+      const envAbove = parseEnvLine(clean[i - 1] ?? '');
+      if (envAbove && lines.length >= 2) lines[lines.length - 2] = { text: clean[i - 1], kind: 'prompt', tone: 'info', note: NOTES.promptEnv, spans: span(clean[i - 1], `(${envAbove})`, 'value') };
+      const parts: PromptParts = { ...sigil, user: header.user, host: header.host, path: header.path, system: header.system, env: envAbove ?? undefined };
+      const explained = explainPromptLine(clean[i + 1], parts, true)!;
+      lines.push(explained);
+      last = parts;
+      lastPromptIndex = lines.length - 1;
+      if (header.system) system = header.system;
+      i++;
+      continue;
+    }
     const prompt = explainPromptLine(line);
     if (prompt) {
       lines.push(prompt);
@@ -384,6 +417,7 @@ export function explainScreen(screen: string[]): Explanation {
     }
     lines.push(explainOutputLine(line, lines[lines.length - 1]));
   }
+  if (system) for (const l of lines) if (l.note === NOTES.notFound) l.note = NOTES.notFoundMsys;
   const tail = lines.slice(-4).map((l) => l.text.trim());
   const end = tail[tail.length - 1] ?? '';
   let mode: ShellMode | undefined;
@@ -393,9 +427,11 @@ export function explainScreen(screen: string[]): Explanation {
   else if (/^\(END\)$|^--More--|^:$|\(END\)$/.test(end)) mode = 'pager';
   else if (/password[^:]*:\s*$/i.test(end) || /^Password:$/.test(end)) mode = 'password';
   else if (/^>>>/.test(end)) mode = 'python';
-  else if (last && lastPromptIndex >= lines.length - 3) mode = last.sigil === '#' ? 'root' : 'user';
   else if (last) mode = last.sigil === '#' ? 'root' : 'user';
-  return { mode, prompt: last?.prompt, user: last?.user, host: last?.host, path: last?.path, lines };
+  return {
+    mode, prompt: last?.prompt, user: last?.user, host: last?.host, path: last?.path, system: last?.system ?? system, env: last?.env,
+    promptLine: lastPromptIndex >= 0 ? lastPromptIndex : undefined, lines,
+  };
 }
 
 /** The mode for the badge: from the cursor line, or the screen when the cursor line alone can't tell. */
