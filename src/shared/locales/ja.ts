@@ -151,6 +151,7 @@ export const ja: Record<string, string> = {
   'An extension runs inside the app with the same access as the app, including your open sessions. Only install extensions from a source you trust.': '拡張機能はアプリの中で、開いているセッションを含め、アプリと同じ権限で動きます。信頼できる提供元の拡張機能だけをインストールしてください。',
   'Extensions add optional features, such as help for configuring network equipment. They are not part of the app: download a .kgext file and install it here.': '拡張機能は、ネットワーク機器の設定ヘルプなどの追加機能です。アプリには含まれていないので、.kgext ファイルをダウンロードしてここでインストールします。',
   'Extensions are turned off': '拡張機能は無効です',
+  'Close the open window first.': '先に開いているウィンドウを閉じてください。',
   'Ready to install': 'インストールの準備完了', 'Installed': 'インストール済み', 'Already installed': 'インストール済み',
   'installs again': 'もう一度インストールします', 'Removed': '削除しました', 'Remove this extension?': 'この拡張機能を削除しますか?',
   'Nothing was installed.': '何もインストールされませんでした。', 'You can also drop .kgext files on this window.': '.kgext ファイルをこのウィンドウにドロップすることもできます。',

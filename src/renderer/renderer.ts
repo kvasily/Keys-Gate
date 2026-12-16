@@ -1,7 +1,7 @@
 // Renderer entry: wires the toolbar, session manager, tabs, status bar and prompts together.
 import type { MenuAction } from '../shared/api';
 import { DEFAULT_PORTS, PROTOCOL_LABELS, newSession, type KeyInfo, type SessionConfig } from '../shared/types';
-import { alertDialog, chooseDialog, confirmDialog, credentialDialog, hostKeyDialog, indFileDialog, sessionDialog, textDialog, type SessionDialogDeps } from './dialogs';
+import { alertDialog, chooseDialog, dialogOpen, confirmDialog, credentialDialog, hostKeyDialog, indFileDialog, sessionDialog, textDialog, type SessionDialogDeps } from './dialogs';
 import { savedLoginsDialog } from './loginsUi';
 import { passwordVaultDialog } from './passwordVaultUi';
 import { h, icon, uid } from './dom';
@@ -673,8 +673,35 @@ function wireSplitter(): void {
 
 // ---------- actions ----------
 
+/** Menu commands that still work while a dialog is open; the clipboard ones act on the dialog's fields. */
+const WITH_DIALOG_OPEN: Partial<Record<MenuAction, () => void>> = {
+  'copy': () => document.execCommand('copy'),
+  'paste': () => document.execCommand('paste'),
+  'select-all': () => document.execCommand('selectAll'),
+  'zoom-in': () => termTab()?.setZoom(1),
+  'zoom-out': () => termTab()?.setZoom(-1),
+  'zoom-reset': () => termTab()?.setZoom('reset'),
+};
+
+/** Dialogs show one at a time, so a command that opens another one would wait, unseen, until this one closes. */
+function blockedByDialog(): boolean {
+  if (!dialogOpen()) return false;
+  setStatusText('Close the open window first.');
+  // A short shake points at the window that is in the way.
+  const d = document.getElementById('dialog');
+  d?.classList.remove('dlg-nudge');
+  void d?.offsetWidth;
+  d?.classList.add('dlg-nudge');
+  return true;
+}
+
 async function run(action: MenuAction): Promise<void> {
   if (kiosk && !KIOSK_ACTIONS.has(action)) return setStatusText('That is not available in kiosk mode.');
+  if (dialogOpen()) {
+    const f = WITH_DIALOG_OPEN[action];
+    if (f) return void f();
+    if (blockedByDialog()) return;
+  }
   return runAction(action);
 }
 
@@ -936,8 +963,8 @@ async function runAction(action: MenuAction): Promise<void> {
 }
 
 api.onMenu((a) => void run(a));
-api.onCustomMenu((item) => runCustomItem(item));
-api.onExtensionCommand((key) => extensions.run(key));
+api.onCustomMenu((item) => { if (!blockedByDialog()) void runCustomItem(item); });
+api.onExtensionCommand((key) => { if (!blockedByDialog()) extensions.run(key); });
 extensions.setErrorHandler((m) => setStatusText(m));
 api.onTransferDone((_id, s) => {
   const where = s.files[0] && /[\\/]/.test(s.files[0]) ? ` Saved in ${s.files[0].replace(/[\\/][^\\/]*$/, '')}.` : '';

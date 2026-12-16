@@ -20,6 +20,11 @@ import { sshKeyLink } from '../shared/passwordVault';
 const dlg = () => document.getElementById('dialog') as HTMLDialogElement;
 let queue: Promise<unknown> = Promise.resolve();
 
+/** True while a dialog is on screen. A second dialog would wait until it closes. */
+export function dialogOpen(): boolean {
+  return !!dlg()?.open;
+}
+
 /** Shows a dialog; `build` wires up the content and calls `done` with the result. */
 export function modal<T>(build: (done: (v: T) => void) => HTMLElement[], cancelValue: T): Promise<T> {
   const run = () =>
