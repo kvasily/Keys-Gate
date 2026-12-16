@@ -1,0 +1,71 @@
+/* Linux extension. Uses the app's colors (--bg, --border, --muted, --accent, --text). */
+/* Linux Command Help */
+dialog:has(.lx-help) { max-width: 780px; }
+.lx-controls { display: flex; gap: 8px; align-items: center; }
+.lx-controls select { flex: none; }
+.lx-results { max-height: 50vh; }
+.lx-head { display: flex; gap: 10px; align-items: baseline; justify-content: space-between; margin-bottom: 4px; }
+.lx-syntax, .lx-breakdown code { font: 13px Consolas, "DejaVu Sans Mono", Menlo, monospace; color: var(--accent, inherit); white-space: pre-wrap; }
+.lx-tags { display: flex; gap: 6px; flex: none; }
+.lx-tag { font-size: 11px; padding: 1px 6px; border: 1px solid var(--border); border-radius: 4px; color: var(--muted); }
+.lx-tag.lx-admin { color: #d29922; border-color: #d29922; }
+.lx-example { margin: 0 0 6px; padding: 6px 8px; background: var(--bg); border-radius: 4px; font: 12px Consolas, "DejaVu Sans Mono", Menlo, monospace; white-space: pre-wrap; }
+.lx-opts summary { cursor: pointer; font-size: 12px; color: var(--muted); margin-bottom: 4px; }
+.lx-opts dl, .lx-optlist { display: grid; grid-template-columns: max-content 1fr; gap: 2px 12px; margin: 0 0 6px; font-size: 12px; }
+.lx-opts dt, .lx-optlist dt { font: 12px Consolas, "DejaVu Sans Mono", Menlo, monospace; color: #ffa657; }
+.lx-opts dd, .lx-optlist dd { margin: 0; }
+.lx-opts dt.lx-hit { background: rgba(255, 166, 87, .18); border-radius: 3px; }
+.lx-breakdown { padding: 8px 10px; border: 1px solid var(--border); border-radius: 6px; display: flex; flex-direction: column; gap: 8px; max-height: 30vh; overflow: auto; }
+.lx-part { padding-left: 8px; border-left: 3px solid var(--accent, #58a6ff); }
+code.lx-root { color: #ff7b72; }
+.lx-note { margin: 4px 0 0; }
+
+/* What Am I Looking At? */
+dialog:has(.lx-dialog) { max-width: 920px; width: 90vw; }
+.lx-dialog { display: flex; flex-direction: column; gap: 10px; }
+.lx-where { padding: 10px 12px; border: 1px solid var(--border); border-radius: 6px; }
+.lx-where p { margin: 6px 0; }
+.lx-where-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.lx-where code { font: 13px Consolas, "DejaVu Sans Mono", Menlo, monospace; }
+.lx-mode-badge { font-weight: 600; padding: 2px 8px; border-radius: 10px; background: var(--lx-m, #5b8def); color: #fff; }
+.lx-legend { display: flex; flex-wrap: wrap; gap: 6px; }
+.lx-chip { font-size: 11px; padding: 1px 8px; border-radius: 10px; border: 1px solid currentColor; }
+.lx-lines { max-height: 48vh; overflow: auto; border: 1px solid var(--border); border-radius: 6px; background: var(--bg); padding: 4px 0; }
+.lx-line { padding: 1px 10px 1px 8px; border-left: 3px solid transparent; }
+.lx-has-note { cursor: pointer; }
+.lx-has-note:hover { background: rgba(127, 127, 127, .12); }
+.lx-link .lx-text { text-decoration: underline dotted rgba(127, 127, 127, .6); }
+.lx-text { margin: 0; font: 12.5px Consolas, "DejaVu Sans Mono", Menlo, monospace; white-space: pre-wrap; word-break: break-all; }
+.lx-linenote { font-size: 12px; margin: 1px 0 5px 2px; color: var(--muted); line-height: 1.4; }
+.lx-tone-good { border-left-color: #3fb950; }
+.lx-tone-bad { border-left-color: #f85149; background: rgba(248, 81, 73, .07); }
+.lx-tone-warn { border-left-color: #d29922; background: rgba(210, 153, 34, .07); }
+.lx-tone-info { border-left-color: #58a6ff; }
+.lx-tone-muted .lx-text { opacity: .7; }
+.lx-kind-prompt { background: rgba(88, 166, 255, .08); }
+.lx-kind-prompt.lx-tone-warn { background: rgba(210, 153, 34, .1); }
+.lx-user { color: #7ee787; font-weight: 600; }
+.lx-host { color: #d2a8ff; font-weight: 600; }
+.lx-path { color: #79c0ff; }
+.lx-root { color: #ff7b72; font-weight: 700; }
+.lx-keyword { color: #7ee787; font-weight: 600; }
+.lx-option { color: #ffa657; }
+.lx-value { color: #a5d6ff; }
+.lx-good { color: #3fb950; font-weight: 600; }
+.lx-bad { color: #f85149; font-weight: 600; }
+.lx-warn { color: #d29922; font-weight: 600; }
+.lx-code { color: #a5d6ff; }
+.lx-name { color: #e3b341; }
+
+/* the badge over the terminal */
+.lx-badge { display: inline-flex; align-items: center; gap: 6px; font: 11px/1.2 system-ui, sans-serif; padding: 3px 4px 3px 8px; border-radius: 12px; border: 1px solid var(--lx-m, #5b8def); background: rgba(20, 24, 30, .85); color: #e6edf3; cursor: pointer; opacity: .85; }
+.lx-badge:hover { opacity: 1; }
+.lx-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--lx-m, #5b8def); }
+.lx-q { display: inline-grid; place-items: center; width: 16px; height: 16px; border-radius: 50%; background: var(--lx-m, #5b8def); color: #fff; font-weight: 700; }
+.lx-m-user { --lx-m: #3fb950; }
+.lx-m-root { --lx-m: #f85149; }
+.lx-m-vim { --lx-m: #3fb950; }
+.lx-m-nano { --lx-m: #58a6ff; }
+.lx-m-pager { --lx-m: #bc8cff; }
+.lx-m-password { --lx-m: #d29922; }
+.lx-m-python { --lx-m: #e3b341; }
