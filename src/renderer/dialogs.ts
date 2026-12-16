@@ -9,7 +9,7 @@ import { ENCODINGS } from '../shared/encodings';
 import { spacingValue } from '../shared/terminalPrefs';
 import { indFileCommand, validateHostFile, type IndFileDirection, type IndFileHost, type IndFileOptions } from '../shared/indFile';
 import { allSchemes, isBuiltinScheme } from '../shared/themes';
-import { DEFAULT_PORTS, DEFAULT_RECONNECT, DEFAULT_SERIAL, PROTOCOL_LABELS, PROXY_DEFAULT_PORTS, hasHostPort, isNetworkProtocol, newSession } from '../shared/types';
+import { COMMON_BAUD_RATES, DEFAULT_PORTS, DEFAULT_RECONNECT, DEFAULT_SERIAL, PROTOCOL_LABELS, PROXY_DEFAULT_PORTS, hasHostPort, isNetworkProtocol, newSession } from '../shared/types';
 import { h, uid } from './dom';
 import { algorithmEditor } from './sshAlgoUi';
 import { vaultAssist } from './vaultAssist';
@@ -64,7 +64,9 @@ export function linkLabels(root: ParentNode): void {
     if (label.htmlFor || label.querySelector(CONTROL)) continue;
     const next = label.nextElementSibling;
     if (!next) continue;
-    const control = next.matches(CONTROL) ? next : next.querySelectorAll(CONTROL).length === 1 ? next.querySelector(CONTROL) : null;
+    // A group of fields goes to the one field without a name of its own (the others carry aria-label).
+    const unnamed = next.matches(CONTROL) ? [next] : Array.from(next.querySelectorAll(CONTROL)).filter((c) => !c.hasAttribute('aria-label'));
+    const control = unnamed.length === 1 ? unnamed[0] : null;
     if (!control || control.closest('label')) continue;
     if (!control.id) control.id = uid('field');
     label.htmlFor = control.id;
@@ -432,8 +434,18 @@ export function sessionDialog(
       for (const v of values) sel.append(h('option', { value: String(v), selected: v === current }, String(v)));
       return sel;
     };
-    const baud = el('input', { type: 'number', value: ser.baudRate, min: 50, max: 4000000, list: 'baud-rates' });
-    const baudList = h('datalist', { id: 'baud-rates' }, ...[1200, 2400, 4800, 9600, 19200, 38400, 57600, 115200, 230400, 460800, 921600].map((b) => h('option', { value: b })));
+    // Baud rate: a list of the common speeds, with "Other" for any speed the device needs.
+    const isCommonBaud = COMMON_BAUD_RATES.includes(ser.baudRate);
+    const baudPick = el('select');
+    baudPick.append(...COMMON_BAUD_RATES.map((b) => h('option', { value: String(b), selected: b === ser.baudRate }, String(b))),
+      h('option', { value: 'other', selected: !isCommonBaud }, 'Other…'));
+    const baud = el('input', { type: 'number', value: ser.baudRate, min: 50, max: 4000000, 'aria-label': 'Custom baud rate', placeholder: 'e.g. 250000' });
+    baud.hidden = isCommonBaud;
+    baudPick.addEventListener('change', () => {
+      const other = baudPick.value === 'other';
+      baud.hidden = !other;
+      if (other) baud.focus(); else baud.value = baudPick.value;
+    });
     const dataBits = choice([8, 7, 6, 5], ser.dataBits);
     const parity = choice(['none', 'even', 'odd', 'mark', 'space'], ser.parity);
     const stopBits = choice([1, 1.5, 2], ser.stopBits);
@@ -598,7 +610,7 @@ export function sessionDialog(
     const userRow = row('Username', user);
     const serialRows = [
       row('Port', h('div', {}, serialPath, serialList), 'Serial port'),
-      row('Baud rate', h('div', {}, baud, baudList)),
+      row('Baud rate', h('div', { class: 'inline' }, baudPick, baud)),
       row('Data bits', dataBits), row('Parity', parity), row('Stop bits', stopBits), row('Flow control', flow),
       row('Enter sends', newline),
       row('Local echo', h('div', { class: 'inline' }, localEcho, h('span', {}, 'Show what you type (for devices that do not echo)'))),

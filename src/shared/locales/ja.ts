@@ -56,7 +56,7 @@ export const ja: Record<string, string> = {
 
   // ----- session dialog -----
   'Connection': '接続', 'Authentication': '認証', 'Terminal': '端末', 'Advanced': '詳細', 'Logging': 'ログ', 'Proxy': 'プロキシ', 'Port Forwarding': 'ポート転送',
-  'Server name': 'サーバー名', 'Untrusted certificates': '信頼されていない証明書', 'Baud rate': 'ボー レート', 'Data bits': 'データ ビット', 'Parity': 'パリティ',
+  'Server name': 'サーバー名', 'Untrusted certificates': '信頼されていない証明書', 'Baud rate': 'ボー レート', 'Other…': 'その他…', 'Custom baud rate': '任意のボー レート', 'e.g. 250000': '例: 250000', 'Data bits': 'データ ビット', 'Parity': 'パリティ',
   'Stop bits': 'ストップ ビット', 'Flow control': 'フロー制御', 'Enter sends': 'Enter で送信', 'Local echo': 'ローカル エコー', 'Modem': 'モデム',
   'Phone number': '電話番号', 'Init string': '初期化文字列', 'Dialing': 'ダイヤル方式', 'Hang up': '切断', 'Shell': 'シェル', 'Start in': '開始フォルダー',
   'Full screen': '全画面', 'Client command': 'クライアントのコマンド', 'Model': 'モデル', 'Keys in a 3270 session': '3270 セッションのキー', 'Algorithms': 'アルゴリズム',
