@@ -32,12 +32,15 @@ export interface LocalShellOptions {
   args: string[];
   /** Starting folder; empty means the home folder. */
   cwd?: string;
+  /** Extra environment variables for the shell (some shells, such as MSYS2, choose their flavor by one). */
+  env?: Record<string, string>;
 }
 
 export interface ShellInfo {
   name: string;
   shell: string;
   args: string[];
+  env?: Record<string, string>;
 }
 
 /**

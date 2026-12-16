@@ -27,6 +27,7 @@ const PATHS: Record<string, string> = {
   folder: 'M3 7a1 1 0 0 1 1-1h5l2 2h9a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z',
   session: 'M3 5h18v14H3zM6 9l3 3-3 3M11 15h5',
   shell: 'M4 17l6-5-6-5M12 19h8',
+  chevron: 'M7 10l5 5 5-5',
   edit: 'M4 20h4L19 9l-4-4L4 16zM13 7l4 4',
   trash: 'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13',
   reconnect: 'M20 12a8 8 0 1 1-2.3-5.7M20 4v5h-5',

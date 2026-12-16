@@ -1,6 +1,6 @@
 // Renderer entry: wires the toolbar, session manager, tabs, status bar and prompts together.
 import type { MenuAction } from '../shared/api';
-import { DEFAULT_PORTS, PROTOCOL_LABELS, newSession, type KeyInfo, type SessionConfig } from '../shared/types';
+import { DEFAULT_PORTS, PROTOCOL_LABELS, newSession, type KeyInfo, type SessionConfig, type ShellInfo } from '../shared/types';
 import { alertDialog, chooseDialog, dialogOpen, confirmDialog, credentialDialog, hostKeyDialog, indFileDialog, sessionDialog, textDialog, type SessionDialogDeps } from './dialogs';
 import { savedLoginsDialog } from './loginsUi';
 import { passwordVaultDialog } from './passwordVaultUi';
@@ -10,7 +10,7 @@ import { SessionManager } from './sessionManager';
 import { ProductivityUi } from './productivityUi';
 import { SftpTab } from './sftpTab';
 import { TerminalTab } from './terminalTab';
-import { startLocalizing } from './localize';
+import { startLocalizing, tr } from './localize';
 import { startOptionHelp } from './optionHelp';
 import { resolveLanguage } from '../shared/i18n';
 import { groupColor, resolveTargets, stripSecrets, workspaceSession, type WorkspaceTab } from '../shared/terminalPrefs';
@@ -486,8 +486,44 @@ async function installKeyFlow(key: KeyInfo): Promise<void> {
   if (use) await sessions.saveSession({ ...session, privateKeyPath: key.path, authMethods: ['publickey', ...session.authMethods.filter((m) => m !== 'publickey')] });
 }
 
-function openLocalShell(): void {
-  openTab(newSession({ id: uid('s'), name: 'Local shell', protocol: 'local', port: 0, authMethods: [] }));
+/** Opens a local shell tab: the one given, else the one chosen for the Local button, else the system default. */
+function openLocalShell(shell: ShellInfo | undefined = productivity.localShell): void {
+  const local = shell ? { shell: shell.shell, args: shell.args, ...(shell.env ? { env: shell.env } : {}) } : undefined;
+  openTab(newSession({ id: uid('s'), name: shell?.name ?? 'Local shell', protocol: 'local', port: 0, authMethods: [], local }));
+}
+
+let shellCache: Promise<ShellInfo[]> | null = null;
+const sameShell = (a: ShellInfo | undefined, b: ShellInfo) => !!a && a.shell === b.shell && a.args.join(' ') === b.args.join(' ') && JSON.stringify(a.env ?? {}) === JSON.stringify(b.env ?? {});
+
+/** The menu under the arrow next to Local: every shell found on this computer. */
+async function localShellMenu(anchor: HTMLElement): Promise<void> {
+  shellCache ??= api.listShells();
+  const shells = await shellCache;
+  const def = productivity.localShell;
+  const r = anchor.getBoundingClientRect();
+  popupMenu({ clientX: r.left, clientY: r.bottom + 2 } as MouseEvent, [
+    ...shells.map((x): MenuEntry => ({ label: x.name, checked: sameShell(def, x) || (!def && x === shells[0]), run: () => openLocalShell(x) })),
+    ...(shells.length ? ['sep' as const] : []),
+    { label: 'Local Button Opens...', run: () => void chooseLocalDefault(shells) },
+    { label: 'Refresh List', run: () => { shellCache = null; } },
+  ]);
+}
+
+async function chooseLocalDefault(shells: ShellInfo[]): Promise<void> {
+  const def = productivity.localShell;
+  const options = [{ value: '', label: tr('System default') }, ...shells.map((x, i) => ({ value: String(i), label: x.name }))];
+  const at = shells.findIndex((x) => sameShell(def, x));
+  // Put the current choice first so the list opens on it.
+  if (at >= 0) options.unshift(...options.splice(at + 1, 1));
+  const picked = await chooseDialog('Local Shell', 'The Local button and Ctrl+Shift+L open:', options, 'Save');
+  if (picked === null) return;
+  await productivity.setLocalShell(picked === '' ? undefined : shells[Number(picked)]);
+  updateLocalTitle();
+}
+
+function updateLocalTitle(): void {
+  const b = toolbarButtons.local;
+  if (b) b.title = `${tr('Open a local shell tab (Ctrl+Shift+L)')}: ${productivity.localShell?.name ?? tr('System default')}`;
 }
 
 async function quickConnect(): Promise<void> {
@@ -518,7 +554,7 @@ let policy: Policy = {};
 
 /** Shows or hides toolbar buttons from the user's customization and kiosk mode. */
 function applyToolbarVisibility(custom: Customization): void {
-  for (const [id, el] of Object.entries(toolbarButtons)) el.hidden = !toolbarVisible(id, custom, kiosk);
+  for (const [id, el] of Object.entries(toolbarButtons)) el.hidden = !toolbarVisible(id === 'local-menu' ? 'local' : id, custom, kiosk);
   const bar = document.getElementById('connect-bar');
   if (bar) bar.hidden = !toolbarVisible('connect-bar', custom, kiosk);
   quickHighlight.el.hidden = !toolbarVisible('highlight', custom, kiosk);
@@ -561,6 +597,9 @@ function buildToolbar(): void {
   btn('quick', 'quick', 'Quick Connect', 'Connect to a host without saving it (Alt+Q)', () => run('quick-connect'));
   btn('connect', 'connect', 'Connect', 'Connect the selected session', () => run('connect-selected'));
   btn('local', 'shell', 'Local', 'Open a local shell tab (Ctrl+Shift+L)', () => run('new-local-shell'));
+  const more = h('button', { class: 'tb-btn tb-more', title: 'Choose a shell: Git Bash, WSL, PowerShell and others found on this computer', 'aria-label': 'Choose a local shell', onclick: (e: Event) => { e.stopPropagation(); void localShellMenu(more); } }, icon('chevron'));
+  toolbarButtons['local-menu'] = more;
+  tb.append(more);
   tb.append(buildConnectBar());
   sep();
   btn('reconnect', 'reconnect', 'Reconnect', 'Reconnect the current tab (Alt+R)', () => run('reconnect'));
@@ -1029,7 +1068,7 @@ void api.loadSettings().then(async (s) => {
   const { extensions: installed } = await api.listExtensions();
   for (const x of installed) extensions.load(x);
 });
-sessionsReady = Promise.all([sessions.load(), productivity.load(), policyReady]);
+sessionsReady = Promise.all([sessions.load(), productivity.load().then(updateLocalTitle), policyReady]);
 void sessionsReady.then(async () => {
   applyToolbarVisibility((await api.loadSettings()).custom);
   if (productivity.checkUpdates) void api.checkUpdates(true);

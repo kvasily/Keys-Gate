@@ -458,14 +458,31 @@ export function sessionDialog(
     const shellList = h('datalist', { id: 'local-shells' });
     const shellArgs = el('input', { type: 'text', value: joinArgs(s.local?.args ?? []), spellcheck: 'false', placeholder: 'Optional' });
     const shellCwd = el('input', { type: 'text', value: s.local?.cwd ?? '', spellcheck: 'false', placeholder: 'Home folder' });
+    // Installed shells: picking one fills in the program and its arguments. Some (MSYS2) also need environment variables.
+    let shellEnv = s.local?.env;
+    let envFor = s.local?.shell ?? '';
+    const shellPick = el('select');
+    shellPick.append(h('option', { value: '' }, 'Choose an installed shell...'));
     void listShells().then((shells) => {
       shellList.replaceChildren(...shells.map((x) => h('option', { value: x.shell }, x.name)));
+      shellPick.append(...shells.map((x, i) => h('option', { value: String(i) }, x.name)));
+      const current = shells.findIndex((x) => x.shell === s.local?.shell && joinArgs(x.args) === joinArgs(s.local?.args ?? []));
+      if (current >= 0) shellPick.value = String(current);
+      shellPick.addEventListener('change', () => {
+        const hit = shells[Number(shellPick.value)];
+        if (!shellPick.value || !hit) return;
+        shellPath.value = hit.shell;
+        shellArgs.value = joinArgs(hit.args);
+        shellEnv = hit.env;
+        envFor = hit.shell;
+      });
       shellPath.addEventListener('change', () => {
         const hit = shells.find((x) => x.shell === shellPath.value);
         if (hit && !shellArgs.value) shellArgs.value = joinArgs(hit.args);
+        shellPick.value = '';
       });
     });
-    const localRows = [row('Shell', h('div', {}, shellPath, shellList)), row('Arguments', shellArgs), row('Start in', shellCwd)];
+    const localRows = [row('Installed shells', shellPick), row('Shell', h('div', {}, shellPath, shellList)), row('Arguments', shellArgs), row('Start in', shellCwd)];
     const rdpFull = el('input', { type: 'checkbox', checked: !!s.rdp?.fullScreen });
     const rdpCmd = el('input', { type: 'text', value: s.rdp?.command ?? '', spellcheck: 'false', placeholder: 'Empty: the system client (mstsc, FreeRDP, Remmina)' });
     const tnModel = el('select');
@@ -760,7 +777,7 @@ export function sessionDialog(
         }
       }
       const local = pr === 'local' && shellPath.value.trim()
-        ? { shell: shellPath.value.trim(), args: splitArgs(shellArgs.value), cwd: shellCwd.value.trim() || undefined }
+        ? { shell: shellPath.value.trim(), args: splitArgs(shellArgs.value), cwd: shellCwd.value.trim() || undefined, ...(shellEnv && envFor === shellPath.value.trim() ? { env: shellEnv } : {}) }
         : pr === 'local' && shellCwd.value.trim() ? { shell: '', args: [], cwd: shellCwd.value.trim() } : undefined;
       const methods = order.filter((m) => enabled.has(m));
       if (pr === 'ssh2' && !methods.length) { show('Authentication'); error.textContent = 'Enable at least one authentication method.'; return null; }

@@ -57,6 +57,7 @@ export const OPTION_HELP: Record<string, string> = {
   "Tone": "Touch-tone dialing. Right for nearly every phone line.",
   "Pulse": "Old rotary-style dialing, for exchanges that don't accept tones.",
   "Hang up": "Hangs up the modem when you close the session, so the line isn't left open.",
+  "Installed shells": "Shells found on this computer, such as Git Bash, WSL distributions, MSYS2 or zsh. Picking one fills in the program and its arguments.",
   "Shell": "The program to run, such as powershell.exe, cmd.exe, bash or zsh. Leave empty for your system's default shell.",
   "Arguments": "Extra command-line arguments passed to the program.",
   "Start in": "The folder the shell starts in. Leave empty for your home folder.",
