@@ -2,10 +2,10 @@
   "id": "cisco-ios",
   "name": "Cisco IOS",
   "menuLabel": "Cisco IOS",
-  "version": "1.1.1",
-  "apiVersion": 2,
+  "version": "1.2.0",
+  "apiVersion": 3,
   "author": "Key’s Gate project",
-  "description": "Help for configuring Cisco IOS routers and switches: what the screen shows and which mode you are in, the command at the cursor, and a command reference with step-by-step tasks.",
+  "description": "Help for configuring Cisco IOS routers and switches: what the screen shows and which mode you are in, the command at the cursor, a command reference with step-by-step tasks, and an overview of the running configuration.",
   "commands": [
     { "id": "panel", "label": "Show or Hide Cisco IOS Panel",
       "description": "Shows or hides the Cisco IOS panel beside the terminal: what the screen shows, line by line, and the command reference." },
@@ -15,6 +15,8 @@
       "description": "Explains the Cisco IOS command at the cursor or in the selection, even when shortened, for the mode the prompt shows." },
     { "id": "help", "label": "IOS Command Help",
       "description": "A reference of commands for configuring Cisco IOS routers and switches, with examples and step-by-step tasks." },
+    { "id": "showrun", "label": "Show Running Config", "terminalMenu": true,
+      "description": "Runs show running-config on the router or switch in front and shows an overview you can click through: interfaces, VLANs, routing, passwords and access, with defaults and filler left out." },
     { "id": "badge", "label": "Show or Hide Mode Badge",
       "description": "Shows or hides the badge with the current mode at the top right of the terminal." }
   ]

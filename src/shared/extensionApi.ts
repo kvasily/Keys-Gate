@@ -39,6 +39,12 @@ export interface TerminalView {
    * pointer is over a panel row that explains them. Null removes the highlight. (API 2)
    */
   markLines(rows: { from: number; to: number } | null): void;
+  /**
+   * Calls `fn` with the text the host sends from now on, as it arrives (decoded, escape sequences
+   * and all), for reading a command's whole output even when it scrolls off the screen. Returns a
+   * function that stops it. (API 3)
+   */
+  onOutput(fn: (text: string) => void): () => void;
 }
 
 /** A panel in the side dock, to the right of the terminals. (API 2) */

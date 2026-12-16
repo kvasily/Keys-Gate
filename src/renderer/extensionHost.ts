@@ -35,6 +35,7 @@ function viewOf(t: TerminalTab): TerminalView {
       focus: () => t.term.focus(),
       overlay: () => t.overlay(),
       markLines: (rows) => t.markLines(rows),
+      onOutput: (fn) => t.onOutput(fn),
     };
     views.set(t, v);
   }

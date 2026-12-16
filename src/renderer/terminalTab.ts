@@ -243,8 +243,22 @@ export class TerminalTab {
     if (this.connectionId && (this.status === 'connected' || this.status === 'connecting')) window.kg.close(this.connectionId);
   }
 
+  private readonly outputListeners = new Set<(text: string) => void>();
+  private outputDecoder: TextDecoder | null = null;
+
+  /** Calls `fn` with the host's output as it arrives, until the returned function is called (extension API 3). */
+  onOutput(fn: (text: string) => void): () => void {
+    this.outputListeners.add(fn);
+    return () => { this.outputListeners.delete(fn); if (!this.outputListeners.size) this.outputDecoder = null; };
+  }
+
   handleData(data: Uint8Array): void {
     this.received.push(data);
+    if (this.outputListeners.size) {
+      this.outputDecoder ??= new TextDecoder();
+      const text = this.outputDecoder.decode(data, { stream: true });
+      for (const fn of [...this.outputListeners]) { try { fn(text); } catch { /* an extension's error must not stop the terminal */ } }
+    }
     if (this.hexVisible) this.scheduleHex();
     if (this.session.terminal.answerback && data.includes(0x05)) this.answerback();
     const printed = this.printer.filter(data);
