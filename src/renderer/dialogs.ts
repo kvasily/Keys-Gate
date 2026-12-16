@@ -1,6 +1,7 @@
 // Modal dialogs: all built on one <dialog> element, one at a time, queued.
 import type { AuthMethod, CredentialPrompt, ForwardType, HostKeyDecision, HostKeyPrompt, PortForward, Protocol, ProxyConfig, ProxyType, SerialOptions, SessionConfig, ShellInfo } from '../shared/types';
 import { MODELS } from '../shared/tn3270';
+import type { BaudSearch } from '../shared/baudDetect';
 import { DEFAULT_MODEM, dialString } from '../shared/modem';
 import { EMULATION_TERMS } from '../shared/emulation';
 import { validateForward } from '../shared/forwarding';
@@ -197,6 +198,7 @@ export interface SessionDialogDeps {
   encrypt: (plain: string) => Promise<string | null>;
   chooseKey: () => Promise<string | null>;
   listSerial?: () => Promise<{ path: string; description: string }[]>;
+  findBaud?: (path: string, settings: Partial<SerialOptions>, onTry?: (baudRate: number, index: number, total: number) => void) => Promise<BaudSearch>;
   listShells?: () => Promise<ShellInfo[]>;
   /** Saved sessions, offered as jump hosts. */
   savedSessions?: SessionConfig[];
@@ -231,7 +233,7 @@ export function sessionDialog(
   mode: 'quick' | 'edit' | 'new' | 'default',
   deps: SessionDialogDeps,
 ): Promise<SessionDialogResult | null> {
-  const { encrypt, chooseKey, listSerial = async () => [], listShells = async () => [], savedSessions = [], savedLogins = [], vaultEntries = null } = deps;
+  const { encrypt, chooseKey, listSerial = async () => [], findBaud, listShells = async () => [], savedSessions = [], savedLogins = [], vaultEntries = null } = deps;
   return modal<SessionDialogResult | null>((done) => {
     const s: SessionConfig = structuredClone(initial);
     const el = <K extends keyof HTMLElementTagNameMap>(tag: K, attrs: Record<string, string | number | boolean | undefined> = {}) =>
@@ -450,6 +452,43 @@ export function sessionDialog(
     const parity = choice(['none', 'even', 'odd', 'mark', 'space'], ser.parity);
     const stopBits = choice([1, 1.5, 2], ser.stopBits);
     const flow = choice(['none', 'rtscts', 'xonxoff'], ser.flowControl);
+    // Find: tries each speed on the port and keeps the one whose reply reads as text.
+    const baudStatus = h('div', { class: 'muted small baud-status', 'aria-live': 'polite' });
+    const setBaud = (rate: number) => {
+      const common = COMMON_BAUD_RATES.includes(rate);
+      baudPick.value = common ? String(rate) : 'other';
+      baud.value = String(rate);
+      baud.hidden = common;
+    };
+    const findBtn = h('button', { type: 'button', class: 'btn baud-find', title: 'Sends Enter to the device at each common speed and picks the one where its reply reads as text. Close any session using this port first.' }, 'Find Baud Rate') as HTMLButtonElement;
+    findBtn.hidden = !findBaud;
+    findBtn.addEventListener('click', async () => {
+      if (!findBaud) return;
+      const path = serialPath.value.trim();
+      if (!path) { baudStatus.textContent = tr('Choose a port first.'); serialPath.focus(); return; }
+      findBtn.disabled = true;
+      baudStatus.textContent = tr('Starting…');
+      try {
+        const result = await findBaud(path, {
+          dataBits: Number(dataBits.value) as SerialOptions['dataBits'], parity: parity.value as SerialOptions['parity'],
+          stopBits: Number(stopBits.value) as SerialOptions['stopBits'], flowControl: flow.value as SerialOptions['flowControl'],
+        }, (rate, i, n) => { baudStatus.textContent = tr('Trying {rate} baud ({n} of {total})…').replace('{rate}', String(rate)).replace('{n}', String(i + 1)).replace('{total}', String(n)); });
+        if (result.baudRate) {
+          setBaud(result.baudRate);
+          const sample = result.tries.find((t) => t.baudRate === result.baudRate)?.sample;
+          baudStatus.replaceChildren(tr('Found {rate} baud.').replace('{rate}', String(result.baudRate)),
+            ...(sample ? [' ', tr('The device answered:'), ' ', h('code', { 'data-no-i18n': true }, sample)] : []));
+        } else if (result.error) {
+          baudStatus.textContent = `${tr('Could not test the port:')} ${result.error} ${tr('If a session is using this port, close it and try again.')}`;
+        } else if (!result.tries.some((t) => t.bytes > 0)) {
+          baudStatus.textContent = tr('The device did not answer at any speed. Check the cable and that the device is on, then try again.');
+        } else {
+          baudStatus.textContent = tr('No speed gave readable text. Check the data bits, parity and stop bits, or set the speed by hand.');
+        }
+      } finally {
+        findBtn.disabled = false;
+      }
+    });
     const newline = el('select');
     newline.append(...([['cr', 'CR (carriage return)'], ['crlf', 'CR LF'], ['lf', 'LF (line feed)']] as const)
       .map(([v, l]) => h('option', { value: v, selected: v === (ser.newline ?? 'cr') }, l)));
@@ -610,7 +649,7 @@ export function sessionDialog(
     const userRow = row('Username', user);
     const serialRows = [
       row('Port', h('div', {}, serialPath, serialList), 'Serial port'),
-      row('Baud rate', h('div', { class: 'inline' }, baudPick, baud)),
+      row('Baud rate', h('div', {}, h('div', { class: 'inline' }, baudPick, baud, findBtn), baudStatus)),
       row('Data bits', dataBits), row('Parity', parity), row('Stop bits', stopBits), row('Flow control', flow),
       row('Enter sends', newline),
       row('Local echo', h('div', { class: 'inline' }, localEcho, h('span', {}, 'Show what you type (for devices that do not echo)'))),

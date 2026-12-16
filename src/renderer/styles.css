@@ -584,3 +584,8 @@ dialog.dlg-nudge { animation: dlg-nudge .3s ease; }
 .tour-skip { background: none; border-color: transparent; color: var(--muted); }
 .tour-skip:hover { color: var(--text); }
 .tour-foot .btn { white-space: nowrap; }
+
+/* Serial baud rate: the Find button stays on one line beside the list. */
+.baud-find { white-space: nowrap; flex: none; }
+.baud-status:empty { display: none; }
+.baud-status { margin-top: 4px; }

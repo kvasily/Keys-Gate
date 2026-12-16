@@ -10,7 +10,7 @@ import type { Connection, ConnectionHost } from './connection';
 import { createConnection } from './connectionFactory';
 import { updateTray } from './tray';
 import { textDecoder } from './encoding';
-import { listSerialPorts } from './serialConnection';
+import { findBaudRate, listSerialPorts } from './serialConnection';
 import { listShells } from './localConnection';
 import { generateKey, importKey, importPkcs12, isPkcs12File, listKeys } from './keyStore';
 import { Pkcs12PasswordError } from './pkcs12';
@@ -700,6 +700,10 @@ function registerIpc(): void {
     if (knownKeyPaths.has(path)) shell.showItemInFolder(path);
   });
   ipcMain.handle('serial:list', () => listSerialPorts().catch(() => []));
+  ipcMain.handle('serial:find-baud', (e, path: string, settings: Partial<import('../shared/types').SerialOptions>) =>
+    findBaudRate(String(path ?? ''), settings && typeof settings === 'object' ? settings : {}, {
+      onTry: (baud, i, n) => { if (!e.sender.isDestroyed()) e.sender.send('serial:find-baud-try', baud, i, n); },
+    }).catch((err: Error) => ({ baudRate: null, tries: [], error: err.message })));
   ipcMain.handle('ssh:algorithms', () => sshCatalog());
   ipcMain.handle('shell:list', () => { try { return listShells(); } catch { return []; } });
   registerExtensionIpc();

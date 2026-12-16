@@ -1,5 +1,6 @@
 import type { SerialPort as SerialPortType } from 'serialport';
-import { DEFAULT_SERIAL, translateNewline } from '../shared/types';
+import { DEFAULT_SERIAL, translateNewline, type SerialOptions } from '../shared/types';
+import { BAUD_PROBE_ORDER, CLEAR_SCORE, pickBaud, replySample, scoreSerialReply, type BaudSearch, type BaudTry } from '../shared/baudDetect';
 import { BaseConnection } from './connection';
 import { DEFAULT_MODEM, ModemDialer } from '../shared/modem';
 
@@ -145,4 +146,61 @@ export class SerialConnection extends BaseConnection {
 
   /** The guard time around +++ (Hayes S12 default: one second). Shorter in tests. */
   static guardMs = 1100;
+}
+
+export interface FindBaudOptions {
+  /** How long to listen at each speed, in ms. */
+  listenMs?: number;
+  /** Called before each speed is tried. */
+  onTry?: (baudRate: number, index: number, total: number) => void;
+}
+
+/**
+ * Tries each common speed on the port: opens it, sends a carriage return, listens, and scores the
+ * reply. Stops at the first clear answer. The port must not be open in a session.
+ */
+export async function findBaudRate(path: string, settings: Partial<SerialOptions>, opts: FindBaudOptions = {}): Promise<BaudSearch> {
+  const mod = loadSerial();
+  if (!mod) return { baudRate: null, tries: [], error: 'Serial support is not available on this system.' };
+  if (!path) return { baudRate: null, tries: [], error: 'No serial port selected.' };
+  const base = { ...DEFAULT_SERIAL, ...settings };
+  const listenMs = opts.listenMs ?? 700;
+  const tries: BaudTry[] = [];
+  for (const [i, baudRate] of BAUD_PROBE_ORDER.entries()) {
+    opts.onTry?.(baudRate, i, BAUD_PROBE_ORDER.length);
+    let reply: Uint8Array;
+    try {
+      reply = await probeOnce(mod, path, { ...base, baudRate }, listenMs);
+    } catch (err) {
+      return { baudRate: pickBaud(tries), tries, error: (err as Error).message };
+    }
+    const t = { baudRate, score: scoreSerialReply(reply), bytes: reply.length, sample: replySample(reply) };
+    tries.push(t);
+    if (t.score >= CLEAR_SCORE) break;
+  }
+  return { baudRate: pickBaud(tries), tries };
+}
+
+function probeOnce(mod: SerialModule, path: string, o: SerialOptions, listenMs: number): Promise<Uint8Array> {
+  return new Promise((resolve, reject) => {
+    const port = new mod.SerialPort({
+      path, baudRate: o.baudRate, dataBits: o.dataBits, parity: o.parity, stopBits: o.stopBits,
+      rtscts: o.flowControl === 'rtscts', xon: o.flowControl === 'xonxoff', xoff: o.flowControl === 'xonxoff', autoOpen: false,
+    });
+    const chunks: Buffer[] = [];
+    port.on('data', (c: Buffer) => chunks.push(c));
+    port.on('error', () => undefined);
+    port.open((err) => {
+      if (err) return reject(err);
+      // Anything the device sent before we spoke (half a line from earlier) is noise for this test.
+      setTimeout(() => {
+        chunks.length = 0;
+        port.write('\r');
+        setTimeout(() => {
+          const done = () => resolve(new Uint8Array(Buffer.concat(chunks)));
+          if (port.isOpen) port.close(() => done()); else done();
+        }, listenMs);
+      }, 50);
+    });
+  });
 }
