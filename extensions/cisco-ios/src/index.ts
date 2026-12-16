@@ -1,12 +1,13 @@
 // The cisco-ios extension: help for configuring Cisco IOS routers and switches, in a panel beside
 // the terminal. "On Screen" explains the mode and every line on the screen as it changes;
 // "Commands" is a command reference with tasks, also used by Look Up IOS Command for the command
-// at the cursor. A badge on the terminal shows the mode. Built into cisco-ios.kgext by
-// scripts/build-extensions.mjs.
+// at the cursor; "Running Config" sums up show running-config. A badge on the terminal shows the
+// mode. Built into cisco-ios.kgext by scripts/build-extensions.mjs.
 import type { ExtensionHost, TerminalView } from '../../../src/shared/extensionApi';
 import { viewedPanel } from '../../shared/panel';
 import { explainView } from './explainUi';
 import { iosHelpView, type IosHelpOptions } from './helpUi';
+import { runConfigView } from './runConfigUi';
 import { IOS_COMMANDS, iosModeLabel, iosSyntax, parseIosLine, planIosLookup, searchIos } from './iosHelp';
 
 export const EXTENSION_ID = 'cisco-ios';
@@ -15,6 +16,7 @@ function activate(host: ExtensionHost): void {
   const ui = viewedPanel(host, 'Cisco IOS', [
     { id: 'screen', label: 'On Screen', title: 'What the terminal shows, line by line' },
     { id: 'commands', label: 'Commands', title: 'IOS command reference and step-by-step tasks' },
+    { id: 'config', label: 'Running Config', title: 'An overview of the running configuration, section by section' },
   ]);
 
   let helpShown = false;
@@ -29,15 +31,17 @@ function activate(host: ExtensionHost): void {
   };
 
   const screen = explainView(host, ui.area('screen'), { openHelp: (o) => showHelp(o) });
+  const config = runConfigView(host, ui.area('config'));
   ui.onShow((v) => {
     if (v === 'screen') screen.update(host.activeTerminal(), true);
-    else if (!helpShown) showHelp({});
+    else if (v === 'commands' && !helpShown) showHelp({});
   });
 
   const explain = () => { ui.open('screen'); screen.update(host.activeTerminal(), true); };
 
   host.onCommand('panel', () => ui.panel.toggle());
   host.onCommand('help', () => showHelp({ focus: true }));
+  host.onCommand('showrun', () => { ui.open('config'); config.read(); });
   host.onCommand('explain', () => explain());
   host.onCommand('lookup', () => {
     const t = host.activeTerminal();
