@@ -48,6 +48,10 @@ Fields that ask for a password or passphrase have vault buttons next to them:
   proxy and saved-login passwords, the master password and the tab lock password) makes a strong
   random value, saves it as an entry in the vault's "Key’s Gate" group and fills the field (and
   its "confirm" field).
+- **Save to Vault** saves the password you typed in the field as a new entry. The title,
+  username and address are filled in from where the field is (for a sign-in prompt: the
+  session, user, server and port, such as "admin@10.0.0.5" and `ssh://10.0.0.5:22`), and the
+  notes say where it is used; you can change the title and username before saving.
 - **From Vault** fills the field from an entry you pick, with a search box.
 
 If the vault is locked, the buttons unlock it right there; if you have none yet, they offer to
@@ -58,4 +62,6 @@ Entries saved for a key are linked to it (an extra field named "KeysGate Link" h
 `ssh-key:<path>` or `pgp:<fingerprint>`). While the vault is unlocked, a linked key unlocks by
 itself: SSH logins with an encrypted key, adding the key to the SSH agent, and signing or
 decrypting with a PGP key don't ask for the passphrase. Picking an entry with From Vault in an
-unlock prompt links it too, so it fills itself the next time.
+unlock prompt links it too, so it fills itself the next time. Passwords saved or picked at a
+sign-in prompt are linked to that server and user (`login:ssh://admin@10.0.0.5:22`), so the
+prompt fills itself on the next connection.

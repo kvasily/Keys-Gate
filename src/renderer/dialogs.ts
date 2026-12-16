@@ -16,7 +16,7 @@ import { algorithmEditor } from './sshAlgoUi';
 import { vaultAssist } from './vaultAssist';
 import { tr } from './localize';
 import { applyOptionHelp } from './optionHelp';
-import { sshKeyLink } from '../shared/passwordVault';
+import { loginLink, sshKeyLink } from '../shared/passwordVault';
 
 const dlg = () => document.getElementById('dialog') as HTMLDialogElement;
 let queue: Promise<unknown> = Promise.resolve();
@@ -144,18 +144,38 @@ export function hostKeyDialog(p: HostKeyPrompt): Promise<HostKeyDecision> {
   ], 'reject');
 }
 
-export function credentialDialog(p: CredentialPrompt): Promise<string[] | null> {
+/** Where a sign-in prompt comes from: the session that asked, so a password saved from it is labeled. */
+export interface CredentialContext { protocol: Protocol; host: string; port?: number; username?: string; sessionName?: string }
+
+export function credentialDialog(p: CredentialPrompt, ctx?: CredentialContext): Promise<string[] | null> {
   return modal<string[] | null>((done) => {
     const inputs = p.prompts.map((q, i) =>
       h('input', { type: q.echo ? 'text' : 'password', autofocus: i === 0, spellcheck: 'false', autocomplete: 'off' }));
     // Secret answers can come from the password vault; a key passphrase picked there is linked to
     // the key (its path is the last line of the instructions), so it fills by itself next time.
+    // A sign-in password is linked to the server and user the same way, and saved with their names.
     const keyPath = p.title === 'Key passphrase' ? p.instructions.split('\n').pop()?.trim() : undefined;
     const user = p.prompts.findIndex((q) => q.echo);
+    const who = () => (user >= 0 ? inputs[user].value.trim() : '') || ctx?.username || '';
+    const server = () => (ctx ? `${ctx.host}${ctx.port ? `:${ctx.port}` : ''}` : '');
     const fields = inputs.map((input, i) => p.prompts[i].echo ? input : vaultAssist(input, {
-      kind: 'existing', title: () => p.title,
+      kind: 'existing',
+      title: () => {
+        if (keyPath || !ctx) return p.title;
+        const target = [who(), ctx.host].filter(Boolean).join('@');
+        return ctx.sessionName && ctx.sessionName !== target ? `${ctx.sessionName} (${target})` : target;
+      },
+      username: () => (keyPath ? '' : who()),
       usernameField: user >= 0 ? inputs[user] : undefined,
-      link: () => (keyPath ? sshKeyLink(keyPath) : undefined),
+      url: () => (ctx && !keyPath ? `${ctx.protocol}://${server()}` : ''),
+      source: () => {
+        if (keyPath) return `${tr('SSH key')} ${keyPath}`;
+        if (!ctx) return p.title;
+        const label = `${PROTOCOL_LABELS[ctx.protocol] ?? ctx.protocol} ${tr('sign-in to')} ${[who(), server()].filter(Boolean).join('@')}`;
+        const target = [who(), ctx.host].filter(Boolean).join('@');
+        return ctx.sessionName && ctx.sessionName !== target ? `${label} (${tr('session')} “${ctx.sessionName}”)` : label;
+      },
+      link: () => (keyPath ? sshKeyLink(keyPath) : ctx ? loginLink(ctx.protocol, ctx.host, ctx.port, who() || undefined) : undefined),
     }).el);
     const submit = () => done(inputs.map((i) => i.value));
     const form = h('form', { class: 'form-grid', onsubmit: (e: Event) => { e.preventDefault(); submit(); } },
@@ -317,6 +337,13 @@ export function sessionDialog(
     const passwordVa = vaultAssist(password, {
       kind: 'new', usernameField: user, username: () => user.value.trim(),
       title: () => name.value.trim() || [user.value.trim(), host.value.trim()].filter(Boolean).join('@') || 'Session login',
+      url: () => (host.value.trim() ? `${protocol.value}://${host.value.trim()}:${port.value}` : ''),
+      source: () => {
+        const target = [user.value.trim(), host.value.trim() ? `${host.value.trim()}:${port.value}` : ''].filter(Boolean).join('@');
+        const label = `${PROTOCOL_LABELS[protocol.value as Protocol] ?? protocol.value} ${tr('sign-in to')} ${target}`;
+        return name.value.trim() ? `${label} (${tr('session')} “${name.value.trim()}”)` : label;
+      },
+      link: () => (host.value.trim() ? loginLink(protocol.value, host.value.trim(), Number(port.value) || undefined, user.value.trim() || undefined) : undefined),
       onEntry: (e) => {
         if (![...vaultSel.options].some((o) => o.value === e.id)) vaultSel.append(h('option', { value: e.id, 'data-no-i18n': true }, `${e.title || '—'}${e.username ? ` (${e.username})` : ''}`));
         vaultSel.value = e.id;
@@ -586,7 +613,7 @@ export function sessionDialog(
     const proxyUser = el('input', { type: 'text', value: px.username ?? '', spellcheck: 'false', placeholder: 'Optional. DOMAIN\\user for NTLM proxies' });
     const proxyPass = el('input', { type: 'password', autocomplete: 'off', placeholder: px.encryptedPassword ? '(saved, type to replace)' : 'Optional, saved encrypted' });
     const proxyClear = el('input', { type: 'checkbox' });
-    const proxyPassVa = vaultAssist(proxyPass, { kind: 'new', usernameField: proxyUser, username: () => proxyUser.value.trim(), title: () => `Proxy ${proxyHost.value.trim()}`.trim() });
+    const proxyPassVa = vaultAssist(proxyPass, { kind: 'new', usernameField: proxyUser, username: () => proxyUser.value.trim(), title: () => `Proxy ${proxyHost.value.trim()}`.trim(), source: () => `${tr('Proxy server')} ${proxyHost.value.trim()}`.trim() });
     const proxyCmd = el('input', { type: 'text', value: px.command ?? '', spellcheck: 'false', placeholder: 'e.g. ncat --proxy-type socks5 --proxy gw:1080 %h %p' });
     const proxyRows: Record<string, HTMLElement[]> = {
       jump: [h('label', {}, 'Jump session'), jumpSel,
