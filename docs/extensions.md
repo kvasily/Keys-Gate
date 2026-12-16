@@ -2,9 +2,12 @@
 
 Extensions add optional features that are not part of the app. Each one is a single `.kgext`
 file: download it from the [releases page](https://github.com/kvasily/Keys-Gate/releases), then
-open **Tools > Extensions > Install from File**. The list there shows what is installed, and
-**Remove** uninstalls an extension. Its menu commands disappear right away, and the rest stops
-when you restart the app. An extension you install starts at once. An update to one that is
+open **Tools > Extensions > Install from File** (or drop the files on that window). You can
+choose several files at once. They are listed under **Ready to install** with their name, version
+and whether each is new or an update; **Remove** takes a file off that list, and **Install**
+installs the rest. The **Installed** list shows what is installed, and its **Remove** button
+uninstalls an extension after you confirm in the same row. Its menu commands disappear right
+away, and the rest stops when you restart the app. An extension you install starts at once. An update to one that is
 already running starts at the next restart.
 
 Installed extensions are kept in the `extensions` folder of the settings folder (Help > Open

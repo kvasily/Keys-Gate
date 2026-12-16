@@ -33,7 +33,7 @@ import type { PrintJob } from './connection';
 import { FtpConnection } from './ftpConnection';
 import { addTranslations, resolveLanguage, translate, translateMenuLabel, type Language } from '../shared/i18n';
 import { ExtensionStore } from './extensionStore';
-import { EXTENSION_FILE_EXT, extensionCommandKey, parseExtension, type ExtensionMenu, type ExtensionPackage, type InstalledExtension } from '../shared/extensions';
+import { EXTENSION_FILE_EXT, extensionCommandKey, parseExtension, type ExtensionMenu, type ExtensionPackage, type InstalledExtension, type StagedExtension } from '../shared/extensions';
 import type { IndFileOptions } from '../shared/indFile';
 import { isSafeName, type TransferRequest } from '../shared/sftp';
 import type { LaunchPayload, Result, ScriptConnectRequest } from '../shared/api';
@@ -1218,21 +1218,32 @@ function addExtensionMenus(template: MenuItemConstructorOptions[]): void {
 
 function registerExtensionIpc(): void {
   ipcMain.handle('ext:list', () => ({ extensions: installedExtensions(), blocked: !!policy.disableExtensions }));
-  ipcMain.handle('ext:pick', async (e) => {
-    if (policy.disableExtensions) return { error: 'Extensions are turned off by your administrator.' };
-    const win = BrowserWindow.fromWebContents(e.sender) ?? undefined;
-    const opts = { title: 'Install extension', filters: [{ name: 'Key’s Gate extension', extensions: [EXTENSION_FILE_EXT] }], properties: ['openFile' as const] };
-    const r = await (win ? dialog.showOpenDialog(win, opts) : dialog.showOpenDialog(opts));
-    if (r.canceled || !r.filePaths.length) return null;
-    let text: string;
-    try { text = readFileSync(r.filePaths[0], 'utf8'); } catch (err) { return { error: (err as Error).message }; }
+  // Files are read and checked in main; the window gets a token per file and installs by token.
+  const stage = (file: string, text: string): StagedExtension => {
     const parsed = parseExtension(text);
-    if (!parsed.ok) return { error: parsed.error };
+    if (!parsed.ok) return { file, error: parsed.error };
     const token = randomUUID();
-    pendingExtensions.clear();
+    // Keep only the latest few: a token is dropped once installed or discarded.
+    if (pendingExtensions.size >= 64) pendingExtensions.delete(pendingExtensions.keys().next().value as string);
     pendingExtensions.set(token, parsed.pkg);
-    return { token, manifest: parsed.pkg.manifest, replaces: extensionStore.get(parsed.pkg.manifest.id)?.manifest.version };
+    return { file, token, manifest: parsed.pkg.manifest, installed: extensionStore.get(parsed.pkg.manifest.id)?.manifest.version };
+  };
+  ipcMain.handle('ext:pick', async (e) => {
+    if (policy.disableExtensions) return [{ file: '', error: 'Extensions are turned off by your administrator.' }];
+    const win = BrowserWindow.fromWebContents(e.sender) ?? undefined;
+    const opts = { title: 'Install extension', filters: [{ name: 'Key’s Gate extension', extensions: [EXTENSION_FILE_EXT] }], properties: ['openFile' as const, 'multiSelections' as const] };
+    const r = await (win ? dialog.showOpenDialog(win, opts) : dialog.showOpenDialog(opts));
+    if (r.canceled || !r.filePaths.length) return [];
+    return r.filePaths.map((f): StagedExtension => {
+      try { return stage(basename(f), readFileSync(f, 'utf8')); } catch (err) { return { file: basename(f), error: (err as Error).message }; }
+    });
   });
+  ipcMain.handle('ext:stage', (_e, file: string, text: string): StagedExtension => {
+    if (policy.disableExtensions) return { file, error: 'Extensions are turned off by your administrator.' };
+    if (typeof text !== 'string' || text.length > 32 * 1024 * 1024) return { file, error: 'This is not an extension file.' };
+    return stage(String(file), text);
+  });
+  ipcMain.handle('ext:discard', (_e, token: string) => { pendingExtensions.delete(token); });
   ipcMain.handle('ext:install', (_e, token: string) => {
     if (policy.disableExtensions) return { ok: false, error: 'Extensions are turned off by your administrator.' };
     const pkg = pendingExtensions.get(token);

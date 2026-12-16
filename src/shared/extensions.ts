@@ -49,6 +49,19 @@ export interface ExtensionPackage {
 }
 
 /** What the window and the Extensions dialog are told about an installed extension. */
+/** A file chosen for installing, read and checked but not installed yet. */
+export interface StagedExtension {
+  /** The file's name, for showing. */
+  file: string;
+  /** Set when the file is a valid extension: pass it to installExtension. */
+  token?: string;
+  manifest?: ExtensionManifest;
+  /** Version already installed under the same id, if any. */
+  installed?: string;
+  /** Why the file can't be installed. */
+  error?: string;
+}
+
 export interface InstalledExtension {
   manifest: ExtensionManifest;
   /** Loaded this session (installed before start-up or since, and not blocked). */
@@ -125,4 +138,19 @@ export function compareVersions(a: string, b: string): number {
   const pb = b.split(/[-+]/)[0].split('.').map(Number);
   for (let i = 0; i < 3; i++) if ((pa[i] ?? 0) !== (pb[i] ?? 0)) return (pa[i] ?? 0) - (pb[i] ?? 0);
   return 0;
+}
+
+/** Adds newly chosen files to the waiting list: a later file for the same extension replaces the earlier one. */
+export function mergeStaged(list: StagedExtension[], added: StagedExtension[]): { list: StagedExtension[]; dropped: string[] } {
+  const out = [...list];
+  const dropped: string[] = [];
+  for (const a of added) {
+    const id = a.manifest?.id;
+    const at = id ? out.findIndex((x) => x.manifest?.id === id) : out.findIndex((x) => !x.token && x.file === a.file && x.error === a.error);
+    if (at >= 0) {
+      if (out[at].token) dropped.push(out[at].token as string);
+      out[at] = a;
+    } else out.push(a);
+  }
+  return { list: out, dropped };
 }
