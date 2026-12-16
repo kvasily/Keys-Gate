@@ -31,34 +31,74 @@ export function updateBlocker(portable: boolean): string | null {
   return null;
 }
 
+/** What the extension step did: whether it offered updates, and how many it installed. */
+export interface ExtensionStepResult { offered: boolean; installed: number }
+
 /**
- * Checks GitHub for a newer release. quiet: at start-up, say nothing unless there is one.
- * Asks before downloading and again before restarting.
+ * Offers updates for installed extensions (see extensionUpdates.ts). appOffered: a new version of
+ * the app was offered in the same check, so the question says "as well".
  */
-export async function checkForUpdates(win: BrowserWindow | null, opts: { quiet: boolean; portable: boolean }): Promise<void> {
+export type ExtensionStep = (appOffered: boolean, quiet: boolean) => Promise<ExtensionStepResult>;
+
+/**
+ * Checks GitHub for a newer release, and newer versions of installed extensions. quiet: at
+ * start-up, say nothing unless there is something new. Asks before downloading and again before
+ * restarting. Extensions update even where the app can't update itself (portable, macOS, source).
+ */
+export async function checkForUpdates(win: BrowserWindow | null, opts: { quiet: boolean; portable: boolean; extensions?: ExtensionStep }): Promise<void> {
   const show = (message: string, detail?: string) => (win ? dialog.showMessageBox(win, { type: 'info', message, detail }) : dialog.showMessageBox({ type: 'info', message, detail }));
-  const blocker = updateBlocker(opts.portable);
-  if (blocker) { if (!opts.quiet) await show('Check for Updates', blocker); return; }
+  const ask = (message: string, detail: string, buttons: string[]) =>
+    dialog.showMessageBox(win ?? undefined as never, { type: 'question', buttons, defaultId: 0, cancelId: 1, message, detail });
+  const extensionStep = async (appOffered: boolean): Promise<ExtensionStepResult> => {
+    if (!opts.extensions) return { offered: false, installed: 0 };
+    try { return await opts.extensions(appOffered, opts.quiet); } catch { return { offered: false, installed: 0 }; }
+  };
+  /** After extensions were updated without a new app: they load after a restart. */
+  const restartForExtensions = async (n: number) => {
+    const r = await ask(n === 1 ? 'The extension is updated.' : 'The extensions are updated.', 'Restart the app to use the new versions. Open sessions will be closed.', ['Restart Now', 'Later']);
+    if (r.response === 0) { app.relaunch(); app.quit(); }
+  };
   if (busy) return;
   busy = true;
-  const u = load()!;
   try {
-    const result = await u.checkForUpdates();
-    const next = result?.updateInfo.version;
-    if (!result || !next || next === app.getVersion() || !result.isUpdateAvailable) {
-      if (!opts.quiet) await show('You have the latest version.', `Version ${app.getVersion()}.`);
+    const blocker = updateBlocker(opts.portable);
+    if (blocker) {
+      const ext = await extensionStep(false);
+      if (ext.installed) await restartForExtensions(ext.installed);
+      else if (!opts.quiet && !ext.offered) await show('Check for Updates', blocker);
       return;
     }
-    const ask = await dialog.showMessageBox(win ?? undefined as never, {
-      type: 'question', buttons: ['Download', 'Not Now'], defaultId: 0, cancelId: 1,
-      message: `Version ${next} is available.`, detail: `You have ${app.getVersion()}. Release notes are on the project page.`,
-    });
-    if (ask.response !== 0) return;
+    const u = load()!;
+    let next: string | undefined;
+    try {
+      const result = await u.checkForUpdates();
+      next = result?.isUpdateAvailable && result.updateInfo.version !== app.getVersion() ? result.updateInfo.version : undefined;
+    } catch (err) {
+      // The extensions can still be checked; say what went wrong only when asked.
+      const ext = await extensionStep(false);
+      if (ext.installed) await restartForExtensions(ext.installed);
+      else if (!opts.quiet && !ext.offered) await show('Could not check for updates.', (err as Error).message);
+      return;
+    }
+    if (!next) {
+      const ext = await extensionStep(false);
+      if (ext.installed) await restartForExtensions(ext.installed);
+      else if (!opts.quiet && !ext.offered) await show('You have the latest version.', `Version ${app.getVersion()}.`);
+      return;
+    }
+    const download = await ask(`Version ${next} is available.`, `You have ${app.getVersion()}. Release notes are on the project page.`, ['Download', 'Not Now']);
+    if (download.response !== 0) {
+      const ext = await extensionStep(true);
+      if (ext.installed) await restartForExtensions(ext.installed);
+      return;
+    }
     await u.downloadUpdate();
-    const restart = await dialog.showMessageBox(win ?? undefined as never, {
-      type: 'question', buttons: ['Restart Now', 'Later'], defaultId: 0, cancelId: 1,
-      message: `Version ${next} is ready.`, detail: 'Restart now to install it, or it installs when you next quit. Open sessions will be closed.',
-    });
+    const ext = await extensionStep(true);
+    const restart = await ask(`Version ${next} is ready.`,
+      ext.installed
+        ? 'Restart now to install it and use the updated extensions, or it installs when you next quit. Open sessions will be closed.'
+        : 'Restart now to install it, or it installs when you next quit. Open sessions will be closed.',
+      ['Restart Now', 'Later']);
     if (restart.response === 0) u.quitAndInstall();
   } catch (err) {
     if (!opts.quiet) await show('Could not check for updates.', (err as Error).message);

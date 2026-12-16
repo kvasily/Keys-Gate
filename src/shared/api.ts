@@ -169,6 +169,8 @@ export interface KgApi {
   removeExtension(id: string): Promise<boolean>;
   /** An extension command picked from the menu or by its shortcut ("extension-id/command-id"). */
   onExtensionCommand(cb: (key: string) => void): void;
+  /** Check for Updates found newer extensions; answer with the ids to update (none for No). */
+  onExtensionUpdates(cb: (offer: import('./extensions').ExtensionUpdateOffer) => Promise<string[]>): void;
 
   open(session: SessionConfig, cols: number, rows: number): Promise<string>;
   write(id: string, data: string): void;

@@ -491,4 +491,11 @@ export const ja: Record<string, string> = {
   'From Vault': '保管庫から',
   'This session now logs in with that vault entry (see Password vault above).': 'このセッションは、その保管庫エントリでログインするようになりました (上の [パスワード保管庫] を参照)。',
   'Close the panel': 'パネルを閉じる', 'Help panel': 'ヘルプ パネル',
+  "Extension Updates": "拡張機能の更新",
+  "Warning: one or more of your extensions are out of date. Update them as well?": "警告: 古くなった拡張機能があります。これらも更新しますか?",
+  "Warning: one or more of your extensions are out of date. Update them?": "警告: 古くなった拡張機能があります。更新しますか?",
+  "Yes, Update": "はい、更新する",
+  "These need the new version of the app and are offered after it is installed:": "次の拡張機能はアプリの新しいバージョンが必要なため、アプリをインストールした後に更新を案内します:",
+  "Updated extensions start the next time the app starts.": "更新した拡張機能は、次にアプリを起動したときから使われます。",
+  "Select all": "すべて選択",
 };
