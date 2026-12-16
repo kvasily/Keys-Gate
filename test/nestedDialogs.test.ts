@@ -1,12 +1,12 @@
 // Dialogs are shown one at a time (src/renderer/dialogs.ts queues them), so a dialog that opens
 // another dialog while it is still on screen never shows the second one until the first is closed.
 // This guards against that: no dialog-opening call may appear inside the build function of a modal.
-import { readdirSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 const ROOT = join(__dirname, '..');
-const DIRS = ['src/renderer', ...readdirSync(join(ROOT, 'extensions')).map((d) => `extensions/${d}/src`)];
+const DIRS = ['src/renderer', ...readdirSync(join(ROOT, 'extensions')).map((d) => `extensions/${d}/src`).filter((d) => existsSync(join(ROOT, d)))];
 const OPENER = /\b(\w+Dialog|askUnlock|ensurePassword|unlockForSession|unlockVaultForSession|installKeyFlow)\s*\(/g;
 
 /** Blanks out comments and string text (keeping line breaks and code inside `${}`), so names in them don't count. */

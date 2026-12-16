@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { LINUX_COMMANDS, LINUX_TASKS, explainCommandLine, linuxTexts, parsePrompt, searchLinux, splitCommands } from '../extensions/linux/src/linuxHelp';
+import { LINUX_COMMANDS, LINUX_TASKS, explainCommandLine, linuxTexts, parsePrompt, parsePromptHeader, searchLinux, splitCommands } from '../extensions/linux/src/linuxHelp';
 import { NOTES, explainScreen, explainTexts, modeAtCursor, splitSpans } from '../extensions/linux/src/explain';
 import { locales } from '../extensions/linux/src/locales';
 import manifest from '../extensions/linux/manifest.json';
@@ -150,6 +150,43 @@ describe('Linux help: What Am I Looking At?', () => {
     expect(modeAtCursor('root@web01:~# ', [])).toBe('root');
     expect(modeAtCursor('-- INSERT --', ['x', '~', '~', '~', '-- INSERT --'])).toBe('vim');
     expect(modeAtCursor('R1(config)#', ['R1(config)#'])).toBeUndefined();
+  });
+});
+
+describe('Linux help: two-line prompts (Git Bash, MSYS2, conda)', () => {
+  // As Git Bash with conda draws it: a blank line, "(base)", the title line, then "$".
+  const gitBash = ['(base) ', 'Vasily@PCDESK UCRT64 ~', '$ man', 'bash: man: command not found', '(base) ', 'Vasily@PCDESK UCRT64 ~', '$ ls', ' Desktop/   Downloads/', '(base) ', 'Vasily@PCDESK UCRT64 ~', '$ '];
+
+  it('reads the title line of the prompt', () => {
+    expect(parsePromptHeader('alice@PC MINGW64 ~/src/app (main)')).toEqual({ user: 'alice', host: 'PC', system: 'MINGW64', path: '~/src/app', branch: 'main' });
+    expect(parsePromptHeader('Vasily@PCDESK UCRT64 /c/Program Files')).toMatchObject({ system: 'UCRT64', path: '/c/Program Files' });
+    expect(parsePromptHeader('bob@box ~')).toMatchObject({ user: 'bob', host: 'box', path: '~', system: undefined });
+    expect(parsePromptHeader('see alice@example.com for help')).toBeNull();
+    expect(parsePrompt('$ ls -la')).toMatchObject({ sigil: '$', rest: 'ls -la' });
+    expect(parsePrompt('# a comment in a file')).toBeNull();
+  });
+
+  it('finds the shell, who and where from a Git Bash screen', () => {
+    const r = explainScreen(gitBash);
+    expect(r).toMatchObject({ mode: 'user', user: 'Vasily', host: 'PCDESK', path: '~', system: 'UCRT64', env: 'base', promptLine: 10 });
+    expect(r.lines.map((l) => l.kind).slice(0, 4)).toEqual(['prompt', 'prompt', 'prompt', 'error']);
+    expect(r.lines[0].note).toBe(NOTES.promptEnv);
+    expect(r.lines[1].note).toBe(NOTES.promptHeaderMsys);
+    expect(r.lines[1].spans.map((s) => s.cls)).toEqual(['user', 'host', 'value', 'path']);
+    expect(r.lines[2].command?.cmd).toBe('man');
+    expect(r.lines[3].note).toBe(NOTES.notFoundMsys); // not apt advice on Windows
+    expect(r.lines[10].note).toBe(NOTES.promptSigil);
+  });
+
+  it('reads a root two-line prompt, and leaves # lines without a title line alone', () => {
+    const r = explainScreen(['root@web01 ~', '# ls']);
+    expect(r.mode).toBe('root');
+    expect(r.lines[1].spans[0].cls).toBe('root');
+    expect(explainScreen(['# a comment']).mode).toBeUndefined();
+  });
+
+  it('gives no badge for an ordinary two-line prompt', () => {
+    expect(modeAtCursor('$ ', gitBash)).toBe('user');
   });
 });
 

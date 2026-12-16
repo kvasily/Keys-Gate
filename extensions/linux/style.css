@@ -69,3 +69,18 @@ dialog:has(.lx-dialog) { max-width: 920px; width: 90vw; }
 .lx-m-pager { --lx-m: #bc8cff; }
 .lx-m-password { --lx-m: #d29922; }
 .lx-m-python { --lx-m: #e3b341; }
+
+/* In the side panel */
+.ext-panel .lx-where { padding: 8px 10px; }
+.ext-panel-view:has(> .lx-lines) { overflow: hidden; }
+.ext-panel .lx-lines { max-height: none; flex: 1; min-height: 120px; overflow: auto; }
+.ext-panel .lx-where, .ext-panel .lx-legend-box { flex: none; }
+.lx-legend-box > summary { cursor: pointer; }
+.lx-legend-box[open] > summary { margin-bottom: 6px; }
+.lx-line.lx-here { outline: 1px solid var(--accent, #2bb3a3); outline-offset: -1px; }
+.lx-line:hover { background: rgba(127, 127, 127, .12); }
+.lx-facts { display: flex; flex-wrap: wrap; gap: 4px 12px; margin-top: 6px; }
+.lx-fact code { font: 12.5px Consolas, "DejaVu Sans Mono", Menlo, monospace; }
+.ext-panel .lx-lines:empty { display: none; }
+.lx-about > summary { cursor: pointer; margin-top: 6px; }
+.ext-panel .lx-controls { flex-wrap: wrap; } .ext-panel .lx-controls input { flex: 1 1 200px; }

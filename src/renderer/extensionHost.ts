@@ -1,12 +1,13 @@
 // Loads installed extensions into the window and gives each the host API (shared/extensionApi.ts).
 // An extension's script is served by main from kgext://<id>/main.js and calls
 // window.keysGateExtensions.register(id, activate) once; commands from the menu arrive here.
-import type { ExtensionHost, HelpProvider, TerminalView } from '../shared/extensionApi';
+import type { ExtensionHost, HelpProvider, SidePanel, TerminalView } from '../shared/extensionApi';
 import { EXTENSION_API_VERSION, extensionCommandKey, type ExtensionCommand, type InstalledExtension } from '../shared/extensions';
 import { addTranslations } from '../shared/i18n';
 import { modal } from './dialogs';
 import { h } from './dom';
 import { currentLanguage, tr } from './localize';
+import type { SideDock } from './sideDock';
 import type { TerminalTab } from './terminalTab';
 
 interface Loaded {
@@ -33,6 +34,7 @@ function viewOf(t: TerminalTab): TerminalView {
       send: (text) => t.send(text),
       focus: () => t.term.focus(),
       overlay: () => t.overlay(),
+      markLines: (rows) => t.markLines(rows),
     };
     views.set(t, v);
   }
@@ -43,7 +45,7 @@ export class ExtensionManager {
   private readonly loaded = new Map<string, Loaded>();
   private onError: (message: string) => void = () => {};
 
-  constructor(private readonly activeTerminal: () => TerminalTab | null) {
+  constructor(private readonly activeTerminal: () => TerminalTab | null, private readonly dock: SideDock) {
     window.keysGateExtensions = {
       register: (id, activate) => {
         const ext = this.loaded.get(id);
@@ -69,12 +71,28 @@ export class ExtensionManager {
       addHelpProvider: (p) => void ext.help.push(p),
       activeTerminal: () => { const t = this.activeTerminal(); return t ? viewOf(t) : null; },
       onTerminalUpdate: (fn) => void ext.terminalWatchers.push(fn),
+      panel: (title) => this.panelFor(ext, title),
       storage: {
         get: <T>(key: string, fallback: T): T => {
           try { const v = localStorage.getItem(prefix + key); return v === null ? fallback : (JSON.parse(v) as T); } catch { return fallback; }
         },
         set: (key, value) => localStorage.setItem(prefix + key, JSON.stringify(value)),
       },
+    };
+  }
+
+  private panelFor(ext: Loaded, title: string): SidePanel {
+    const key = ext.info.manifest.id;
+    const dock = this.dock;
+    const { body } = dock.add(key, title);
+    return {
+      body,
+      get visible() { return dock.isVisible(key); },
+      show: () => dock.show(key),
+      hide: () => dock.close(key),
+      toggle: () => dock.toggle(key),
+      setTitle: (t) => dock.setTitle(key, t),
+      onVisibilityChange: (fn) => dock.onVisibility(key, fn),
     };
   }
 

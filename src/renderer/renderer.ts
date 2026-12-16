@@ -22,6 +22,7 @@ import { hostKeysDialog, sshAgentDialog } from './agentUi';
 import { customizeDialog } from './customizeUi';
 import { helpSearchDialog } from './helpSearchUi';
 import { ExtensionManager } from './extensionHost';
+import { SideDock } from './sideDock';
 import { extensionsDialog } from './extensionsUi';
 import { setLarpSpeed, startLarpMode } from './larpUi';
 import { pgpKeyManagerDialog } from './pgpManager';
@@ -48,7 +49,7 @@ const byConnection = new Map<string, Tab>();
 let active: Tab | null = null;
 /** The active tab if it is a terminal. */
 const termTab = (): TerminalTab | null => (active instanceof TerminalTab ? active : null);
-const extensions = new ExtensionManager(termTab);
+const extensions = new ExtensionManager(termTab, new SideDock());
 let currentKeywords: { re: RegExp; color: string }[] = [];
 let savedKeywords: { re: RegExp; color: string }[] = [];
 let quickKeywords: { re: RegExp; color: string }[] = [];

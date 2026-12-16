@@ -671,6 +671,8 @@ export interface PromptParts {
   rest: string;
   /** Text in brackets before the prompt, such as a Python virtual environment. */
   env?: string;
+  /** Git Bash and MSYS2 on Windows: the environment the prompt names, such as MINGW64 or UCRT64. */
+  system?: string;
 }
 
 const PROMPTS: RegExp[] = [
@@ -680,7 +682,45 @@ const PROMPTS: RegExp[] = [
   /^(?<env>\([^)]{1,40}\)\s+)?\[(?<user>[a-z_][\w.-]{0,31})@(?<host>[\w.-]{1,63})\s+(?<path>[^\]]*)\](?<sigil>[$#])(?:\s|$)/i,
   // bash-5.1$   ·   sh-4.4#
   /^(?<env>)(?<path>)(?<user>)(?<host>)(?<shell>(?:ba|z|k|da)?sh(?:-[\d.]+)?)(?<sigil>[$#%])(?:\s|$)/,
+  // The second line of a two-line prompt (Git Bash, MSYS2, many themes): just $ and what is typed.
+  // A lone # is left out here: it could be a comment; explainScreen accepts it under a prompt header.
+  /^(?<env>)(?<path>)(?<user>)(?<host>)(?<sigil>\$)(?:\s|$)/,
 ];
+
+/** The MSYS2 environments Git Bash and MSYS2 put in their prompt. */
+const MSYS_SYSTEMS = 'MINGW64|MINGW32|UCRT64|CLANG64|CLANG32|CLANGARM64|MSYS';
+
+// The first line of a two-line prompt: user@host, maybe an MSYS2 environment, then the folder and
+// maybe a git branch in brackets. Git Bash: "alice@PC MINGW64 ~/project (main)".
+const PROMPT_HEADER = new RegExp(`^(?<user>[a-z_][\\w.-]{0,31})@(?<host>[\\w.-]{1,63})(?:\\s+(?<system>${MSYS_SYSTEMS}))?(?::|\\s+)(?<path>[~/].*?)(?:\\s+\\((?<branch>[^)]{1,60})\\))?\\s*$`, 'i');
+
+export interface PromptHeader {
+  user: string;
+  host: string;
+  path: string;
+  system?: string;
+  branch?: string;
+}
+
+/** The first line of a two-line prompt, such as Git Bash's "alice@PC MINGW64 ~". Only a prompt when a $ or # line follows. */
+export function parsePromptHeader(line: string): PromptHeader | null {
+  const m = PROMPT_HEADER.exec(line.trimEnd());
+  if (!m?.groups) return null;
+  const g = m.groups;
+  return { user: g.user, host: g.host, path: g.path.trimEnd(), system: g.system?.toUpperCase() || undefined, branch: g.branch || undefined };
+}
+
+/** A line with only an environment name in brackets, such as conda's "(base)" above a two-line prompt. */
+export function parseEnvLine(line: string): string | null {
+  const m = /^\(([\w.@ -]{1,40})\)\s*$/.exec(line);
+  return m ? m[1].trim() : null;
+}
+
+/** The sigil line under a prompt header: "$ ls" or, for root, "# ls". */
+export function parseSigilLine(line: string): PromptParts | null {
+  const m = /^([$#])(?:\s|$)/.exec(line);
+  return m ? { prompt: m[0].trimEnd(), sigil: m[1], rest: line.slice(m[0].length) } : null;
+}
 
 export function parsePrompt(line: string): PromptParts | null {
   for (const re of PROMPTS) {

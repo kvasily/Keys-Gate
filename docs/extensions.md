@@ -21,8 +21,8 @@ sessions. Only install extensions from a source you trust.
 
 | File | What it does |
 |------|--------------|
-| `cisco-ios.kgext` | Help for configuring Cisco IOS routers and switches. It adds a **Cisco IOS** menu. **What Am I Looking At?** (Ctrl+Shift+X, or right-click in a terminal) explains the mode you are in and colors and explains each line on the screen: prompts and commands, errors, log messages, interface, port and OSPF neighbor states, routes, and configuration listings. A badge at the top right of the terminal shows the current mode, and clicking it opens the same explanation. **Look Up IOS Command** (Ctrl+Shift+E) explains the command at the cursor, even when shortened. **IOS Command Help** is a reference of about 180 commands with 13 step-by-step tasks. In English and Japanese. |
-| `linux.kgext` | Help for working at a Linux command line. It adds a **Linux** menu. **What Am I Looking At? (Linux)** (right-click in a terminal) shows who and where you are (user, computer, folder, root or not, or which editor or pager has the screen) and colors and explains each line: the command typed, error messages such as *command not found* and *Permission denied*, `ls -l` listings (with risky permissions flagged), `df` disks by how full they are, `free`, `systemctl status`, `ip addr`, routes, `ping`, `ss` ports, package-tool output and logs. A badge at the top right warns when you are root, in vim or nano, in a pager or at a password prompt. **Explain This Linux Command** breaks the line at the cursor into its parts: `sudo`, the program, and each option, bundled flags like `-lah` included. **Linux Command Help** covers about 150 commands with their common options and 14 step-by-step tasks. In English and Japanese. |
+| `cisco-ios.kgext` | Help for configuring Cisco IOS routers and switches. It adds a **Cisco IOS** menu and a **Cisco IOS** panel beside the terminal (Cisco IOS > Show or Hide Cisco IOS Panel) with two views. **On Screen** follows the terminal as it changes: **What Am I Looking At?** (Ctrl+Shift+X, or right-click in a terminal) opens it. It explains the mode you are in and colors and explains each line on the screen: prompts and commands, errors, log messages, interface, port and OSPF neighbor states, routes, and configuration listings. Pointing at a line in the panel highlights it in the terminal. A badge at the top right of the terminal shows the current mode, and clicking it opens the same view. **Commands**: **Look Up IOS Command** (Ctrl+Shift+E) explains the command at the cursor, even when shortened, and **IOS Command Help** is a reference of about 180 commands with 13 step-by-step tasks. In English and Japanese. |
+| `linux.kgext` | Help for working at a Linux command line, including Git Bash and MSYS2 on Windows. It adds a **Linux** menu and a **Linux** panel beside the terminal (Linux > Show or Hide Linux Panel) with two views. **On Screen**, opened by **What Am I Looking At? (Linux)** (right-click in a terminal), follows the terminal as it changes and shows who and where you are (user, computer, folder, Git Bash environment, root or not, or which editor or pager has the screen; two-line prompts such as Git Bash's are read too) and colors and explains each line: the command typed, error messages such as *command not found* and *Permission denied*, `ls -l` listings (with risky permissions flagged), `df` disks by how full they are, `free`, `systemctl status`, `ip addr`, routes, `ping`, `ss` ports, package-tool output and logs. Pointing at a line in the panel highlights it in the terminal. A badge at the top right warns when you are root, in vim or nano, in a pager or at a password prompt. **Commands**: **Explain This Linux Command** breaks the line at the cursor into its parts: `sudo`, the program, and each option, bundled flags like `-lah` included. **Linux Command Help** covers about 150 commands with their common options and 14 step-by-step tasks. In English and Japanese. |
 
 ## Building
 
@@ -40,7 +40,7 @@ A `.kgext` file is JSON:
     "id": "cisco-ios",
     "name": "Cisco IOS",
     "version": "1.0.0",
-    "apiVersion": 1,
+    "apiVersion": 2,
     "description": "...",
     "author": "...",
     "menuLabel": "Cisco IOS",
@@ -56,7 +56,7 @@ A `.kgext` file is JSON:
 ```
 
 - `id`: lower-case letters, digits and dashes. The file is installed as `<id>.kgext`.
-- `apiVersion`: the host API the extension was built for. The app refuses an extension that needs a newer API than it has.
+- `apiVersion`: the host API the extension was built for. The app refuses an extension that needs a newer API than it has. API 2 (app 1.0.13) added side-dock panels and `markLines`; an extension that uses them says 2.
 - `commands[].menu`: `own` puts the command in a top-level menu named `menuLabel`. `edit`, `tools` and `help` put it at the end of that app menu. A shortcut the app already uses is dropped.
 - `commands[].terminalMenu`: also lists the command on the terminal's right-click menu.
 - `locales`: translations keyed by the English text. They cover the manifest's labels and descriptions and anything the script shows. They never replace the app's own translations.
@@ -76,5 +76,6 @@ window.keysGateExtensions?.register('my-id', (host) => {
 - `tr(text)` translates interface text. `h(tag, attrs, ...children)` builds elements. `modal(build, cancelValue)` shows a dialog in the app's style. Text in the DOM is translated automatically, unless it is inside `pre`, an input or an element with `data-no-i18n`.
 - `onCommand(id, fn)` handles a command from the manifest.
 - `addHelpProvider({ heading, search(query) })` adds a section to Help > Search Help.
-- `activeTerminal()` gives you the terminal tab in front. `onTerminalUpdate(fn)` calls you when that tab changes or its screen settles after output. A terminal view gives you `cursorLine()`, `selection()`, `screenLines()`, `send(text)`, `focus()` and `overlay()`, a layer at the top right of the terminal for small controls.
+- `activeTerminal()` gives you the terminal tab in front. `onTerminalUpdate(fn)` calls you when that tab changes or its screen settles after output. A terminal view gives you `cursorLine()`, `selection()`, `screenLines()`, `send(text)`, `focus()`, `overlay()`, a layer at the top right of the terminal for small controls, and `markLines({ from, to })` (API 2), which highlights rows of the screen (row 0 is the first line of `screenLines()`; `null` removes it).
+- `panel(title)` (API 2) gives you your extension's panel in the side dock, to the right of the terminals. Fill `body` with your own elements; `show()`, `hide()`, `toggle()`, `visible` and `onVisibilityChange(fn)` control it. The user can resize the dock and close the panel; when several extensions have a panel open, tabs at the top of the dock switch between them, and the panel that was open comes back the next time the app starts. Prefer a panel to `modal` for anything the user keeps next to their work: a modal blocks the window until it is closed. `extensions/shared/panel.ts` adds a row of views (such as *On Screen* and *Commands*) on top of a panel.
 - `storage.get(key, fallback)` / `storage.set(key, value)` keep small settings between runs.

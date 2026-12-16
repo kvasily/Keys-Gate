@@ -1,4 +1,5 @@
-// The IOS Command Help dialog, also opened by Look Up IOS Command for the line at the cursor.
+// The "Commands" view of the Cisco IOS panel, also opened by Look Up IOS Command for the line at
+// the cursor.
 // The reference and the look-up are in iosHelp.ts; this file only shows them.
 import type { ExtensionHost } from '../../../src/shared/extensionApi';
 import {
@@ -17,13 +18,16 @@ export interface IosHelpOptions {
   canInsert?: boolean;
   /** The mode the context line's prompt shows. */
   contextMode?: IosMode;
+  /** Puts the cursor in the search box. */
+  focus?: boolean;
 }
 
-/** Resolves to the text to type into the terminal, or null. */
-export function iosHelpDialog(host: ExtensionHost, opts: IosHelpOptions = {}): Promise<string | null> {
+/** Fills `area` with the reference; `insertText` types text at the prompt. */
+export function iosHelpView(host: ExtensionHost, area: HTMLElement, opts: IosHelpOptions, insertText: (text: string) => void): void {
   const { h, tr } = host;
-  return host.modal<string | null>((done) => {
-    const input = h('input', { type: 'search', class: 'help-search-input', autofocus: true, spellcheck: 'false',
+  const done = (text: string | null) => { if (text !== null) insertText(text); };
+  {
+    const input = h('input', { type: 'search', class: 'help-search-input', spellcheck: 'false',
       placeholder: 'Type a command or a word, for example: sh ip int br, trunk or ospf', 'aria-label': 'Search commands' });
     input.value = opts.query ?? '';
     const modeSel = h('select', { 'aria-label': 'Mode' },
@@ -116,14 +120,13 @@ export function iosHelpDialog(host: ExtensionHost, opts: IosHelpOptions = {}): P
         opts.contextMode ? h('span', { class: 'ios-mode' }, iosModeLabel(opts.contextMode)) : null)
       : null;
 
-    return [
-      h('div', { class: 'dlg-title' }, 'IOS Command Help'),
-      h('div', { class: 'dlg-body help-search ios-help' },
+    area.replaceChildren(
+      h('div', { class: 'help-search ios-help' },
         context,
         h('div', { class: 'ios-controls' }, input, modeSel),
         count, list,
-        h('p', { class: 'muted small ios-note' }, 'Written for this app, not taken from Cisco documentation. Commands vary between IOS releases and models; type ? at the device\'s prompt to see exactly what it accepts.')),
-      h('div', { class: 'dlg-foot' }, h('button', { class: 'btn', onclick: () => done(null) }, 'Close')),
-    ];
-  }, null);
+        h('p', { class: 'muted small ios-note' }, 'Written for this app, not taken from Cisco documentation. Commands vary between IOS releases and models; type ? at the device\'s prompt to see exactly what it accepts.')));
+    area.scrollTop = 0;
+    if (opts.focus) requestAnimationFrame(() => input.focus());
+  }
 }

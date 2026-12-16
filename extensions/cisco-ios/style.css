@@ -60,3 +60,16 @@ dialog:has(.cx-dialog) { max-width: 900px; width: 90vw; }
 .cx-m-vlan { --cx-m: #39c5cf; }
 .cx-m-acl { --cx-m: #ff7b72; }
 .cx-m-dhcp { --cx-m: #a5d6ff; }
+
+/* In the side panel */
+.ext-panel .cx-where { padding: 8px 10px; }
+.ext-panel-view:has(> .cx-lines) { overflow: hidden; }
+.ext-panel .cx-lines { max-height: none; flex: 1; min-height: 120px; overflow: auto; }
+.ext-panel .cx-where, .ext-panel .cx-legend-box { flex: none; }
+.cx-legend-box > summary { cursor: pointer; }
+.cx-legend-box[open] > summary { margin-bottom: 6px; }
+.cx-line.cx-here { outline: 1px solid var(--accent, #2bb3a3); outline-offset: -1px; }
+.cx-line:hover { background: rgba(127, 127, 127, .12); }
+.ext-panel .cx-lines:empty { display: none; }
+.cx-about > summary { cursor: pointer; margin-top: 6px; }
+.ext-panel .ios-controls { flex-wrap: wrap; } .ext-panel .ios-controls input { flex: 1 1 200px; }

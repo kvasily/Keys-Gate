@@ -537,4 +537,9 @@ export const jaLinux: Record<string, string> = {
   "Pager": "ページャー",
   "Password prompt": "パスワード入力",
   "Python": "Python",
+  "The first line of a two-line prompt: who you are (user@computer) and the folder you are in (~ is your home folder). You type on the line below it, after the $.": "2 行のプロンプトの 1 行目: 自分がだれか (ユーザー@コンピューター) と、今いるフォルダー (~ はホーム フォルダー) です。コマンドはその下の行の $ の後に入力します。",
+  "The first line of the Git Bash (MSYS2) prompt: who you are (user@computer), the MSYS2 environment such as MINGW64 or UCRT64, and the folder you are in (~ is your home folder). You type on the line below it, after the $.": "Git Bash (MSYS2) のプロンプトの 1 行目: 自分がだれか (ユーザー@コンピューター)、MINGW64 や UCRT64 などの MSYS2 環境、今いるフォルダー (~ はホーム フォルダー) です。コマンドはその下の行の $ の後に入力します。",
+  "The prompt: the shell is waiting for a command. The line above says who you are and the folder; $ means an ordinary user, # means root.": "プロンプト: シェルがコマンドを待っています。上の行に自分がだれかとフォルダーが表示されます。$ は一般ユーザー、# は root を表します。",
+  "Git Bash (MSYS2) on Windows: a Linux-style bash shell. Most everyday commands work, Windows drives are under /c, /d and so on, and some Linux tools (such as man, apt and systemctl) are not there.": "Windows の Git Bash (MSYS2): Linux 風の bash シェルです。普段使うコマンドの多くはそのまま使えます。Windows のドライブは /c、/d などの下にあり、Linux のツールの一部 (man、apt、systemctl など) はありません。",
+  "The shell could not find a program with that name: a typing mistake, or it is not installed. Git Bash comes with a small set of tools (no man page reader, for example: try the command followed by --help); a full MSYS2 install can add more with pacman.": "その名前のプログラムが見つかりませんでした。入力の間違いか、インストールされていません。Git Bash に入っているツールは少なめです (たとえば man はないので、コマンド名の後に --help を付けて試してください)。MSYS2 を別にインストールすると、pacman でツールを追加できます。",
 };
