@@ -46,6 +46,24 @@ export interface VaultEntryInput {
   tags?: string[];
 }
 
+/** Only the fields that are set change. */
+export interface VaultEntryPatch {
+  title?: string;
+  username?: string;
+  password?: string;
+}
+
+/**
+ * The fields to change when a session's username changes from `oldUser` to `newUser`:
+ * the entry's username, and its title when the title names the old user ("old@host").
+ */
+export function usernamePatch(entry: { title: string; username: string }, newUser: string): VaultEntryPatch {
+  const patch: VaultEntryPatch = { username: newUser };
+  const old = entry.username;
+  if (old && entry.title.includes(old + '@')) patch.title = entry.title.split(old + '@').join(newUser + '@');
+  return patch;
+}
+
 export interface PasswordVaultStatus {
   /** A vault file is open and unlocked. */
   open: boolean;

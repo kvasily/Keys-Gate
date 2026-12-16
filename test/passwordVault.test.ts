@@ -224,3 +224,28 @@ describe('sign-in links', () => {
     expect(loginLink('ssh', 'h', undefined, 'u')).toBe('login:ssh://u@h');
   });
 });
+
+describe('fixing an entry from a session', () => {
+  it('renames the user in the username and in a title that names it', async () => {
+    const { usernamePatch } = await import('../src/shared/passwordVault');
+    expect(usernamePatch({ title: 'admn@10.67.0.29', username: 'admn' }, 'admin')).toEqual({ username: 'admin', title: 'admin@10.67.0.29' });
+    expect(usernamePatch({ title: 'Lab (admn@cml)', username: 'admn' }, 'admin')).toEqual({ username: 'admin', title: 'Lab (admin@cml)' });
+    expect(usernamePatch({ title: 'Lab router', username: 'admn' }, 'admin')).toEqual({ username: 'admin' });
+    expect(usernamePatch({ title: 'x@y', username: '' }, 'admin')).toEqual({ username: 'admin' });
+  });
+
+  it('changes only the given fields and keeps the old values in history', async () => {
+    const path = join(dir, 'patch.kdbx');
+    const v = await KdbxVault.create(path, 'pw', null, 'P', FAST);
+    const id = await v.addEntry(v.snapshot().rootId, { title: 'admn@lab', username: 'admn', url: 'ssh://lab:22', notes: 'keep me', password: 'old' });
+    await v.patchEntry(id, { username: 'admin', title: 'admin@lab' });
+    await v.patchEntry(id, { password: 'new' });
+    const again = await KdbxVault.open(path, 'pw');
+    expect(again.secret(id)).toEqual({ title: 'admin@lab', username: 'admin', password: 'new' });
+    expect(again.snapshot().entries.find((e) => e.id === id)).toMatchObject({ url: 'ssh://lab:22', notes: 'keep me' });
+    const creds = new kdbxweb.KdbxCredentials(kdbxweb.ProtectedValue.fromString('pw'));
+    const db = await kdbxweb.Kdbx.load(new Uint8Array(readFileSync(path)).buffer, creds);
+    const entry = [...db.getDefaultGroup().allEntries()].find((x) => x.uuid.id === id)!;
+    expect(entry.history.map((h) => h.fields.get('UserName'))).toEqual(['admn', 'admin']);
+  });
+});

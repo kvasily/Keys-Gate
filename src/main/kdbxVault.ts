@@ -5,7 +5,7 @@ import { randomUUID } from 'node:crypto';
 import { readFile, rename, stat, unlink, writeFile } from 'node:fs/promises';
 import * as kdbxweb from 'kdbxweb';
 import { argon2d, argon2id } from 'hash-wasm';
-import type { VaultEntry, VaultEntryInput, VaultGroup, VaultSnapshot } from '../shared/passwordVault';
+import type { VaultEntry, VaultEntryInput, VaultEntryPatch, VaultGroup, VaultSnapshot } from '../shared/passwordVault';
 
 let argonReady = false;
 
@@ -220,6 +220,18 @@ export class KdbxVault {
     const e = this.entry(id);
     e.pushHistory(); // other password managers show the old values under the entry's history
     this.apply(e, input);
+    this.db.cleanup({ historyRules: true });
+    await this.save();
+  }
+
+  /** Changes only the given fields of an entry, keeping the old values in its history. */
+  async patchEntry(id: string, patch: VaultEntryPatch): Promise<void> {
+    const e = this.entry(id);
+    e.pushHistory();
+    if (patch.title !== undefined) e.fields.set('Title', patch.title);
+    if (patch.username !== undefined) e.fields.set('UserName', patch.username);
+    if (patch.password !== undefined) e.fields.set('Password', kdbxweb.ProtectedValue.fromString(patch.password));
+    e.times.update();
     this.db.cleanup({ historyRules: true });
     await this.save();
   }
