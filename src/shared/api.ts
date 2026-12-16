@@ -98,6 +98,8 @@ export interface KgApi {
   pwVaultFindLinked(link: string): Promise<{ id: string; title: string; username: string; password: string } | null>;
   onPwVaultChanged(cb: (status: PasswordVaultStatus) => void): void;
   listSerialPorts(): Promise<{ path: string; description: string }[]>;
+  /** Tries the common speeds on a serial port to find the one the device talks at. */
+  findBaudRate(path: string, settings: Partial<import('./types').SerialOptions>, onTry?: (baudRate: number, index: number, total: number) => void): Promise<import('./baudDetect').BaudSearch>;
   listShells(): Promise<import('./types').ShellInfo[]>;
   lockStatus(): Promise<{ hasPassword: boolean; usesMaster: boolean }>;
   setLockPassword(password: string): Promise<Result<void>>;

@@ -99,6 +99,9 @@ export function translateNewline(text: string, newline: SerialOptions['newline']
   return text.replace(/\r\n?/g, newline === 'lf' ? '\n' : '\r\n');
 }
 
+/** Baud rates offered in the serial session list; any other speed can still be typed in. */
+export const COMMON_BAUD_RATES = [300, 1200, 2400, 4800, 9600, 14400, 19200, 38400, 57600, 115200, 230400, 460800, 921600];
+
 export const DEFAULT_SERIAL: SerialOptions = {
   path: '',
   baudRate: 9600,

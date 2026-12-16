@@ -467,7 +467,7 @@ let sshCatalogCache: import('../shared/sshAlgorithms').AlgorithmCatalog | undefi
 
 async function dialogDeps(): Promise<SessionDialogDeps> {
   sshCatalogCache ??= await api.sshAlgorithms();
-  return { encrypt: api.encryptSecret, chooseKey: api.chooseKeyFile, listSerial: api.listSerialPorts, listShells: api.listShells, savedSessions: sessions.allSessions(), savedLogins: await api.loadLogins(), vaultEntries: (await api.pwVaultSnapshot())?.entries.filter((e) => !e.inRecycleBin) ?? null, sshCatalog: sshCatalogCache };
+  return { encrypt: api.encryptSecret, chooseKey: api.chooseKeyFile, listSerial: api.listSerialPorts, findBaud: api.findBaudRate, listShells: api.listShells, savedSessions: sessions.allSessions(), savedLogins: await api.loadLogins(), vaultEntries: (await api.pwVaultSnapshot())?.entries.filter((e) => !e.inRecycleBin) ?? null, sshCatalog: sshCatalogCache };
 }
 
 /** Puts a public key on the server of a saved SSH2 session, then offers to use the key there. */
