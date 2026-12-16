@@ -152,6 +152,9 @@ const api: KgApi = {
   installExtension: (token) => ipcRenderer.invoke('ext:install', token),
   removeExtension: (id) => ipcRenderer.invoke('ext:remove', id),
   onExtensionCommand: (cb) => void ipcRenderer.on('ext-command', (_e, key) => cb(key)),
+  onExtensionUpdates: (cb) => void ipcRenderer.on('ext:offer-updates', (_e, id, offer) => {
+    void Promise.resolve(cb(offer)).catch(() => []).then((ids) => ipcRenderer.invoke('ext:offer-reply', id, ids));
+  }),
 };
 
 contextBridge.exposeInMainWorld('kg', api);

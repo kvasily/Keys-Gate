@@ -127,6 +127,15 @@ export function parseExtension(text: string): { ok: true; pkg: ExtensionPackage 
   };
 }
 
+/** Check for Updates found newer versions of installed extensions: the window asks which to install. */
+export interface ExtensionUpdateOffer {
+  /** A new version of the app was offered in the same check. */
+  appOffered: boolean;
+  updates: { id: string; name: string; installed: string; available: string }[];
+  /** Extensions (by name) whose newer version needs a newer app. */
+  needApp: string[];
+}
+
 /** The id a menu click or Search Help uses for an extension command. */
 export function extensionCommandKey(extId: string, commandId: string): string {
   return `${extId}/${commandId}`;

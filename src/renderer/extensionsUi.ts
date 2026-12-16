@@ -1,7 +1,7 @@
 // Tools > Extensions: what is installed, files waiting to be installed, and remove.
 // Everything happens inside this one dialog: dialogs are shown one at a time, so a
 // confirmation opened from here would only appear after this dialog closed.
-import { EXTENSION_FILE_EXT, mergeStaged, type InstalledExtension, type StagedExtension } from '../shared/extensions';
+import { EXTENSION_FILE_EXT, mergeStaged, type ExtensionUpdateOffer, type InstalledExtension, type StagedExtension } from '../shared/extensions';
 import { modal } from './dialogs';
 import { h } from './dom';
 import { tr } from './localize';
@@ -183,4 +183,45 @@ export function extensionsDialog(onLoad: (ext: InstalledExtension) => void): Pro
         h('button', { class: 'btn', onclick: close }, 'Close')),
     ];
   }, undefined);
+}
+
+/**
+ * Check for Updates found newer versions of installed extensions: asks whether to update them,
+ * all of them or only the ones ticked. Resolves to the ids to update (none for No).
+ */
+export function extensionUpdatesDialog(offer: ExtensionUpdateOffer): Promise<string[]> {
+  return modal<string[]>((done) => {
+    const boxes = offer.updates.map((u) => {
+      const box = h('input', { type: 'checkbox', checked: true });
+      box.dataset.id = u.id;
+      return { u, box };
+    });
+    const all = h('input', { type: 'checkbox', checked: true });
+    const yes = h('button', { class: 'btn primary' }, 'Yes, Update');
+    const sync = () => {
+      const n = boxes.filter((b) => b.box.checked).length;
+      all.checked = n === boxes.length;
+      all.indeterminate = n > 0 && n < boxes.length;
+      yes.disabled = n === 0;
+    };
+    all.addEventListener('change', () => { boxes.forEach((b) => { b.box.checked = all.checked; }); sync(); });
+    boxes.forEach((b) => b.box.addEventListener('change', sync));
+    yes.addEventListener('click', () => done(boxes.filter((b) => b.box.checked).map((b) => b.u.id)));
+    sync();
+    return [
+      h('div', { class: 'dlg-title' }, 'Extension Updates'),
+      h('div', { class: 'dlg-body ext-updates' },
+        h('p', { class: 'ext-warn' },
+          offer.appOffered ? 'Warning: one or more of your extensions are out of date. Update them as well?' : 'Warning: one or more of your extensions are out of date. Update them?'),
+        boxes.length > 1 ? h('label', { class: 'inline ext-update-all' }, all, ' Select all') : null,
+        h('div', { class: 'ext-list' }, ...boxes.map(({ u, box }) => h('label', { class: 'ext-row ext-update-row' },
+          h('span', { class: 'inline' }, box, ' ', h('span', { class: 'ext-name', 'data-no-i18n': true }, u.name)),
+          h('span', { class: 'muted small', 'data-no-i18n': true }, `${u.installed} → ${u.available}`)))),
+        offer.needApp.length
+          ? h('p', { class: 'muted small' }, `${tr('These need the new version of the app and are offered after it is installed:')} `, h('span', { 'data-no-i18n': true }, offer.needApp.join(', ')))
+          : null,
+        h('p', { class: 'muted small' }, 'Updated extensions start the next time the app starts.')),
+      h('div', { class: 'dlg-foot' }, h('button', { class: 'btn', onclick: () => done([]) }, 'No'), yes),
+    ];
+  }, []);
 }

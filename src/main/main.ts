@@ -1,4 +1,4 @@
-import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, protocol, safeStorage, shell, type MenuItemConstructorOptions, type WebContents } from 'electron';
+import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, net, protocol, safeStorage, shell, type MenuItemConstructorOptions, type WebContents } from 'electron';
 import { randomUUID } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs';
 import { basename, dirname, isAbsolute, join, resolve } from 'node:path';
@@ -33,7 +33,7 @@ import type { PrintJob } from './connection';
 import { FtpConnection } from './ftpConnection';
 import { addTranslations, resolveLanguage, translate, translateMenuLabel, type Language } from '../shared/i18n';
 import { ExtensionStore } from './extensionStore';
-import { EXTENSION_FILE_EXT, extensionCommandKey, parseExtension, type ExtensionMenu, type ExtensionPackage, type InstalledExtension, type StagedExtension } from '../shared/extensions';
+import { EXTENSION_FILE_EXT, extensionCommandKey, parseExtension, type ExtensionMenu, type ExtensionPackage, type ExtensionUpdateOffer, type InstalledExtension, type StagedExtension } from '../shared/extensions';
 import type { IndFileOptions } from '../shared/indFile';
 import { isSafeName, type TransferRequest } from '../shared/sftp';
 import type { LaunchPayload, Result, ScriptConnectRequest } from '../shared/api';
@@ -42,7 +42,8 @@ import { SessionLogger } from './sessionLogger';
 import { ScriptRun } from './scriptRunner';
 import { sshCatalog } from './sshCatalog';
 import { LockPassword } from './lockPassword';
-import { checkForUpdates } from './updater';
+import { checkForUpdates, type ExtensionStepResult } from './updater';
+import { findExtensionUpdates } from './extensionUpdates';
 import { chooseDataDir } from '../shared/portable';
 import { cleanMenuLabel, type HelpCommand } from '../shared/helpSearch';
 import { menuHelp } from '../shared/optionHelp';
@@ -607,7 +608,7 @@ function registerIpc(): void {
     const r = win ? await dialog.showOpenDialog(win, opts) : await dialog.showOpenDialog(opts);
     return r.canceled ? null : r.filePaths[0] ?? null;
   });
-  ipcMain.handle('updates:check', (e, quiet: boolean) => policy.disableUpdateCheck ? undefined : checkForUpdates(BrowserWindow.fromWebContents(e.sender), { quiet, portable: isPortable }));
+  ipcMain.handle('updates:check', (e, quiet: boolean) => policy.disableUpdateCheck ? undefined : checkForUpdates(BrowserWindow.fromWebContents(e.sender), { quiet, portable: isPortable, extensions: (appOffered) => offerExtensionUpdates(BrowserWindow.fromWebContents(e.sender), appOffered) }));
   ipcMain.handle('app:data-dir', () => ({ dir: app.getPath('userData'), reason: dataDirChoice?.reason ?? 'default', logs: logDir() }));
   ipcMain.handle('vault:status', () => ({ hasMaster: vault.hasMaster, locked: vault.locked, keychain: safeStorage.isEncryptionAvailable() }));
   ipcMain.handle('vault:unlock', (_e, password: string) => vault.unlock(password));
@@ -1045,7 +1046,7 @@ function buildMenu(): void {
         { label: 'Search Help...', accelerator: 'CmdOrCtrl+Shift+/', click: act('search-help') },
         { type: 'separator' },
         { label: 'Project Website', click: () => shell.openExternal('https://github.com/kvasily/Keys-Gate') },
-        ...(policy.disableUpdateCheck ? [] : [{ label: 'Check for Updates...', click: () => void checkForUpdates(BrowserWindow.getFocusedWindow(), { quiet: false, portable: isPortable }) }]),
+        ...(policy.disableUpdateCheck ? [] : [{ label: 'Check for Updates...', click: () => { const w = BrowserWindow.getFocusedWindow(); void checkForUpdates(w, { quiet: false, portable: isPortable, extensions: (appOffered) => offerExtensionUpdates(w, appOffered) }); } }]),
         { label: 'Open Settings Folder', click: () => void shell.openPath(app.getPath('userData')) },
         { label: `About ${APP_NAME}`, click: act('about') },
       ],
@@ -1216,7 +1217,53 @@ function addExtensionMenus(template: MenuItemConstructorOptions[]): void {
   }
 }
 
+// ---------- extension updates (offered by Check for Updates) ----------
+
+/** Questions waiting for the window's answer: which extensions to update. */
+const extensionOffers = new Map<string, (ids: string[]) => void>();
+
+async function fetchText(url: string, accept?: string): Promise<string> {
+  const r = await net.fetch(url, { headers: accept ? { accept } : {} });
+  if (!r.ok) throw new Error(`HTTP ${r.status}`);
+  return r.text();
+}
+
+/**
+ * Looks for newer versions of installed extensions in the latest release; if there are any, the
+ * window asks which to update. Installs those (they load after a restart).
+ */
+async function offerExtensionUpdates(win: BrowserWindow | null, appOffered: boolean): Promise<ExtensionStepResult> {
+  const none = { offered: false, installed: 0 };
+  if (policy.disableExtensions || !win || win.isDestroyed()) return none;
+  const check = await findExtensionUpdates(extensionStore.list(), fetchText, { owner: 'kvasily', repo: 'Keys-Gate' });
+  if (!check.updates.length) return none;
+  const id = randomUUID();
+  const chosen = await new Promise<string[]>((resolve) => {
+    const closed = () => { extensionOffers.delete(id); resolve([]); };
+    win.once('closed', closed);
+    extensionOffers.set(id, (ids) => { win.removeListener('closed', closed); resolve(ids); });
+    const offer: ExtensionUpdateOffer = {
+      appOffered,
+      updates: check.updates.map(({ id: extId, name, installed, available }) => ({ id: extId, name, installed, available })),
+      needApp: check.needApp,
+    };
+    win.webContents.send('ext:offer-updates', id, offer);
+  });
+  let installed = 0;
+  for (const u of check.updates) {
+    if (!chosen.includes(u.id)) continue;
+    try { extensionStore.install(u.pkg); installed++; } catch { /* the others still install */ }
+  }
+  if (installed) buildMenu();
+  return { offered: true, installed };
+}
+
 function registerExtensionIpc(): void {
+  ipcMain.handle('ext:offer-reply', (_e, id: string, ids: unknown) => {
+    const done = extensionOffers.get(String(id));
+    extensionOffers.delete(String(id));
+    done?.(Array.isArray(ids) ? ids.map(String) : []);
+  });
   ipcMain.handle('ext:list', () => ({ extensions: installedExtensions(), blocked: !!policy.disableExtensions }));
   // Files are read and checked in main; the window gets a token per file and installs by token.
   const stage = (file: string, text: string): StagedExtension => {

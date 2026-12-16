@@ -23,7 +23,7 @@ import { customizeDialog } from './customizeUi';
 import { helpSearchDialog } from './helpSearchUi';
 import { ExtensionManager } from './extensionHost';
 import { SideDock } from './sideDock';
-import { extensionsDialog } from './extensionsUi';
+import { extensionUpdatesDialog, extensionsDialog } from './extensionsUi';
 import { setLarpSpeed, startLarpMode } from './larpUi';
 import { pgpKeyManagerDialog } from './pgpManager';
 import type { LarpSpeed } from '../shared/larp';
@@ -1005,6 +1005,7 @@ async function runAction(action: MenuAction): Promise<void> {
 api.onMenu((a) => void run(a));
 api.onCustomMenu((item) => { if (!blockedByDialog()) void runCustomItem(item); });
 api.onExtensionCommand((key) => { if (!blockedByDialog()) extensions.run(key); });
+api.onExtensionUpdates((offer) => extensionUpdatesDialog(offer));
 extensions.setErrorHandler((m) => setStatusText(m));
 api.onTransferDone((_id, s) => {
   const where = s.files[0] && /[\\/]/.test(s.files[0]) ? ` Saved in ${s.files[0].replace(/[\\/][^\\/]*$/, '')}.` : '';

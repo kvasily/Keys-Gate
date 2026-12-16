@@ -560,3 +560,6 @@ dialog.dlg-nudge { animation: dlg-nudge .3s ease; }
 .ext-panel-view[hidden] { display: none; }
 .ext-panel-view .help-results { max-height: none; overflow: visible; }
 .ext-panel-view .help-search-input { font-size: 13px; padding: 6px 8px; }
+.ext-updates .ext-warn { font-weight: 600; }
+.ext-update-row { cursor: pointer; }
+.ext-update-all { margin: 4px 0; }
