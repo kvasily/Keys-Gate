@@ -527,3 +527,8 @@ dialog:has(.ext-dialog) { max-width: 620px; }
 .ext-row { display: grid; grid-template-columns: 1fr auto; gap: 12px; align-items: center; padding: 8px 10px; border: 1px solid var(--border); border-radius: 6px; }
 .ext-name { font-weight: 600; }
 .help-code { font: 13px Consolas, "DejaVu Sans Mono", Menlo, monospace; color: var(--accent, inherit); }
+.ext-actions { display: flex; align-items: center; gap: 6px; }
+.ext-dialog.drop { outline: 2px dashed var(--accent); outline-offset: -4px; }
+.ext-bad { border-color: var(--danger); }
+.ext-dialog .error, .ext-status.error { color: var(--danger); }
+.ext-status:empty { display: none; }

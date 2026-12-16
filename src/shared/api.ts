@@ -158,8 +158,12 @@ export interface KgApi {
 
   /** Installed extensions, and whether each was loaded this session. */
   listExtensions(): Promise<{ extensions: import('./extensions').InstalledExtension[]; blocked: boolean }>;
-  /** Asks for a .kgext file and reads it; nothing is installed yet. Null if cancelled. */
-  pickExtension(): Promise<{ token: string; manifest: import('./extensions').ExtensionManifest; replaces?: string } | { error: string } | null>;
+  /** Asks for .kgext files and reads them; nothing is installed yet. Empty if cancelled. */
+  pickExtension(): Promise<import('./extensions').StagedExtension[]>;
+  /** Checks an extension file dropped on the window. */
+  stageExtension(file: string, text: string): Promise<import('./extensions').StagedExtension>;
+  /** Forgets a staged file that won't be installed. */
+  discardExtension(token: string): Promise<void>;
   /** Installs a file read by pickExtension. `load` is true when the window can load it now. */
   installExtension(token: string): Promise<{ ok: true; manifest: import('./extensions').ExtensionManifest; load: boolean } | { ok: false; error: string }>;
   removeExtension(id: string): Promise<boolean>;

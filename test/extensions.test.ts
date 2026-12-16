@@ -2,7 +2,7 @@ import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { EXTENSION_API_VERSION, compareVersions, extensionCommandKey, parseExtension } from '../src/shared/extensions';
+import { EXTENSION_API_VERSION, compareVersions, extensionCommandKey, mergeStaged, parseExtension } from '../src/shared/extensions';
 import { ExtensionStore } from '../src/main/extensionStore';
 import { addTranslations, translate } from '../src/shared/i18n';
 import { POLICY_KEYS, normalisePolicy } from '../src/shared/policy';
@@ -73,5 +73,18 @@ describe('extension translations and policy', () => {
     const reg = POLICY_KEYS.find((k) => k.key === 'disableExtensions')!.registry;
     expect(readFileSync(join(__dirname, '../policy/KeysGate.admx'), 'utf8')).toContain(`valueName="${reg}"`);
     expect(readFileSync(join(__dirname, '../policy/en-US/KeysGate.adml'), 'utf8')).toContain(`id="${reg}"`);
+  });
+});
+
+describe('files waiting to be installed', () => {
+  const m = (id: string, version: string) => ({ id, name: id, version, apiVersion: 1 } as never);
+  it('lists several files and lets a newer pick of the same extension replace the older', () => {
+    let r = mergeStaged([], [{ file: 'a.kgext', token: 't1', manifest: m('a', '1.0.0') }, { file: 'b.kgext', token: 't2', manifest: m('b', '1.0.0') }]);
+    expect(r.list.map((x) => x.file)).toEqual(['a.kgext', 'b.kgext']);
+    r = mergeStaged(r.list, [{ file: 'a-2.kgext', token: 't3', manifest: m('a', '2.0.0') }, { file: 'junk.kgext', error: 'This is not an extension file.' }]);
+    expect(r.list.map((x) => x.token ?? x.file)).toEqual(['t3', 't2', 'junk.kgext']);
+    expect(r.dropped).toEqual(['t1']);
+    r = mergeStaged(r.list, [{ file: 'junk.kgext', error: 'This is not an extension file.' }]);
+    expect(r.list).toHaveLength(3);
   });
 });
