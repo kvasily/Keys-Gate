@@ -6,7 +6,7 @@ import type { Listing, TransferProgress, TransferRequest } from './sftp';
 import type { AppSettings } from './productivity';
 import type { IndFileOptions } from './indFile';
 import type { LaunchParse } from './launchArgs';
-import type { PasswordVaultStatus, VaultEntryInput, VaultSnapshot } from './passwordVault';
+import type { PasswordVaultStatus, VaultEntryInput, VaultEntryPatch, VaultSnapshot } from './passwordVault';
 
 export type Result<T> = { ok: true; value: T } | { ok: false; error: string };
 import type { ConnectionStatus, CredentialPrompt, HostKeyDecision, HostKeyPrompt, SessionConfig, SessionTree } from './types';
@@ -85,6 +85,8 @@ export interface KgApi {
   pwVaultDeleteGroup(id: string): Promise<Result<VaultSnapshot>>;
   pwVaultAddEntry(groupId: string, input: VaultEntryInput): Promise<Result<{ id: string; snapshot: VaultSnapshot }>>;
   pwVaultUpdateEntry(id: string, input: VaultEntryInput): Promise<Result<VaultSnapshot>>;
+  /** Changes only the given fields of an entry (old values go to its history). */
+  pwVaultPatchEntry(id: string, patch: VaultEntryPatch): Promise<Result<VaultSnapshot>>;
   pwVaultDeleteEntry(id: string): Promise<Result<VaultSnapshot>>;
   pwVaultMoveEntry(id: string, groupId: string): Promise<Result<VaultSnapshot>>;
   pwVaultEmptyBin(): Promise<Result<VaultSnapshot>>;

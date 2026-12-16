@@ -36,9 +36,21 @@ password managers is used.
 ## Sessions
 
 On a session's Authentication page (SSH2 and FTP), pick an entry under "Password vault". When
-the session connects, its username and password come from that entry. If the vault is locked,
-Key’s Gate offers to unlock it first; if you skip, the session asks for its password as usual.
-The session stores only the entry's ID, never the password.
+the session connects, its password comes from that entry, and so does its username when the
+session has none (a username typed in the session wins). If the vault is locked, Key’s Gate
+offers to unlock it first; if you skip, the session asks for its password as usual. The session
+stores only the entry's ID, never the password.
+
+Fixing a wrong entry without opening the vault:
+
+- **Username**: change it in the session. When it no longer matches the entry, the Authentication
+  page offers "Also change the username in the vault entry" (ticked). The entry's title is
+  changed too when it names the old user (`olduser@host`).
+- **Password**: when the server turns the entry's password down, the "Wrong password" prompt has
+  "Update the vault entry … with this password" ticked, so the password you type next is saved
+  into the same entry. On a first password prompt it is there unticked.
+
+The old values stay in the entry's history.
 
 ## From any password field
 

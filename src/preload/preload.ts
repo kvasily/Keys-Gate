@@ -23,6 +23,7 @@ const api: KgApi = {
   pwVaultDeleteGroup: (id) => ipcRenderer.invoke('pwvault:delete-group', id),
   pwVaultAddEntry: (groupId, input) => ipcRenderer.invoke('pwvault:add-entry', groupId, input),
   pwVaultUpdateEntry: (id, input) => ipcRenderer.invoke('pwvault:update-entry', id, input),
+  pwVaultPatchEntry: (id, patch) => ipcRenderer.invoke('pwvault:patch-entry', id, patch),
   pwVaultDeleteEntry: (id) => ipcRenderer.invoke('pwvault:delete-entry', id),
   pwVaultMoveEntry: (id, groupId) => ipcRenderer.invoke('pwvault:move-entry', id, groupId),
   pwVaultEmptyBin: () => ipcRenderer.invoke('pwvault:empty-bin'),

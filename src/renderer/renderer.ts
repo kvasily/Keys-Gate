@@ -1,7 +1,7 @@
 // Renderer entry: wires the toolbar, session manager, tabs, status bar and prompts together.
 import type { MenuAction } from '../shared/api';
 import { DEFAULT_PORTS, PROTOCOL_LABELS, newSession, type KeyInfo, type SessionConfig, type ShellInfo } from '../shared/types';
-import { alertDialog, chooseDialog, dialogOpen, confirmDialog, credentialDialog, hostKeyDialog, indFileDialog, sessionDialog, textDialog, type SessionDialogDeps } from './dialogs';
+import { alertDialog, chooseDialog, dialogOpen, confirmDialog, credentialDialog, hostKeyDialog, indFileDialog, sessionDialog, textDialog, type SessionDialogDeps, type CredentialContext } from './dialogs';
 import { savedLoginsDialog } from './loginsUi';
 import { passwordVaultDialog } from './passwordVaultUi';
 import { h, icon, uid } from './dom';
@@ -324,7 +324,17 @@ api.onCredentialPrompt(async (p) => {
   const inline = t instanceof TerminalTab && t.session.terminal.promptsInTerminal && p.prompts.length > 0;
   if (inline) activate(t);
   const sess = (t as { session?: SessionConfig } | undefined)?.session;
-  const ctx = sess?.host ? { protocol: sess.protocol, host: sess.host, port: sess.port, username: sess.username || undefined, sessionName: sess.name || undefined } : undefined;
+  const ctx: CredentialContext | undefined = sess?.host ? { protocol: sess.protocol, host: sess.host, port: sess.port, username: sess.username || undefined, sessionName: sess.name || undefined } : undefined;
+  // A session that signs in with a vault entry: let the prompt fix that entry when the saved password is wrong.
+  if (ctx && sess?.vaultEntryId) {
+    const entry = (await api.pwVaultSnapshot())?.entries.find((e) => e.id === sess.vaultEntryId && !e.inRecycleBin);
+    if (entry) {
+      ctx.vaultEntry = {
+        id: entry.id, title: entry.title, username: entry.username,
+        patch: async (patch) => { const r = await api.pwVaultPatchEntry(entry.id, patch); return r.ok ? null : r.error; },
+      };
+    }
+  }
   api.answerCredentials(p.requestId, inline ? await t.readPrompts(p) : await credentialDialog(p, ctx));
 });
 
@@ -469,7 +479,7 @@ let sshCatalogCache: import('../shared/sshAlgorithms').AlgorithmCatalog | undefi
 
 async function dialogDeps(): Promise<SessionDialogDeps> {
   sshCatalogCache ??= await api.sshAlgorithms();
-  return { encrypt: api.encryptSecret, chooseKey: api.chooseKeyFile, listSerial: api.listSerialPorts, findBaud: api.findBaudRate, listShells: api.listShells, savedSessions: sessions.allSessions(), savedLogins: await api.loadLogins(), vaultEntries: (await api.pwVaultSnapshot())?.entries.filter((e) => !e.inRecycleBin) ?? null, sshCatalog: sshCatalogCache };
+  return { encrypt: api.encryptSecret, chooseKey: api.chooseKeyFile, listSerial: api.listSerialPorts, findBaud: api.findBaudRate, listShells: api.listShells, savedSessions: sessions.allSessions(), savedLogins: await api.loadLogins(), vaultEntries: (await api.pwVaultSnapshot())?.entries.filter((e) => !e.inRecycleBin) ?? null, patchVaultEntry: async (id, patch) => { const r = await api.pwVaultPatchEntry(id, patch); return r.ok ? null : r.error; }, sshCatalog: sshCatalogCache };
 }
 
 /** Puts a public key on the server of a saved SSH2 session, then offers to use the key there. */

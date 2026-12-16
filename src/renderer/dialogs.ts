@@ -16,7 +16,7 @@ import { algorithmEditor } from './sshAlgoUi';
 import { vaultAssist } from './vaultAssist';
 import { tr } from './localize';
 import { applyOptionHelp } from './optionHelp';
-import { loginLink, sshKeyLink } from '../shared/passwordVault';
+import { loginLink, sshKeyLink, usernamePatch, type VaultEntryPatch } from '../shared/passwordVault';
 
 const dlg = () => document.getElementById('dialog') as HTMLDialogElement;
 let queue: Promise<unknown> = Promise.resolve();
@@ -145,7 +145,11 @@ export function hostKeyDialog(p: HostKeyPrompt): Promise<HostKeyDecision> {
 }
 
 /** Where a sign-in prompt comes from: the session that asked, so a password saved from it is labeled. */
-export interface CredentialContext { protocol: Protocol; host: string; port?: number; username?: string; sessionName?: string }
+export interface CredentialContext {
+  protocol: Protocol; host: string; port?: number; username?: string; sessionName?: string;
+  /** The vault entry the session signs in with, when the vault is unlocked; the prompt can update it. */
+  vaultEntry?: { id: string; title: string; username: string; patch: (patch: VaultEntryPatch) => Promise<string | null> };
+}
 
 export function credentialDialog(p: CredentialPrompt, ctx?: CredentialContext): Promise<string[] | null> {
   return modal<string[] | null>((done) => {
@@ -177,16 +181,40 @@ export function credentialDialog(p: CredentialPrompt, ctx?: CredentialContext): 
       },
       link: () => (keyPath ? sshKeyLink(keyPath) : ctx ? loginLink(ctx.protocol, ctx.host, ctx.port, who() || undefined) : undefined),
     }).el);
-    const submit = () => done(inputs.map((i) => i.value));
-    const form = h('form', { class: 'form-grid', onsubmit: (e: Event) => { e.preventDefault(); submit(); } },
+    // The session's vault entry gave the wrong password (or none): offer to save the one typed now
+    // into that same entry, instead of making a second entry or opening the vault for it.
+    const pwIndex = p.prompts.findIndex((q) => !q.echo);
+    const entry = !keyPath && pwIndex >= 0 ? ctx?.vaultEntry : undefined;
+    const retry = /wrong password/i.test(p.instructions);
+    const fixEntry = h('input', { type: 'checkbox', checked: retry, 'aria-label': 'Update the vault entry with this password' }) as HTMLInputElement;
+    const fixRow = entry
+      ? h('div', { class: 'full inline vault-entry-fix' }, fixEntry,
+          h('span', { 'data-no-i18n': true }, tr('Update the vault entry “{title}” with this password').replace('{title}', entry.title || entry.username || '—')))
+      : null;
+    const problem = h('div', { class: 'error' });
+    let busy = false;
+    const submit = async () => {
+      if (busy) return;
+      if (entry && fixEntry.checked && inputs[pwIndex].value) {
+        busy = true;
+        const typedUser = who();
+        const patch: VaultEntryPatch = { password: inputs[pwIndex].value, ...(typedUser && typedUser !== entry.username ? usernamePatch(entry, typedUser) : {}) };
+        const err = await entry.patch(patch);
+        busy = false;
+        if (err) { problem.textContent = err; return; }
+      }
+      done(inputs.map((i) => i.value));
+    };
+    const form = h('form', { class: 'form-grid', onsubmit: (e: Event) => { e.preventDefault(); void submit(); } },
       ...p.prompts.flatMap((q, i) => [h('label', {}, q.prompt.replace(/:\s*$/, '')), fields[i]]),
+      fixRow,
       h('button', { type: 'submit', hidden: true }));
     return [
       h('div', { class: 'dlg-title' }, p.title),
-      h('div', { class: 'dlg-body' }, p.instructions ? h(/[\u2580-\u259f]|\n.*\n/.test(p.instructions) ? 'pre' : 'p', { class: 'prompt-instructions' }, p.instructions) : null, form),
+      h('div', { class: 'dlg-body' }, p.instructions ? h(/[\u2580-\u259f]|\n.*\n/.test(p.instructions) ? 'pre' : 'p', { class: 'prompt-instructions' }, p.instructions) : null, form, problem),
       h('div', { class: 'dlg-foot' },
         h('button', { class: 'btn', onclick: () => done(null) }, 'Cancel'),
-        h('button', { class: 'btn primary', onclick: submit }, 'OK')),
+        h('button', { class: 'btn primary', onclick: () => void submit() }, 'OK')),
     ];
   }, null);
 }
@@ -225,6 +253,8 @@ export interface SessionDialogDeps {
   savedLogins?: import('../shared/logins').SavedLogin[];
   /** Password vault entries to log in with; null when the vault is locked or none is open. */
   vaultEntries?: import('../shared/passwordVault').VaultEntry[] | null;
+  /** Changes fields of a vault entry; returns an error message, or null when it worked. */
+  patchVaultEntry?: (id: string, patch: import('../shared/passwordVault').VaultEntryPatch) => Promise<string | null>;
   /** Algorithms the SSH library supports, for the SSH page. */
   sshCatalog?: import('../shared/sshAlgorithms').AlgorithmCatalog;
 }
@@ -253,7 +283,7 @@ export function sessionDialog(
   mode: 'quick' | 'edit' | 'new' | 'default',
   deps: SessionDialogDeps,
 ): Promise<SessionDialogResult | null> {
-  const { encrypt, chooseKey, listSerial = async () => [], findBaud, listShells = async () => [], savedSessions = [], savedLogins = [], vaultEntries = null } = deps;
+  const { encrypt, chooseKey, listSerial = async () => [], findBaud, listShells = async () => [], savedSessions = [], savedLogins = [], vaultEntries = null, patchVaultEntry } = deps;
   return modal<SessionDialogResult | null>((done) => {
     const s: SessionConfig = structuredClone(initial);
     const el = <K extends keyof HTMLElementTagNameMap>(tag: K, attrs: Record<string, string | number | boolean | undefined> = {}) =>
@@ -328,8 +358,29 @@ export function sessionDialog(
       vaultSel.append(h('option', { value: s.vaultEntryId, selected: true, 'data-no-i18n': true }, s.vaultEntryTitle || s.vaultEntryId));
     }
     const vaultNote = h('span', { class: 'muted small' }, vaultEntries
-      ? 'Its username and password are used when the vault is unlocked; it takes the place of a saved login or password.'
+      ? 'Its password is used when the vault is unlocked (and its username, if the session has none); it takes the place of a saved login or password.'
       : 'Unlock or create a vault in Tools > Password Vault to pick an entry.');
+    // When the session's username no longer matches its vault entry (say it was mistyped when
+    // the entry was saved), offer to fix the entry too, so nobody has to open the vault for it.
+    const vaultUserFix = el('input', { type: 'checkbox', checked: true, 'aria-label': 'Also change the username in the vault entry' });
+    const vaultUserText = h('span', { 'data-no-i18n': true }); // holds usernames; translated above
+    const vaultUserRow = h('div', { class: 'inline vault-user-fix', hidden: true }, vaultUserFix, vaultUserText);
+    const vaultUserGap = h('span', { hidden: true }); // its empty label cell, hidden with it so the grid stays aligned
+    const vaultEntryFor = (id: string) => (vaultEntries ?? []).find((e) => e.id === id);
+    const updateVaultUserRow = () => {
+      const e = vaultSel.value ? vaultEntryFor(vaultSel.value) : undefined;
+      const typed = user.value.trim();
+      const differs = !!e && !!patchVaultEntry && !!typed && typed !== e.username;
+      vaultUserRow.hidden = vaultUserGap.hidden = !differs;
+      if (differs) {
+        vaultUserText.textContent = e!.username
+          ? tr('Also change the username in the vault entry from “{old}” to “{new}”').replace('{old}', e!.username).replace('{new}', typed)
+          : tr('Also save the username “{new}” in the vault entry').replace('{new}', typed);
+      }
+    };
+    user.addEventListener('input', updateVaultUserRow);
+    vaultSel.addEventListener('change', updateVaultUserRow);
+    updateVaultUserRow();
     const savePw = el('input', { type: 'checkbox', checked: !!s.encryptedPassword });
     const password = el('input', { type: 'password', autocomplete: 'off', placeholder: s.encryptedPassword ? '(saved, type to replace)' : '' });
     // Generating or picking a vault password makes the session use that vault entry, so the
@@ -727,6 +778,7 @@ export function sessionDialog(
         h('span', {}), loginNote,
         h('label', {}, 'Password vault'), vaultSel,
         h('span', {}), vaultNote,
+        vaultUserGap, vaultUserRow,
         h('label', {}, 'Methods'), authList,
         h('label', {}, 'Private key'), h('div', { class: 'inline' }, keyPath, browse),
         h('label', {}, 'Certificate'), h('div', { class: 'inline' }, certPath, browseCert),
@@ -878,6 +930,11 @@ export function sessionDialog(
       if (savePw.checked && password.value) {
         encryptedPassword = (await encrypt(password.value)) ?? undefined;
         if (!encryptedPassword) { error.textContent = 'This system has no keychain available, so the password cannot be saved securely.'; return null; }
+      }
+      if (!vaultUserRow.hidden && vaultUserFix.checked && (pr === 'ssh2' || pr === 'ftp') && patchVaultEntry) {
+        const e = vaultEntryFor(vaultSel.value)!;
+        const problem = await patchVaultEntry(e.id, usernamePatch(e, user.value.trim()));
+        if (problem) { show('Authentication'); error.textContent = problem; return null; }
       }
       return newSession({
         ...s,

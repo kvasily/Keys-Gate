@@ -7,7 +7,7 @@ import { writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { KdbxVault, vaultErrorMessage } from './kdbxVault';
 import type { Result } from '../shared/api';
-import type { PasswordVaultSettings, PasswordVaultStatus, VaultEntryInput, VaultSnapshot } from '../shared/passwordVault';
+import type { PasswordVaultSettings, PasswordVaultStatus, VaultEntryInput, VaultEntryPatch, VaultSnapshot } from '../shared/passwordVault';
 import type { SessionConfig } from '../shared/types';
 
 export interface PasswordVaultDeps {
@@ -94,7 +94,7 @@ export function applyVaultEntry(session: SessionConfig): SessionConfig {
   if (!s) return session;
   return {
     ...session,
-    username: s.username || session.username,
+    username: session.username || s.username, // the session's own username wins, so fixing it there takes effect
     encryptedPassword: s.password ? REF + session.vaultEntryId : session.encryptedPassword,
   };
 }
@@ -207,6 +207,7 @@ export function registerPasswordVaultIpc(deps: PasswordVaultDeps): void {
     const id = await v.addEntry(groupId, input);
     return { id, snapshot: v.snapshot() };
   }));
+  ipcMain.handle('pwvault:patch-entry', (_e, id: string, patch: VaultEntryPatch) => changed((v) => v.patchEntry(id, patch)));
   ipcMain.handle('pwvault:update-entry', (_e, id: string, input: VaultEntryInput) => changed((v) => v.updateEntry(id, input)));
   ipcMain.handle('pwvault:delete-entry', (_e, id: string) => changed((v) => v.deleteEntry(id)));
   ipcMain.handle('pwvault:move-entry', (_e, id: string, groupId: string) => changed((v) => v.moveEntry(id, groupId)));
