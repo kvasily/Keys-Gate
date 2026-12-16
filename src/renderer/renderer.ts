@@ -32,6 +32,7 @@ import { POLICY_KEYS, type Policy } from '../shared/policy';
 import { parseConnectTarget, searchSessions, sessionFromTemplate } from '../shared/sessionTools';
 import { unescapeSendText } from '../shared/productivity';
 import { QuickHighlight } from './quickHighlight';
+import { shouldOfferTour, startWelcomeTour } from './welcomeTour';
 import { TabLocker, explainNoTabs, watchIdle } from './tabLock';
 import { lockVault, masterPasswordDialog, resetUnlockSkip, unlockPrompt } from './vaultUi';
 
@@ -589,7 +590,7 @@ const quickHighlight = new QuickHighlight(
 function buildToolbar(): void {
   const tb = $('toolbar');
   const btn = (key: string, ico: string, label: string, title: string, fn: () => void) => {
-    const b = h('button', { class: 'tb-btn', title, onclick: fn }, icon(ico), label);
+    const b = h('button', { class: 'tb-btn', title, onclick: fn, 'data-tour': key }, icon(ico), label);
     toolbarButtons[key] = b;
     tb.append(b);
   };
@@ -990,6 +991,7 @@ async function runAction(action: MenuAction): Promise<void> {
       if (pick) return api.runHelpCommand(pick.commandId);
       return;
     }
+    case 'welcome-tour': return startWelcomeTour();
     case 'about': {
       const info = await api.appInfo();
       const data = await api.dataDir();
@@ -1076,6 +1078,8 @@ void sessionsReady.then(async () => {
   if (productivity.checkUpdates) void api.checkUpdates(true);
   // Ask for the master password once at start-up, before restored tabs need it.
   if (!(await unlockPrompt())) resetUnlockSkip(true);
+  // A brand-new user gets the welcome tour (not in kiosk mode, where most of it is hidden).
+  if (!kiosk && shouldOfferTour()) startWelcomeTour();
   if (!productivity.restoreTabs) return;
   try {
     const last = JSON.parse(localStorage.getItem('last-tabs') ?? 'null') as { layout: Layout; activeIndex: number; tabs: WorkspaceTab[] } | null;

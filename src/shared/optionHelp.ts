@@ -280,6 +280,7 @@ export const OPTION_HELP: Record<string, string> = {
 
 /** Menu commands, by their English label without "..." or the & access key. */
 export const MENU_HELP: Record<string, string> = {
+  "Welcome Tour": "A short tour of the window: the toolbar, saved sessions, tabs, the button bar and the menus. Use Back, Next or Skip Tour.",
   "Quick Connect": "Connect to a host without saving it first. Use for one-off logins; tick Save session to keep it.",
   "Session Manager": "Shows or hides the list of saved sessions. Use it to connect, organize folders and edit sessions.",
   "New Session": "Creates a saved session with all its settings. Use for hosts you connect to again and again.",
