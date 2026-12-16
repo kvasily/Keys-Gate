@@ -21,8 +21,8 @@ import { smartCardDialog } from './smartCardUi';
 import { hostKeysDialog, sshAgentDialog } from './agentUi';
 import { customizeDialog } from './customizeUi';
 import { helpSearchDialog } from './helpSearchUi';
-import { iosHelpDialog } from './iosHelpUi';
-import { planIosLookup } from '../shared/iosHelp';
+import { ExtensionManager } from './extensionHost';
+import { extensionsDialog } from './extensionsUi';
 import { setLarpSpeed, startLarpMode } from './larpUi';
 import { pgpKeyManagerDialog } from './pgpManager';
 import type { LarpSpeed } from '../shared/larp';
@@ -48,6 +48,7 @@ const byConnection = new Map<string, Tab>();
 let active: Tab | null = null;
 /** The active tab if it is a terminal. */
 const termTab = (): TerminalTab | null => (active instanceof TerminalTab ? active : null);
+const extensions = new ExtensionManager(termTab);
 let currentKeywords: { re: RegExp; color: string }[] = [];
 let savedKeywords: { re: RegExp; color: string }[] = [];
 let quickKeywords: { re: RegExp; color: string }[] = [];
@@ -159,7 +160,7 @@ function terminalMenu(t: TerminalTab, e: MouseEvent): void {
     { label: 'Select All', run: () => t.term.selectAll() },
     'sep',
     { label: 'Search the Web', disabled: !t.term.hasSelection(), run: () => void t.searchWeb() },
-    { label: 'Look Up IOS Command', run: () => void run('ios-lookup') },
+    ...extensions.terminalMenuEntries(),
     { label: 'Find...', run: () => void run('find') },
     { label: 'Clear Scrollback', run: () => t.term.clear() },
   ]);
@@ -181,6 +182,7 @@ const tabEvents = {
   onAction: (a: MenuAction) => void run(a),
   onActivate: (t: Tab) => activate(t),
   onClose: (t: Tab) => closeTab(t),
+  onScreen: (t: TerminalTab) => { if (t === active) extensions.terminalChanged(t); },
   onChange: (t: Tab) => {
     if (t.connectionId) byConnection.set(t.connectionId, t);
     if (t === active) updateStatusBar();
@@ -232,10 +234,12 @@ function applyLayout(next: Layout = layout): void {
 }
 
 function activate(tab: Tab | null): void {
+  const changed = active !== tab;
   active = tab;
   for (const t of tabs) t.setActive(t === tab);
   updateStatusBar();
   updateToolbar();
+  if (changed) extensions.terminalChanged(termTab());
 }
 
 function closeTab(tab: Tab): void {
@@ -910,23 +914,12 @@ async function runAction(action: MenuAction): Promise<void> {
       setLarpSpeed(speed); // takes effect at once if the screen is up
       return productivity.setLarpSpeed(speed);
     }
-    case 'ios-help': return openIosHelp({});
-    case 'ios-lookup': {
-      const t = termTab();
-      if (!t) return openIosHelp({});
-      const plan = planIosLookup(t.cursorLineText(), t.selectionText());
-      const text = await iosHelpDialog({ ...plan, canInsert: t.status === 'connected' });
-      if (text !== null) {
-        t.send(plan.clearLine ? `\x15${text}` : text); // Ctrl+U clears what was typed at the prompt
-        t.term.focus();
-      }
-      return;
-    }
+    case 'extensions': return extensionsDialog((x) => extensions.load(x));
     case 'search-help': {
       const [commands, info] = await Promise.all([api.helpCommands(), api.appInfo()]);
-      const pick = await helpSearchDialog(commands, info.platform);
+      const pick = await helpSearchDialog(commands, info.platform, extensions.helpProviders());
       if (pick && 'action' in pick) return run(pick.action);
-      if (pick && 'ios' in pick) return openIosHelp({ query: pick.ios });
+      if (pick && 'entry' in pick) return pick.entry.run();
       if (pick) return api.runHelpCommand(pick.commandId);
       return;
     }
@@ -942,15 +935,10 @@ async function runAction(action: MenuAction): Promise<void> {
   }
 }
 
-/** Opens the IOS command help; a command picked there is typed into the active terminal. */
-async function openIosHelp(opts: { query?: string }): Promise<void> {
-  const t = termTab();
-  const text = await iosHelpDialog({ ...opts, canInsert: t?.status === 'connected' });
-  if (text !== null && t) { t.send(text); t.term.focus(); }
-}
-
 api.onMenu((a) => void run(a));
 api.onCustomMenu((item) => runCustomItem(item));
+api.onExtensionCommand((key) => extensions.run(key));
+extensions.setErrorHandler((m) => setStatusText(m));
 api.onTransferDone((_id, s) => {
   const where = s.files[0] && /[\\/]/.test(s.files[0]) ? ` Saved in ${s.files[0].replace(/[\\/][^\\/]*$/, '')}.` : '';
   setStatusText(s.ok ? `${s.protocol} transfer finished: ${s.files.length} file${s.files.length === 1 ? '' : 's'}.${where}` : `${s.protocol} transfer stopped. ${s.error ?? ''}`);
@@ -1008,7 +996,12 @@ const policyReady = api.policy().then((p) => {
   if (kiosk) $('empty-state').querySelector('p')!.textContent = 'Double-click a saved session to connect.';
 });
 startOptionHelp();
-void api.loadSettings().then((s) => startLocalizing(resolveLanguage(s.language, navigator.language)));
+void api.loadSettings().then(async (s) => {
+  startLocalizing(resolveLanguage(s.language, navigator.language));
+  // Extensions load after the language is known, so their text is translated too.
+  const { extensions: installed } = await api.listExtensions();
+  for (const x of installed) extensions.load(x);
+});
 sessionsReady = Promise.all([sessions.load(), productivity.load(), policyReady]);
 void sessionsReady.then(async () => {
   applyToolbarVisibility((await api.loadSettings()).custom);

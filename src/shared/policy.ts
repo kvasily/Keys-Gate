@@ -27,6 +27,8 @@ export interface Policy {
   allowedProtocols?: Protocol[];
   /** Always start in kiosk mode. */
   kiosk?: boolean;
+  /** Extensions can't be installed, and installed ones don't load. */
+  disableExtensions?: boolean;
 }
 
 export const POLICY_KEYS: { key: keyof Policy; registry: string; label: string }[] = [
@@ -40,6 +42,7 @@ export const POLICY_KEYS: { key: keyof Policy; registry: string; label: string }
   { key: 'disableAgentForwarding', registry: 'DisableAgentForwarding', label: 'Agent forwarding is turned off' },
   { key: 'allowedProtocols', registry: 'AllowedProtocols', label: 'Only some protocols are allowed' },
   { key: 'kiosk', registry: 'Kiosk', label: 'Kiosk mode' },
+  { key: 'disableExtensions', registry: 'DisableExtensions', label: 'Extensions are turned off' },
 ];
 
 function protocolList(v: unknown): Protocol[] | undefined {

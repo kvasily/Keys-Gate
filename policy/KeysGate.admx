@@ -38,6 +38,12 @@
       <enabledValue><decimal value="1" /></enabledValue>
       <disabledValue><decimal value="0" /></disabledValue>
     </policy>
+    <policy name="DisableExtensions" class="Both" displayName="$(string.DisableExtensions)" explainText="$(string.DisableExtensions_Help)" key="Software\Policies\KeysGate" valueName="DisableExtensions">
+      <parentCategory ref="KeysGate" />
+      <supportedOn ref="SUPPORTED_ANY" />
+      <enabledValue><decimal value="1" /></enabledValue>
+      <disabledValue><decimal value="0" /></disabledValue>
+    </policy>
     <policy name="DisableScripts" class="Both" displayName="$(string.DisableScripts)" explainText="$(string.DisableScripts_Help)" key="Software\Policies\KeysGate" valueName="DisableScripts">
       <parentCategory ref="KeysGate" />
       <supportedOn ref="SUPPORTED_ANY" />

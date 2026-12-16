@@ -1,7 +1,7 @@
 // Built-in help for configuring Cisco IOS routers and switches: a command reference, common
 // tasks, and a look-up that reads a terminal line (prompt and abbreviations included) to find
 // the command it shows. Written for this app in our own words. Pure, so it can be unit-tested.
-// Japanese text is in locales/jaIos.ts, keyed by the English.
+// Japanese text is in jaIos.ts, keyed by the English. Part of the cisco-ios extension.
 
 export type IosMode = 'user' | 'exec' | 'global' | 'interface' | 'line' | 'router' | 'vlan' | 'acl' | 'dhcp';
 
@@ -342,8 +342,10 @@ export const IOS_TASKS: IosTask[] = [
 
 /** The mode a prompt shows, or undefined for a prompt we don't know. */
 export function modeFromPrompt(prompt: string): IosMode | undefined {
-  const m = /^[A-Za-z0-9][\w.\-]*(?:\(([^)]*)\))?([>#])$/.exec(prompt.trim());
-  if (!m) return undefined;
+  const m = /^([A-Za-z0-9][\w.\-]*)(?:\(([^)]*)\))?([>#])$/.exec(prompt.trim());
+  // A root shell such as "bash-5.1#" looks like a device prompt; it isn't one.
+  if (!m || /^(ba|z|k|c|tc|da|a)?sh(-[\d.]+)?$/i.test(m[1])) return undefined;
+  m.shift();
   const sub = m[1];
   if (sub === undefined) return m[2] === '>' ? 'user' : 'exec';
   if (sub === 'config') return 'global';
@@ -415,9 +417,13 @@ export interface IosLookup extends IosLine {
   partial: IosCommand[];
 }
 
-/** Finds the command a terminal line (prompt optional) shows. */
-export function lookupIos(line: string, commands: IosCommand[] = IOS_COMMANDS): IosLookup {
+/**
+ * Finds the command a terminal line (prompt optional) shows. `mode` is used when the line has no
+ * prompt, for example a line of a configuration listing.
+ */
+export function lookupIos(line: string, mode?: IosMode, commands: IosCommand[] = IOS_COMMANDS): IosLookup {
   const parsed = parseIosLine(line);
+  if (!parsed.mode && mode) parsed.mode = mode;
   const typed = parsed.command.split(/\s+/).filter(Boolean);
   if (parsed.negated && !typed.length) { typed.push('no'); parsed.negated = false; }
   // Interface names are typed with their number ("Loopback0", "vlan10", "po1"): split it off so

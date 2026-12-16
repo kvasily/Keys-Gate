@@ -141,14 +141,17 @@ export const ja: Record<string, string> = {
   'Ctrl+Break sends a break (Ctrl+C)': 'Ctrl+Break でブレーク (Ctrl+C) を送る',
 
   // ----- help search -----
-  // ----- Cisco IOS command help -----
-  'Look Up IOS Command': 'IOS コマンドを調べる', 'Cisco IOS Command Help': 'Cisco IOS コマンド ヘルプ', 'Look up the IOS command at the cursor': 'カーソル位置の IOS コマンドを調べる',
-  'Cisco IOS commands': 'Cisco IOS コマンド', 'Type a command or a word, for example: sh ip int br, trunk or ospf': 'コマンドや語句を入力 (例: sh ip int br、trunk、ospf)',
-  'Search commands': 'コマンドを検索', 'Mode': 'モード', 'Any mode': 'すべてのモード', 'Copied': 'コピーしました', 'Insert': '入力',
-  'Types the command at the prompt without pressing Enter, so you can fill in the rest.': 'Enter を押さずにプロンプトへコマンドを入力します。続きは自分で入力できます。',
-  'Copy Commands': 'コマンドをコピー', 'Commands': 'コマンド', 'Common tasks': 'よくある作業', 'From the terminal': '端末から',
-  'Written for this app, not taken from Cisco documentation. Commands vary between IOS releases and models; type ? at the device\'s prompt to see exactly what it accepts.': 'このアプリのために書いたもので、Cisco の資料から取ったものではありません。コマンドは IOS のリリースや機種によって異なります。機器のプロンプトで ? を入力すると、受け付けるコマンドを正確に確認できます。',
-  'Help > Cisco IOS Command Help explains commands for configuring routers and switches, with examples and step-by-step tasks such as setting up SSH or a trunk. In a terminal, Look Up IOS Command (Edit menu or right-click) explains the command at the cursor, even shortened like "sh ip int br".': '[ヘルプ] > [Cisco IOS コマンド ヘルプ] では、ルーターやスイッチの設定に使うコマンドを、例と、SSH やトランクの設定などの手順付きで説明します。端末では [IOS コマンドを調べる] ([編集] メニューまたは右クリック) で、"sh ip int br" のように省略したものでもカーソル位置のコマンドを説明します。',
+  // ----- extensions -----
+  'Extensions': '拡張機能', 'Install from File': 'ファイルからインストール', 'Get Extensions': '拡張機能を入手', 'Install Extension': '拡張機能のインストール',
+  'Remove Extension': '拡張機能の削除', 'Running': '実行中', 'Restart the app to start this version': 'このバージョンを使うにはアプリを再起動してください',
+  'Turned off by your administrator': '管理者によって無効にされています', 'Extensions are turned off by your administrator.': '拡張機能は管理者によって無効にされています。',
+  'No extensions installed. Download one from the releases page, then choose Install from File.': '拡張機能はインストールされていません。リリース ページからダウンロードし、[ファイルからインストール] を選んでください。',
+  'Its menu commands go away now; the rest stops when you restart the app.': 'メニューのコマンドはすぐに消え、それ以外はアプリの再起動で停止します。',
+  'Update': '更新', 'Install': 'インストール', 'From': '提供元',
+  'An extension runs inside the app with the same access as the app, including your open sessions. Only install extensions from a source you trust.': '拡張機能はアプリの中で、開いているセッションを含め、アプリと同じ権限で動きます。信頼できる提供元の拡張機能だけをインストールしてください。',
+  'Extensions add optional features, such as help for configuring network equipment. They are not part of the app: download a .kgext file and install it here.': '拡張機能は、ネットワーク機器の設定ヘルプなどの追加機能です。アプリには含まれていないので、.kgext ファイルをダウンロードしてここでインストールします。',
+  'Extensions are turned off': '拡張機能は無効です',
+  'Extensions add optional features that are not part of the app, such as help for configuring Cisco routers and switches. Download a .kgext file from the releases page, then choose Tools > Extensions > Install from File.': '拡張機能は、Cisco のルーターやスイッチの設定ヘルプなど、アプリに含まれない追加機能です。リリース ページから .kgext ファイルをダウンロードし、[ツール] > [拡張機能] > [ファイルからインストール] を選びます。',
   'Search Help': 'ヘルプを検索', 'Search help': 'ヘルプを検索', 'Type a keyword, for example: tunnel, log or font': 'キーワードを入力 (例: トンネル、ログ、フォント)',
   'Menu commands': 'メニュー コマンド', 'Help topics': 'ヘルプ トピック', 'All help topics': 'すべてのヘルプ トピック', 'Results': '結果',
   'Nothing matches. Try another word.': '一致するものがありません。別の言葉で試してください。',

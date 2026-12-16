@@ -7,6 +7,7 @@
   "author": "KeysGate contributors",
   "scripts": {
     "build": "node scripts/build.mjs",
+    "build:extensions": "node scripts/build-extensions.mjs",
     "start": "npm run build && electron .",
     "dev": "node scripts/build.mjs --watch",
     "typecheck": "tsc --noEmit",

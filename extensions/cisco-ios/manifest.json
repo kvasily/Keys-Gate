@@ -1,0 +1,19 @@
+{
+  "id": "cisco-ios",
+  "name": "Cisco IOS",
+  "menuLabel": "Cisco IOS",
+  "version": "1.0.0",
+  "apiVersion": 1,
+  "author": "Key’s Gate project",
+  "description": "Help for configuring Cisco IOS routers and switches: what the screen shows and which mode you are in, the command at the cursor, and a command reference with step-by-step tasks.",
+  "commands": [
+    { "id": "explain", "label": "What Am I Looking At?", "accelerator": "CmdOrCtrl+Shift+X", "terminalMenu": true,
+      "description": "Explains the mode you are in and each line on the terminal screen, with colors for what is working and what is not." },
+    { "id": "lookup", "label": "Look Up IOS Command", "accelerator": "CmdOrCtrl+Shift+E", "terminalMenu": true,
+      "description": "Explains the Cisco IOS command at the cursor or in the selection, even when shortened, for the mode the prompt shows." },
+    { "id": "help", "label": "IOS Command Help",
+      "description": "A reference of commands for configuring Cisco IOS routers and switches, with examples and step-by-step tasks." },
+    { "id": "badge", "label": "Show or Hide Mode Badge",
+      "description": "Shows or hides the badge with the current mode at the top right of the terminal." }
+  ]
+}

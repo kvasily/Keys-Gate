@@ -1,4 +1,4 @@
-import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, safeStorage, shell, type MenuItemConstructorOptions, type WebContents } from 'electron';
+import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, protocol, safeStorage, shell, type MenuItemConstructorOptions, type WebContents } from 'electron';
 import { randomUUID } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs';
 import { basename, dirname, isAbsolute, join, resolve } from 'node:path';
@@ -31,7 +31,9 @@ import { SshConnection } from './sshConnection';
 import { Tn3270Connection } from './tn3270Connection';
 import type { PrintJob } from './connection';
 import { FtpConnection } from './ftpConnection';
-import { resolveLanguage, translate, translateMenuLabel, type Language } from '../shared/i18n';
+import { addTranslations, resolveLanguage, translate, translateMenuLabel, type Language } from '../shared/i18n';
+import { ExtensionStore } from './extensionStore';
+import { EXTENSION_FILE_EXT, extensionCommandKey, parseExtension, type ExtensionMenu, type ExtensionPackage, type InstalledExtension } from '../shared/extensions';
 import type { IndFileOptions } from '../shared/indFile';
 import { isSafeName, type TransferRequest } from '../shared/sftp';
 import type { LaunchPayload, Result, ScriptConnectRequest } from '../shared/api';
@@ -699,6 +701,7 @@ function registerIpc(): void {
   ipcMain.handle('serial:list', () => listSerialPorts().catch(() => []));
   ipcMain.handle('ssh:algorithms', () => sshCatalog());
   ipcMain.handle('shell:list', () => { try { return listShells(); } catch { return []; } });
+  registerExtensionIpc();
   ipcMain.handle('help:commands', () => helpCommands.map((c) => c.command));
   ipcMain.handle('help:run', (_e, id: string) => { helpCommands.find((c) => c.command.id === id)?.run(); });
   ipcMain.handle('app:info', () => ({ name: APP_NAME, version: app.getVersion(), platform: process.platform }));
@@ -935,7 +938,6 @@ function buildMenu(): void {
         { label: 'Highlight a Word...', accelerator: 'CmdOrCtrl+Shift+K', click: act('quick-highlight') },
         { label: 'Clear Quick Highlights', click: act('clear-highlights') },
         { label: 'Search the Web for Selection', accelerator: 'CmdOrCtrl+Shift+G', click: act('search-web') },
-        { label: 'Look Up IOS Command', accelerator: 'CmdOrCtrl+Shift+E', click: act('ios-lookup') },
         { type: 'separator' },
         { label: 'Clear Scrollback', click: act('clear-scrollback') },
       ],
@@ -997,6 +999,7 @@ function buildMenu(): void {
         { label: 'Keyword Highlighting...', click: act('keywords') },
         { label: 'Appearance...', click: act('appearance') },
         { label: 'Customize Menus and Toolbar...', click: act('customize') },
+        { label: 'Extensions...', click: act('extensions') },
         { label: 'Add Button to Button Bar...', click: act('add-button') },
         { type: 'separator' },
         { label: 'Open ssh:// and telnet:// Links with This App...', click: act('register-links') },
@@ -1040,7 +1043,6 @@ function buildMenu(): void {
       label: '&Help',
       submenu: [
         { label: 'Search Help...', accelerator: 'CmdOrCtrl+Shift+/', click: act('search-help') },
-        { label: 'Cisco IOS Command Help...', click: act('ios-help') },
         { type: 'separator' },
         { label: 'Project Website', click: () => shell.openExternal('https://github.com/kvasily/Keys-Gate') },
         ...(policy.disableUpdateCheck ? [] : [{ label: 'Check for Updates...', click: () => void checkForUpdates(BrowserWindow.getFocusedWindow(), { quiet: false, portable: isPortable }) }]),
@@ -1063,6 +1065,7 @@ function buildMenu(): void {
       ],
     }] : []),
   ];
+  addExtensionMenus(template);
   const customItems = custom.items.filter((i) => itemAllowed(i, kiosk, !!policy.disableScripts));
   if (customItems.some((i) => i.kind !== 'separator')) {
     const item = (i: CustomMenuItem): MenuItemConstructorOptions => (i.kind === 'separator' ? { type: 'separator' } : {
@@ -1133,6 +1136,128 @@ function addMenuHelp(items: MenuItemConstructorOptions[], lang: Language): void 
 }
 
 /** Translates menu labels in place (roles without labels get one, so they translate too). */
+// ---------- extensions ----------
+
+// Extension scripts and styles are served from kgext://<id>/main.js and kgext://<id>/style.css.
+protocol.registerSchemesAsPrivileged([{ scheme: 'kgext', privileges: { standard: true, secure: true } }]);
+
+let extensionStore: ExtensionStore;
+/** Extensions loaded this session, by id. Only these are served to the window. */
+const loadedExtensions = new Map<string, ExtensionPackage>();
+/** Extensions removed this session: their menus are gone, their script stays until restart. */
+const removedExtensions = new Set<string>();
+/** Files read by "Install from File" and waiting for the user's yes. */
+const pendingExtensions = new Map<string, ExtensionPackage>();
+
+function loadExtensions(): void {
+  extensionStore = new ExtensionStore(join(app.getPath('userData'), 'extensions'));
+  if (policy.disableExtensions) return;
+  for (const pkg of extensionStore.list()) {
+    loadedExtensions.set(pkg.manifest.id, pkg);
+    for (const [lang, cat] of Object.entries(pkg.locales ?? {})) addTranslations(lang, cat);
+  }
+  protocol.handle('kgext', (req) => {
+    const u = new URL(req.url);
+    const pkg = loadedExtensions.get(u.hostname);
+    const type = u.pathname === '/main.js' ? 'text/javascript' : u.pathname === '/style.css' ? 'text/css' : '';
+    const body = !pkg || !type ? undefined : type === 'text/css' ? pkg.style : pkg.script;
+    if (body === undefined) return new Response('Not found', { status: 404 });
+    return new Response(body, { headers: { 'content-type': `${type}; charset=utf-8` } });
+  });
+}
+
+function installedExtensions(): InstalledExtension[] {
+  return extensionStore.list().map((pkg) => {
+    const loaded = loadedExtensions.get(pkg.manifest.id);
+    return {
+      manifest: pkg.manifest,
+      // Loaded, and the same version that is installed (an update waits for a restart).
+      enabled: !!loaded && loaded.manifest.version === pkg.manifest.version && !removedExtensions.has(pkg.manifest.id),
+      locales: pkg.locales ?? {},
+      hasStyle: !!pkg.style,
+    };
+  });
+}
+
+/** Puts the commands of loaded extensions in their menus. Shortcuts the app already uses are dropped. */
+function addExtensionMenus(template: MenuItemConstructorOptions[]): void {
+  const used = new Set<string>();
+  const collect = (items: MenuItemConstructorOptions[]) => items.forEach((i) => {
+    if (typeof i.accelerator === 'string') used.add(i.accelerator.toLowerCase());
+    if (Array.isArray(i.submenu)) collect(i.submenu as MenuItemConstructorOptions[]);
+  });
+  collect(template);
+  const lang = uiLanguage();
+  const menuOf = (label: string) => template.find((m) => m.label === label)?.submenu as MenuItemConstructorOptions[] | undefined;
+  const targets: Record<Exclude<ExtensionMenu, 'own'>, MenuItemConstructorOptions[] | undefined> = { edit: menuOf('&Edit'), tools: menuOf('&Tools'), help: menuOf('&Help') };
+  const added = new Set<MenuItemConstructorOptions[]>();
+  for (const [id, pkg] of loadedExtensions) {
+    if (removedExtensions.has(id)) continue;
+    const own: MenuItemConstructorOptions[] = [];
+    for (const c of pkg.manifest.commands) {
+      const accel = c.accelerator && !used.has(c.accelerator.toLowerCase()) ? c.accelerator : undefined;
+      if (accel) used.add(accel.toLowerCase());
+      const key = extensionCommandKey(id, c.id);
+      const item: MenuItemConstructorOptions = {
+        label: c.label, accelerator: accel,
+        toolTip: c.description ? translate(lang, c.description) : undefined,
+        click: () => BrowserWindow.getFocusedWindow()?.webContents.send('ext-command', key),
+      };
+      const target = c.menu && c.menu !== 'own' ? targets[c.menu] : undefined;
+      if (target) {
+        if (!added.has(target)) { target.push({ type: 'separator' }); added.add(target); }
+        target.push(item);
+      } else own.push(item);
+    }
+    if (own.length) {
+      const helpAt = template.findIndex((m) => m.label === '&Help');
+      template.splice(helpAt < 0 ? template.length : helpAt, 0, { label: pkg.manifest.menuLabel ?? pkg.manifest.name, submenu: own });
+    }
+  }
+}
+
+function registerExtensionIpc(): void {
+  ipcMain.handle('ext:list', () => ({ extensions: installedExtensions(), blocked: !!policy.disableExtensions }));
+  ipcMain.handle('ext:pick', async (e) => {
+    if (policy.disableExtensions) return { error: 'Extensions are turned off by your administrator.' };
+    const win = BrowserWindow.fromWebContents(e.sender) ?? undefined;
+    const opts = { title: 'Install extension', filters: [{ name: 'Key’s Gate extension', extensions: [EXTENSION_FILE_EXT] }], properties: ['openFile' as const] };
+    const r = await (win ? dialog.showOpenDialog(win, opts) : dialog.showOpenDialog(opts));
+    if (r.canceled || !r.filePaths.length) return null;
+    let text: string;
+    try { text = readFileSync(r.filePaths[0], 'utf8'); } catch (err) { return { error: (err as Error).message }; }
+    const parsed = parseExtension(text);
+    if (!parsed.ok) return { error: parsed.error };
+    const token = randomUUID();
+    pendingExtensions.clear();
+    pendingExtensions.set(token, parsed.pkg);
+    return { token, manifest: parsed.pkg.manifest, replaces: extensionStore.get(parsed.pkg.manifest.id)?.manifest.version };
+  });
+  ipcMain.handle('ext:install', (_e, token: string) => {
+    if (policy.disableExtensions) return { ok: false, error: 'Extensions are turned off by your administrator.' };
+    const pkg = pendingExtensions.get(token);
+    pendingExtensions.delete(token);
+    if (!pkg) return { ok: false, error: 'Choose the file again.' };
+    try { extensionStore.install(pkg); } catch (err) { return { ok: false, error: (err as Error).message }; }
+    const id = pkg.manifest.id;
+    // A script already running in the window can't be swapped out: a new version waits for a restart.
+    const load = !loadedExtensions.has(id);
+    if (load) {
+      loadedExtensions.set(id, pkg);
+      for (const [lang, cat] of Object.entries(pkg.locales ?? {})) addTranslations(lang, cat);
+    }
+    removedExtensions.delete(id);
+    buildMenu();
+    return { ok: true, manifest: pkg.manifest, load };
+  });
+  ipcMain.handle('ext:remove', (_e, id: string) => {
+    const ok = extensionStore.remove(id);
+    if (ok && loadedExtensions.has(id)) removedExtensions.add(id);
+    buildMenu();
+    return ok;
+  });
+}
+
 // ---------- help search ----------
 
 /** Menu commands offered by Help > Search Help, rebuilt with the menu. */
@@ -1344,6 +1469,7 @@ app.whenReady().then(() => {
   }
   if (!primaryInstance) return;
   openStores();
+  loadExtensions();
   registerIpc();
   buildMenu();
   createWindow();

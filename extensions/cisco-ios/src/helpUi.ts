@@ -1,12 +1,10 @@
-// Help > Cisco IOS Command Help, and Look Up IOS Command for the line at the terminal cursor.
-// The reference and the look-up are in shared/iosHelp.ts; this file only shows them.
+// The IOS Command Help dialog, also opened by Look Up IOS Command for the line at the cursor.
+// The reference and the look-up are in iosHelp.ts; this file only shows them.
+import type { ExtensionHost } from '../../../src/shared/extensionApi';
 import {
   IOS_CATEGORIES, IOS_COMMANDS, IOS_MODES, IOS_TASKS, iosModeLabel, iosSyntax, searchIos,
   type IosCommand, type IosMode, type IosResult, type IosTask,
-} from '../shared/iosHelp';
-import { modal } from './dialogs';
-import { h } from './dom';
-import { tr } from './localize';
+} from './iosHelp';
 
 export interface IosHelpOptions {
   /** Text to search for, such as the command typed at the prompt. */
@@ -22,8 +20,9 @@ export interface IosHelpOptions {
 }
 
 /** Resolves to the text to type into the terminal, or null. */
-export function iosHelpDialog(opts: IosHelpOptions = {}): Promise<string | null> {
-  return modal<string | null>((done) => {
+export function iosHelpDialog(host: ExtensionHost, opts: IosHelpOptions = {}): Promise<string | null> {
+  const { h, tr } = host;
+  return host.modal<string | null>((done) => {
     const input = h('input', { type: 'search', class: 'help-search-input', autofocus: true, spellcheck: 'false',
       placeholder: 'Type a command or a word, for example: sh ip int br, trunk or ospf', 'aria-label': 'Search commands' });
     input.value = opts.query ?? '';
@@ -118,7 +117,7 @@ export function iosHelpDialog(opts: IosHelpOptions = {}): Promise<string | null>
       : null;
 
     return [
-      h('div', { class: 'dlg-title' }, 'Cisco IOS Command Help'),
+      h('div', { class: 'dlg-title' }, 'IOS Command Help'),
       h('div', { class: 'dlg-body help-search ios-help' },
         context,
         h('div', { class: 'ios-controls' }, input, modeSel),

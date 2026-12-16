@@ -103,7 +103,6 @@ export interface KeyMapping {
 export const MAPPABLE_ACTIONS: { action: MenuAction; label: string }[] = [
   { action: 'quick-connect', label: 'Quick Connect' },
   { action: 'search-web', label: 'Search the web for the selection' },
-  { action: 'ios-lookup', label: 'Look up the IOS command at the cursor' },
   { action: 'toggle-132-columns', label: '80 / 132 columns' },
   { action: 'new-local-shell', label: 'New local shell' },
   { action: 'reconnect', label: 'Reconnect' },

@@ -8,5 +8,6 @@
   "disablePortForwarding": false,
   "disableAgentForwarding": true,
   "allowedProtocols": ["ssh2", "serial"],
-  "kiosk": false
+  "kiosk": false,
+  "disableExtensions": false
 }
