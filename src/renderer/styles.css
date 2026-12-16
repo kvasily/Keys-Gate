@@ -532,3 +532,8 @@ dialog:has(.ext-dialog) { max-width: 620px; }
 .ext-bad { border-color: var(--danger); }
 .ext-dialog .error, .ext-status.error { color: var(--danger); }
 .ext-status:empty { display: none; }
+@keyframes dlg-nudge { 0%, 100% { translate: 0; } 20%, 60% { translate: -6px 0; } 40%, 80% { translate: 6px 0; } }
+dialog.dlg-nudge { animation: dlg-nudge .3s ease; }
+@media (prefers-reduced-motion: reduce) { dialog.dlg-nudge { animation: none; outline: 2px solid var(--accent); } }
+.tb-btn.tb-more { padding: 0 4px; margin-left: -6px; }
+.tb-btn.tb-more svg { width: 12px; height: 12px; }

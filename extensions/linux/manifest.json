@@ -1,0 +1,19 @@
+{
+  "id": "linux",
+  "name": "Linux Shell Help",
+  "menuLabel": "Linux",
+  "version": "1.0.0",
+  "apiVersion": 1,
+  "author": "Key’s Gate project",
+  "description": "Help for working at a Linux command line: what the screen shows and whether you are root, what each part of a command does, and a command reference with step-by-step tasks.",
+  "commands": [
+    { "id": "explain", "label": "What Am I Looking At? (Linux)", "terminalMenu": true,
+      "description": "Explains the prompt and each line on the terminal screen: errors, file listings, disks, services, network output and logs, with colors for what is fine and what is not." },
+    { "id": "lookup", "label": "Explain This Linux Command", "terminalMenu": true,
+      "description": "Explains the command at the cursor or in the selection: the program, each option, and anything in front such as sudo." },
+    { "id": "help", "label": "Linux Command Help",
+      "description": "A reference of everyday Linux commands and their common options, with examples and step-by-step tasks." },
+    { "id": "badge", "label": "Show or Hide Linux Badge",
+      "description": "Shows or hides the badge at the top right of the terminal that warns when you are root, in an editor or in a pager." }
+  ]
+}

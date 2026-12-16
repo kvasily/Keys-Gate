@@ -52,6 +52,7 @@ export const jaHelp: Record<string, string> = {
   "Hangs up the modem when you close the session, so the line isn't left open.": "セッションを閉じるとモデムを切断し、回線がつながったままにならないようにします。",
   "The program to run, such as powershell.exe, cmd.exe, bash or zsh. Leave empty for your system's default shell.": "実行するプログラム (powershell.exe、cmd.exe、bash、zsh など) です。空欄にするとシステムの既定のシェルを使います。",
   "Extra command-line arguments passed to the program.": "プログラムに渡す追加のコマンド ライン引数です。",
+  "Shells found on this computer, such as Git Bash, WSL distributions, MSYS2 or zsh. Picking one fills in the program and its arguments.": "このコンピューターで見つかったシェル (Git Bash、WSL のディストリビューション、MSYS2、zsh など) です。選ぶとプログラムと引数が入力されます。",
   "The folder the shell starts in. Leave empty for your home folder.": "シェルを開始するフォルダーです。空欄にするとホーム フォルダーになります。",
   "Opens the remote desktop full screen instead of in a window.": "リモート デスクトップをウィンドウではなく全画面で開きます。",
   "The program that opens remote desktops. Change it to use another RDP client; %h, %p and %u are filled in.": "リモート デスクトップを開くプログラムです。別の RDP クライアントを使う場合に変更します。%h、%p、%u は自動で置き換えられます。",

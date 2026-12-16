@@ -148,6 +148,8 @@ export interface AppSettings {
   larpSpeed?: import('./larp').LarpSpeed;
   /** Password vault options and the file last opened. */
   passwordVault: PasswordVaultSettings;
+  /** The shell the Local button opens; unset means the system's default shell. */
+  localShell?: import('./types').ShellInfo;
 }
 
 export interface AgentSettings {
@@ -215,9 +217,17 @@ export function normaliseSettings(raw: unknown): AppSettings {
     customSchemes: normaliseSchemes(r.customSchemes),
     larpSpeed: larpSpeed(r.larpSpeed),
     passwordVault: normalisePasswordVault(r.passwordVault),
+    localShell: normaliseShell(r.localShell),
     // Older settings only had "send to all" on or off.
     commandTarget: typeof r.commandTarget === 'string' ? r.commandTarget : r.commandSendToAll ? 'all' : 'current',
   };
+}
+
+function normaliseShell(raw: unknown): import('./types').ShellInfo | undefined {
+  const s = raw as Partial<import('./types').ShellInfo> | undefined;
+  if (!s || typeof s.shell !== 'string' || !s.shell) return undefined;
+  const env = s.env && typeof s.env === 'object' ? Object.fromEntries(Object.entries(s.env).filter(([, v]) => typeof v === 'string')) : undefined;
+  return { name: typeof s.name === 'string' && s.name ? s.name : s.shell, shell: s.shell, args: Array.isArray(s.args) ? s.args.filter((a) => typeof a === 'string') : [], ...(env ? { env } : {}) };
 }
 
 function normaliseAgent(raw: unknown): AgentSettings {

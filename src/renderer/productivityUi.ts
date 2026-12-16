@@ -1,7 +1,7 @@
 // Button bar, command window, and the dialogs that edit buttons and keyword rules.
 import { larpSpeed, type LarpSpeed } from '../shared/larp';
 import { commandKeymaps, type SavedCommand } from '../shared/sessionTools';
-import type { SessionConfig } from '../shared/types';
+import type { SessionConfig, ShellInfo } from '../shared/types';
 import type { AppSettings, ButtonDef, KeywordRule } from '../shared/productivity';
 import { compileKeywords, splitArgs, unescapeSendText } from '../shared/productivity';
 import { alertDialog, confirmDialog, modal } from './dialogs';
@@ -111,6 +111,16 @@ export class ProductivityUi {
 
   async setDefaultSession(s: SessionConfig): Promise<void> {
     this.settings.defaultSession = s;
+    await this.save();
+  }
+
+  /** The shell the Local button opens, if the user chose one. */
+  get localShell(): ShellInfo | undefined {
+    return this.settings?.localShell;
+  }
+
+  async setLocalShell(shell: ShellInfo | undefined): Promise<void> {
+    this.settings.localShell = shell;
     await this.save();
   }
 
