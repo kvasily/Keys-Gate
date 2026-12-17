@@ -159,6 +159,7 @@ const api: KgApi = {
   listExtensions: () => ipcRenderer.invoke('ext:list'),
   pickExtension: () => ipcRenderer.invoke('ext:pick'),
   stageExtension: (file, text) => ipcRenderer.invoke('ext:stage', file, text),
+  extensionCatalog: () => ipcRenderer.invoke('ext:catalog'),
   discardExtension: (token) => ipcRenderer.invoke('ext:discard', token),
   installExtension: (token) => ipcRenderer.invoke('ext:install', token),
   removeExtension: (id) => ipcRenderer.invoke('ext:remove', id),

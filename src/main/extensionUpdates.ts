@@ -47,3 +47,14 @@ export async function findExtensionUpdates(installed: ExtensionPackage[], fetchT
   }
   return out;
 }
+
+/** The extension files (<id>.kgext) attached to the latest release, downloaded, for the first-run offer. */
+export async function releaseExtensionFiles(fetchText: FetchText, repo: { owner: string; repo: string }): Promise<{ file: string; text: string }[]> {
+  const release = JSON.parse(await fetchText(`https://api.github.com/repos/${repo.owner}/${repo.repo}/releases/latest`, 'application/vnd.github+json')) as { assets?: ReleaseAsset[] };
+  const out: { file: string; text: string }[] = [];
+  for (const a of release.assets ?? []) {
+    if (!a.name.endsWith(`.${EXTENSION_FILE_EXT}`)) continue;
+    try { out.push({ file: a.name, text: await fetchText(a.browser_download_url) }); } catch { /* skip the ones that fail */ }
+  }
+  return out;
+}

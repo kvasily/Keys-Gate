@@ -173,6 +173,8 @@ export interface KgApi {
   pickExtension(): Promise<import('./extensions').StagedExtension[]>;
   /** Checks an extension file dropped on the window. */
   stageExtension(file: string, text: string): Promise<import('./extensions').StagedExtension>;
+  /** The optional extensions attached to the latest release, staged for install by token. */
+  extensionCatalog(): Promise<{ ok: true; items: import('./extensions').StagedExtension[] } | { ok: false; error: string; detail?: string }>;
   /** Forgets a staged file that won't be installed. */
   discardExtension(token: string): Promise<void>;
   /** Installs a file read by pickExtension. `load` is true when the window can load it now. */
