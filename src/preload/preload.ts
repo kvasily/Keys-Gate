@@ -40,6 +40,7 @@ const api: KgApi = {
   ptPair: () => ipcRenderer.invoke('pt:pair'),
   ptShowPta: () => ipcRenderer.invoke('pt:show-pta'),
   ptDevices: (host, port) => ipcRenderer.invoke('pt:devices', host, port),
+  ptRename: (from, to) => ipcRenderer.invoke('pt:rename', from, to),
   findBaudRate: async (path, settings, onTry) => {
     const listener = (_e: unknown, baud: number, i: number, n: number) => onTry?.(baud, i, n);
     ipcRenderer.on('serial:find-baud-try', listener);

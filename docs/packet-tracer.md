@@ -22,11 +22,28 @@ Make the file again (and add it again) if you reinstall Packet Tracer or move to
 
 With Packet Tracer running and your network open:
 
-- **Tools > Packet Tracer > Open a Packet Tracer Device…** lists the routers, switches,
-  firewalls and PCs. Click one to open it in a tab, optionally saving it as a session.
+- Once paired, the **Packet Tracer** panel opens beside the terminals by itself when Packet
+  Tracer starts answering. It lists the routers, switches, firewalls, wireless devices and PCs,
+  grouped by kind, and reads the list again every few seconds. Click a device to open its
+  command line in a tab, or to switch to its tab when it is open already (a filled dot marks a
+  connected tab). **Tools > Packet Tracer > Packet Tracer Devices** shows or hides the panel; if
+  you close it, it doesn't pop up again by itself until the next start.
 - Or make a session with protocol **Packet Tracer** and the device name (the **List Devices**
   button fills the list). Host 127.0.0.1 and port 39000 are Packet Tracer’s defaults.
 - Or type `pt:R1` in the connect bar.
+
+## Renaming devices
+
+Device names (the names on the Packet Tracer canvas, not the IOS `hostname`) stay the same in
+both places:
+
+- Rename a device in Packet Tracer and, within a few seconds, its tabs here take the new name,
+  and so do saved sessions for it. Saved sessions remember Packet Tracer’s id for the device, so
+  they also find it after a rename made while Key’s Gate was closed. An open tab keeps working.
+- Rename it here with the pencil button in the panel (or F2 on a row), **Rename Tab** on its
+  tab, or **Rename** on its saved session in the session manager (when the session is named
+  after the device), and Key’s Gate renames it in Packet Tracer too. Packet Tracer has to be
+  running for that.
 
 Routers, switches and firewalls open their IOS command line; PCs, servers and laptops open their
 command prompt. The Cisco IOS help extension reads these tabs like any other terminal.

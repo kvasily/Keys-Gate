@@ -105,7 +105,9 @@ export interface KgApi {
   ptStatus(): Promise<{ paired: boolean; ptaPath: string | null; installed: string | null }>;
   ptPair(): Promise<{ ok: true; ptaPath: string; version: string } | { ok: false; error: string }>;
   ptShowPta(): Promise<void>;
-  ptDevices(host?: string, port?: number): Promise<{ ok: true; devices: { name: string; model: string; type: number }[] } | { ok: false; error: string; needsPairing?: boolean }>;
+  ptDevices(host?: string, port?: number): Promise<{ ok: true; devices: import('./packetTracer').PtDevice[] } | { ok: false; error: string; needsPairing?: boolean; notRunning?: boolean }>;
+  /** Renames a device in Packet Tracer; ok gives the name it has afterwards. */
+  ptRename(from: string, to: string): Promise<{ ok: true; name: string } | { ok: false; error: string }>;
   findBaudRate(path: string, settings: Partial<import('./types').SerialOptions>, onTry?: (baudRate: number, index: number, total: number) => void): Promise<import('./baudDetect').BaudSearch>;
   listShells(): Promise<import('./types').ShellInfo[]>;
   lockStatus(): Promise<{ hasPassword: boolean; usesMaster: boolean }>;

@@ -9,7 +9,8 @@ import { join } from 'node:path';
 import type { ConnectionHost } from '../src/main/connection';
 import { createConnection } from '../src/main/connectionFactory';
 import { Cursor, FrameReader, MSG, PtmpClient, T, authDigest, encodeFrame, keysToChars, versionField } from '../src/main/ptmp';
-import { LineRenderer, packetTracerDevices } from '../src/main/packetTracerConnection';
+import { LineRenderer, packetTracerDevices, packetTracerRename } from '../src/main/packetTracerConnection';
+import { cleanDeviceName, findRenames, groupDevices } from '../src/shared/packetTracer';
 import { PairingStore, findPacketTracer, manifestXml } from '../src/main/packetTracerPairing';
 import { newSession, type ConnectionStatus } from '../src/shared/types';
 
@@ -107,16 +108,16 @@ describe('pairing', () => {
 const KEY = 'pairing-key';
 const LINE = '{line-r1}';
 
-interface Fake { port: number; typed: [number, number][]; subs: string[]; sock: () => Socket | null; send: (f: (string | number | boolean)[]) => void }
+interface Fake { devices: { name: string; model: string; type: number; id: string; line: string }[]; port: number; typed: [number, number][]; subs: string[]; sock: () => Socket | null; send: (f: (string | number | boolean)[]) => void }
 
 let server: Server | null = null;
 afterEach(() => { server?.close(); server = null; });
 
-function fakePacketTracer(opts: { acceptKey?: string } = {}): Promise<Fake> {
+function fakePacketTracer(opts: { acceptKey?: string; deviceIds?: boolean } = {}): Promise<Fake> {
   const typed: [number, number][] = [];
   const subs: string[] = [];
   let current: Socket | null = null;
-  const devices = [{ name: 'R1', model: '2911', type: 0 }, { name: 'PC0', model: 'PC-PT', type: 8 }];
+  const devices = [{ name: 'R1', model: '2911', type: 0, id: '{dev-r1}', line: LINE }, { name: 'PC0', model: 'PC-PT', type: 8, id: '{dev-pc0}', line: '{line-pc0}' }];
   const send = (f: (string | number | boolean)[]) => current?.write(encodeFrame(f));
   return new Promise((resolve) => {
     server = createServer((s) => {
@@ -135,26 +136,30 @@ function fakePacketTracer(opts: { acceptKey?: string } = {}): Promise<Fake> {
             const chain = f.slice(2);
             const names = chain.filter((x, i) => /^[a-z]/i.test(x) && (i === 0 || chain[i - 1] === '0'));
             const ret = (code: number, v: string | number) => send([MSG.CALL_RESULT, id, code, v]);
+            const err = () => send([MSG.CALL_ERROR, id, 'no such method', names[names.length - 1] ?? '']);
             const last = names[names.length - 1];
-            if (last === 'getDeviceCount') ret(T.INT, devices.length);
-            else if (names[1] === 'getDeviceAt') {
-              const d = devices[Number(chain[4])];
-              if (last === 'getName') ret(T.QSTRING, d.name);
-              else if (last === 'getModel') ret(T.QSTRING, d.model);
-              else ret(T.INT, d.type);
-            } else if (last === 'getObjectUuid') ret(T.UUID, LINE);
-            else if (last === 'getPrompt') ret(T.QSTRING, 'R1>');
+            if (last === 'getDeviceCount') { ret(T.INT, devices.length); continue; }
+            // network > getDeviceAt(i) | getDevice(name) > ...
+            const d = names[1] === 'getDeviceAt' ? devices[Number(chain[4])] : names[1] === 'getDevice' ? devices.find((x) => x.name === chain[4]) : undefined;
+            if (!d) { err(); continue; }
+            const onLine = names.includes('getCommandLine') || names.includes('getCommandPrompt');
+            if (last === 'getName') ret(T.QSTRING, d.name);
+            else if (last === 'getModel') ret(T.QSTRING, d.model);
+            else if (last === 'getType') ret(T.INT, d.type);
+            else if (last === 'setName') { d.name = chain[chain.indexOf('setName') + 2]; ret(T.VOID, ''); }
+            else if (last === 'getObjectUuid') { if (onLine) ret(T.UUID, d.line); else if (opts.deviceIds) ret(T.UUID, d.id); else err(); }
+            else if (last === 'getPrompt') ret(T.QSTRING, `${d.name}>`);
             else if (last === 'getCommandInput') ret(T.QSTRING, '');
             else if (last === 'enterChar') {
               const i = chain.indexOf('enterChar');
               typed.push([Number(chain[i + 2]), Number(chain[i + 4])]);
               send([MSG.CALL_RESULT, id, T.VOID]);
-              if (Number(chain[i + 2]) >= 32) send([MSG.EVENT, 'event', 'TerminalLine', LINE, 'outputWritten', T.QSTRING, String.fromCharCode(Number(chain[i + 2])), T.BOOL, 'false', T.INT, 0, T.VOID]);
-            } else send([MSG.CALL_ERROR, id, 'no such method', last ?? '']);
+              if (Number(chain[i + 2]) >= 32) send([MSG.EVENT, 'event', 'TerminalLine', d.line, 'outputWritten', T.QSTRING, String.fromCharCode(Number(chain[i + 2])), T.BOOL, 'false', T.INT, 0, T.VOID]);
+            } else err();
           }
         }
       });
-    }).listen(0, '127.0.0.1', () => resolve({ port: (server!.address() as AddressInfo).port, typed, subs, sock: () => current, send }));
+    }).listen(0, '127.0.0.1', () => resolve({ devices, port: (server!.address() as AddressInfo).port, typed, subs, sock: () => current, send }));
   });
 }
 
@@ -235,7 +240,10 @@ describe('PacketTracerConnection against a fake Packet Tracer', () => {
     const pt = await fakePacketTracer();
     const h = makeHost();
     const list = await packetTracerDevices(ptSession(pt.port), h.host, { appId: 'net.keysgate.terminal', key: KEY });
-    expect(list).toEqual([{ name: 'PC0', model: 'PC-PT', type: 8 }, { name: 'R1', model: '2911', type: 0 }]);
+    // Without a device id, the terminal line's id stands in.
+    expect(list).toEqual([{ name: 'PC0', model: 'PC-PT', type: 8, id: '{line-pc0}' }, { name: 'R1', model: '2911', type: 0, id: LINE }]);
+    const pt2 = await fakePacketTracer({ deviceIds: true });
+    expect((await packetTracerDevices(ptSession(pt2.port), h.host, { appId: 'net.keysgate.terminal', key: KEY })).map((d) => d.id)).toEqual(['{dev-pc0}', '{dev-r1}']);
   });
 
   it('answers keep-alives and rejects calls with the error text', async () => {
@@ -250,5 +258,65 @@ describe('PacketTracerConnection against a fake Packet Tracer', () => {
     pt.send([MSG.KEEP_ALIVE]);
     expect(await got).toEqual(['6']);
     c.close();
+  });
+
+  it('renames a device and refuses names already taken', async () => {
+    const pt = await fakePacketTracer();
+    const h = makeHost();
+    const cred = { appId: 'net.keysgate.terminal', key: KEY };
+    expect(await packetTracerRename(ptSession(pt.port), h.host, cred, 'R1', 'Core1')).toBe('Core1');
+    expect(pt.devices[0].name).toBe('Core1');
+    await expect(packetTracerRename(ptSession(pt.port), h.host, cred, 'Core1', 'PC0')).rejects.toThrow(/already has a device named “PC0”/);
+    await expect(packetTracerRename(ptSession(pt.port), h.host, cred, 'R9', 'X')).rejects.toThrow(/no device named “R9”/);
+  });
+
+  it('keeps typing into a device renamed in Packet Tracer', async () => {
+    const pt = await fakePacketTracer();
+    const h = makeHost();
+    const conn = createConnection('c6', ptSession(pt.port), h.host, { cols: 80, rows: 24 });
+    conn.connect();
+    await h.until(() => h.out().includes('R1>'), 'prompt');
+    pt.devices[0].name = 'Edge';
+    conn.write('a');
+    await h.until(() => pt.typed.length === 1, 'key after rename');
+    expect(pt.typed).toEqual([[97, 0]]);
+    conn.close();
+  });
+
+  it('finds a saved device by its id after a rename while closed', async () => {
+    const pt = await fakePacketTracer({ deviceIds: true });
+    pt.devices[0].name = 'Core1';
+    const h = makeHost();
+    const s = newSession({ id: 's', protocol: 'packettracer', host: '127.0.0.1', port: pt.port, packetTracer: { device: 'R1', id: '{dev-r1}' } });
+    const conn = createConnection('c7', s, h.host, { cols: 80, rows: 24 });
+    conn.connect();
+    await h.until(() => h.out().includes('Core1>'), 'prompt by id');
+    conn.close();
+  });
+});
+
+describe('device list helpers', () => {
+  const dev = (name: string, type = 0, id = '', model = '2911') => ({ name, model, type, id });
+
+  it('groups devices by kind and leaves out those without a command line', () => {
+    const g = groupDevices([dev('PC0', 8), dev('R1', 0), dev('SW1', 1, '', '2960'), dev('Cloud', 40)]);
+    expect(g.map((x) => [x.label, x.devices.map((d) => d.name)])).toEqual([['Routers', ['R1']], ['Switches', ['SW1']], ['PCs and servers', ['PC0']]]);
+  });
+
+  it('spots renames by id', () => {
+    expect(findRenames([dev('R1', 0, 'a'), dev('R2', 0, 'b')], [dev('Core', 0, 'a'), dev('R2', 0, 'b')])).toEqual([{ from: 'R1', to: 'Core', id: 'a' }]);
+    expect(findRenames([dev('R1', 0, 'a')], [dev('R1', 0, 'a')])).toEqual([]);
+  });
+
+  it('spots a rename without ids only when it is unambiguous', () => {
+    expect(findRenames([dev('R1'), dev('SW1', 1)], [dev('Edge'), dev('SW1', 1)])).toEqual([{ from: 'R1', to: 'Edge', id: '' }]);
+    expect(findRenames([dev('R1'), dev('R2')], [dev('A'), dev('B')])).toEqual([]);
+    expect(findRenames([dev('R1')], [dev('PC9', 8)])).toEqual([]);
+  });
+
+  it('cleans device names', () => {
+    expect(cleanDeviceName('  Core 1\n')).toBe('Core 1');
+    expect(cleanDeviceName('   ')).toBeNull();
+    expect(cleanDeviceName('x'.repeat(65))).toBeNull();
   });
 });

@@ -601,3 +601,23 @@ dialog.dlg-nudge { animation: dlg-nudge .3s ease; }
 .pt-name { font-weight: 600; min-width: 90px; }
 .pt-devices:empty { display: none; }
 .pt-body .error { color: var(--danger); }
+
+/* Packet Tracer panel in the side dock */
+.pt-panel { padding: 8px 10px; gap: 6px; }
+.pt-panel-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.pt-panel-status.error { color: var(--danger); }
+.pt-panel-head .btn.small, .pt-panel .btn.small { padding: 3px 8px; font-size: 12px; }
+.pt-panel-list { flex: 1; min-height: 0; overflow: auto; }
+.pt-panel-empty { margin: 12px 0; }
+.pt-group h4 { margin: 10px 0 4px; font-size: 11px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
+.pt-row { display: flex; align-items: center; border-radius: 4px; }
+.pt-row:hover, .pt-row:focus-within { background: var(--panel-2); }
+.pt-row.active { background: var(--accent-dim); }
+.pt-open { flex: 1; display: flex; align-items: baseline; gap: 8px; min-width: 0; text-align: left; background: none; border: 0; padding: 6px 8px; color: inherit; font: inherit; cursor: pointer; }
+.pt-open:focus-visible { outline: 1px solid var(--accent); border-radius: 4px; }
+.pt-open .pt-model { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pt-dot { width: 8px; height: 8px; border-radius: 50%; border: 1px solid var(--muted); flex: none; align-self: center; }
+.pt-row.open .pt-dot { border-color: var(--accent); }
+.pt-row.connected .pt-dot { background: var(--accent); border-color: var(--accent); }
+.pt-rename { visibility: hidden; }
+.pt-row:hover .pt-rename, .pt-row:focus-within .pt-rename { visibility: visible; }
