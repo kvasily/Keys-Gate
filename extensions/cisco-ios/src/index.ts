@@ -6,7 +6,7 @@
 import type { ExtensionHost, TerminalView } from '../../../src/shared/extensionApi';
 import { viewedPanel } from '../../shared/panel';
 import { explainView } from './explainUi';
-import { iosHelpView, type IosHelpOptions } from './helpUi';
+import { iosHelpView, type IosHelpHandle, type IosHelpOptions } from './helpUi';
 import { runConfigView } from './runConfigUi';
 import { IOS_COMMANDS, iosModeLabel, iosSyntax, parseIosLine, planIosLookup, searchIos } from './iosHelp';
 
@@ -20,9 +20,12 @@ function activate(host: ExtensionHost): void {
   ]);
 
   let helpShown = false;
+  let help: IosHelpHandle | null = null;
+  /** The mode of the prompt at the cursor of the terminal in front. */
+  const liveMode = () => { const t = host.activeTerminal(); return t ? parseIosLine(t.cursorLine()).mode : undefined; };
   const showHelp = (opts: IosHelpOptions, clearLine = false) => {
     helpShown = true;
-    iosHelpView(host, ui.area('commands'), { ...opts, canInsert: !!host.activeTerminal()?.connected }, (text) => {
+    help = iosHelpView(host, ui.area('commands'), { ...opts, liveMode, canInsert: !!host.activeTerminal()?.connected }, (text) => {
       const t = host.activeTerminal();
       // Ctrl+U clears what was typed at the prompt before the looked-up command replaces it.
       if (t?.send(clearLine ? `\x15${text}` : text)) t.focus();
@@ -34,7 +37,7 @@ function activate(host: ExtensionHost): void {
   const config = runConfigView(host, ui.area('config'));
   ui.onShow((v) => {
     if (v === 'screen') screen.update(host.activeTerminal(), true);
-    else if (v === 'commands' && !helpShown) showHelp({});
+    else if (v === 'commands') { if (!helpShown) showHelp({}); else help?.modeChanged(); }
   });
 
   const explain = () => { ui.open('screen'); screen.update(host.activeTerminal(), true); };
@@ -66,6 +69,7 @@ function activate(host: ExtensionHost): void {
   const update = (t: TerminalView | null) => {
     current = t;
     if (ui.panel.visible && ui.view === 'screen') screen.update(t);
+    if (ui.panel.visible && ui.view === 'commands') help?.modeChanged();
     if (!t) return;
     const mode = parseIosLine(t.cursorLine()).mode;
     let b = badges.get(t);

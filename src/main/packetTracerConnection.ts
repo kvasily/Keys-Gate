@@ -3,7 +3,7 @@
 // device's terminal line key by key (enterChar) and draws what the line writes back, using the
 // outputWritten, cursorPositionChanged and directiveSent events. Electron-free.
 import { BaseConnection, type ConnectionHost } from './connection';
-import { PROMPT_DEVICE_TYPES, PtmpClient, byte, int, keysToChars, listDevices, qstr, type PtEvent, type PtmpCredentials, type Step } from './ptmp';
+import { PtmpClient, byte, int, keysToChars, lineOf, listDevices, qstr, renameDevice, type PtDevice, type PtEvent, type PtmpCredentials, type Step } from './ptmp';
 import { openTransport, type Transport } from './transport';
 import type { SessionConfig } from '../shared/types';
 
@@ -66,10 +66,12 @@ export class PacketTracerConnection extends BaseConnection {
     const devices = await listDevices(c);
     const names = devices.map((d) => d.name);
     if (!device) throw new Error(names.length ? `Pick a device. This network has: ${names.join(', ')}.` : 'The network open in Packet Tracer has no devices.');
-    const dev = devices.find((d) => d.name === device) ?? devices.find((d) => d.name.toLowerCase() === device.toLowerCase());
+    const savedId = this.session.packetTracer?.id;
+    const dev = devices.find((d) => d.name === device) ?? devices.find((d) => d.name.toLowerCase() === device.toLowerCase())
+      ?? (savedId ? devices.find((d) => d.id === savedId) : undefined); // renamed in Packet Tracer since
     if (!dev) throw new Error(`Packet Tracer has no device named “${device}”. This network has: ${names.join(', ') || 'no devices'}.`);
     const root: Step[] = ['network', { name: 'getDevice', args: [qstr(dev.name)] }].map((s) => (typeof s === 'string' ? { name: s } : s));
-    this.line = [...root, { name: PROMPT_DEVICE_TYPES.has(dev.type) ? 'getCommandPrompt' : 'getCommandLine' }];
+    this.line = [...root, { name: lineOf(dev.type) }];
     this.lineId = String(await c.call(...this.line, 'getObjectUuid'));
     c.onEvent = (e) => this.event(e);
     for (const ev of ['outputWritten', 'cursorPositionChanged', 'directiveSent']) c.subscribe('TerminalLine', this.lineId, ev, true);
@@ -93,8 +95,26 @@ export class PacketTracerConnection extends BaseConnection {
     if (!c || !this.line.length) return;
     // Keys go one at a time, in order, as Packet Tracer's own console would get them.
     for (const [ascii, special] of keysToChars(data)) {
-      this.typing = this.typing.then(() => c.call(...this.line, { name: 'enterChar', args: [byte(ascii), int(special)] })).catch(() => undefined);
+      const key = () => c.call(...this.line, { name: 'enterChar', args: [byte(ascii), int(special)] });
+      // A refused key usually means the device was renamed in Packet Tracer: find it again, retry once.
+      this.typing = this.typing.then(key).catch(() => this.relocate(c).then((found) => (found ? key() : undefined))).catch(() => undefined);
     }
+  }
+
+  /** Finds this tab's device again by its terminal line's id, after a rename in Packet Tracer. */
+  private async relocate(c: PtmpClient): Promise<boolean> {
+    const count = Number(await c.call('network', 'getDeviceCount'));
+    for (let i = 0; i < count; i++) {
+      const at: Step = { name: 'getDeviceAt', args: [int(i)] };
+      try {
+        const type = Number(await c.call('network', at, 'getType'));
+        if (String(await c.call('network', at, lineOf(type), 'getObjectUuid')) !== this.lineId) continue;
+        const name = String(await c.call('network', at, 'getName'));
+        this.line = [{ name: 'network' }, { name: 'getDevice', args: [qstr(name)] }, { name: lineOf(type) }];
+        return true;
+      } catch { /* a device without a terminal line */ }
+    }
+    return false;
   }
 
   writeBytes(data: Uint8Array): void {
@@ -116,15 +136,30 @@ export class PacketTracerConnection extends BaseConnection {
   }
 }
 
-/** Lists the devices of the network open in Packet Tracer (for the device picker). */
-export async function packetTracerDevices(session: SessionConfig, host: ConnectionHost, cred: PtmpCredentials): Promise<{ name: string; model: string; type: number }[]> {
+/** Signs in for one short job, such as listing or renaming devices. */
+async function withPacketTracer<T>(session: SessionConfig, host: ConnectionHost, cred: PtmpCredentials, job: (c: PtmpClient) => Promise<T>): Promise<T> {
   const t = await openTransport({ ...session, host: session.host || '127.0.0.1', port: session.port || PT_DEFAULT_PORT }, host, { progress: () => undefined });
   const c = new PtmpClient(t.sock);
   try {
     await c.signIn(cred);
-    return await listDevices(c);
+    return await job(c);
   } finally {
     c.close();
     t.close();
   }
+}
+
+/** Lists the devices of the network open in Packet Tracer (for the device panel and picker). */
+export function packetTracerDevices(session: SessionConfig, host: ConnectionHost, cred: PtmpCredentials): Promise<PtDevice[]> {
+  return withPacketTracer(session, host, cred, listDevices);
+}
+
+/** Renames a device in Packet Tracer; resolves with the name it has afterwards. */
+export function packetTracerRename(session: SessionConfig, host: ConnectionHost, cred: PtmpCredentials, from: string, to: string): Promise<string> {
+  return withPacketTracer(session, host, cred, async (c) => {
+    const names = (await listDevices(c)).map((d) => d.name);
+    if (!names.includes(from)) throw new Error(`Packet Tracer has no device named “${from}”.`);
+    if (from !== to && names.includes(to)) throw new Error(`Packet Tracer already has a device named “${to}”.`);
+    return renameDevice(c, from, to);
+  });
 }

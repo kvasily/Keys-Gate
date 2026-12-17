@@ -20,20 +20,41 @@ export interface IosHelpOptions {
   contextMode?: IosMode;
   /** Puts the cursor in the search box. */
   focus?: boolean;
+  /** The mode of the prompt in the terminal now, for the "Current mode" choice. */
+  liveMode?: () => IosMode | undefined;
+}
+
+/** The mode choice that follows the terminal's prompt as you change modes. */
+export const CURRENT_MODE = 'current';
+
+export interface IosHelpHandle {
+  /** The terminal's mode may have changed: refreshes the list when it follows the current mode. */
+  modeChanged(): void;
 }
 
 /** Fills `area` with the reference; `insertText` types text at the prompt. */
-export function iosHelpView(host: ExtensionHost, area: HTMLElement, opts: IosHelpOptions, insertText: (text: string) => void): void {
+export function iosHelpView(host: ExtensionHost, area: HTMLElement, opts: IosHelpOptions, insertText: (text: string) => void): IosHelpHandle {
   const { h, tr } = host;
   const done = (text: string | null) => { if (text !== null) insertText(text); };
   {
     const input = h('input', { type: 'search', class: 'help-search-input', spellcheck: 'false',
       placeholder: 'Type a command or a word, for example: sh ip int br, trunk or ospf', 'aria-label': 'Search commands' });
     input.value = opts.query ?? '';
-    const modeSel = h('select', { 'aria-label': 'Mode' },
+    const currentOpt = h('option', { value: CURRENT_MODE, 'data-no-i18n': true });
+    const liveMode = () => opts.liveMode?.();
+    let shownLive = liveMode();
+    const labelCurrent = () => {
+      const m = liveMode();
+      currentOpt.textContent = m ? `${tr('Current mode')}: ${tr(iosModeLabel(m))}` : `${tr('Current mode')} (${tr('no IOS prompt')})`;
+    };
+    labelCurrent();
+    const modeSel = h('select', { 'aria-label': 'Mode', title: 'Current mode follows the prompt in the terminal as you change modes.' },
+      currentOpt,
       h('option', { value: '' }, 'Any mode'),
       ...IOS_MODES.map((m) => h('option', { value: m.id }, iosModeLabel(m.id))));
-    modeSel.value = opts.mode ?? '';
+    // An explicit mode (a look-up from a prompt) wins; otherwise the last choice, at first Current mode.
+    modeSel.value = opts.mode ?? host.storage.get('commandsMode', CURRENT_MODE);
+    if (!modeSel.value) modeSel.value = '';
     const list = h('div', { class: 'help-results ios-results', role: 'listbox' });
     const count = h('div', { class: 'muted small help-count', 'aria-live': 'polite' });
     let rows: { el: HTMLElement; pick?: () => void }[] = [];
@@ -77,7 +98,7 @@ export function iosHelpView(host: ExtensionHost, area: HTMLElement, opts: IosHel
 
     const render = () => {
       const q = input.value.trim();
-      const mode = (modeSel.value || undefined) as IosMode | undefined;
+      const mode = (modeSel.value === CURRENT_MODE ? liveMode() : modeSel.value || undefined) as IosMode | undefined;
       const parts: HTMLElement[] = [];
       rows = [];
       const add = (row: { el: HTMLElement; pick?: () => void }) => { rows.push(row); parts.push(row.el); };
@@ -105,7 +126,7 @@ export function iosHelpView(host: ExtensionHost, area: HTMLElement, opts: IosHel
     };
 
     input.addEventListener('input', render);
-    modeSel.addEventListener('change', render);
+    modeSel.addEventListener('change', () => { host.storage.set('commandsMode', modeSel.value); render(); });
     input.addEventListener('keydown', (e) => {
       if (e.key === 'ArrowDown') { e.preventDefault(); select(selected + 1); }
       else if (e.key === 'ArrowUp') { e.preventDefault(); select(selected - 1); }
@@ -128,5 +149,14 @@ export function iosHelpView(host: ExtensionHost, area: HTMLElement, opts: IosHel
         h('p', { class: 'muted small ios-note' }, 'Written for this app, not taken from Cisco documentation. Commands vary between IOS releases and models; type ? at the device\'s prompt to see exactly what it accepts.')));
     area.scrollTop = 0;
     if (opts.focus) requestAnimationFrame(() => input.focus());
+    return {
+      modeChanged: () => {
+        const m = liveMode();
+        if (m === shownLive) return;
+        shownLive = m;
+        labelCurrent();
+        if (modeSel.value === CURRENT_MODE) render();
+      },
+    };
   }
 }

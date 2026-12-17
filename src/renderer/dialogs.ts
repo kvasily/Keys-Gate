@@ -256,7 +256,7 @@ export interface SessionDialogDeps {
   /** Changes fields of a vault entry; returns an error message, or null when it worked. */
   patchVaultEntry?: (id: string, patch: import('../shared/passwordVault').VaultEntryPatch) => Promise<string | null>;
   /** Devices in the running Packet Tracer, for the Device field. */
-  listPtDevices?: (host?: string, port?: number) => Promise<{ ok: true; devices: { name: string; model: string; type: number }[] } | { ok: false; error: string; needsPairing?: boolean }>;
+  listPtDevices?: (host?: string, port?: number) => Promise<{ ok: true; devices: import('../shared/packetTracer').PtDevice[] } | { ok: false; error: string; needsPairing?: boolean }>;
   /** Algorithms the SSH library supports, for the SSH page. */
   sshCatalog?: import('../shared/sshAlgorithms').AlgorithmCatalog;
 }
@@ -658,6 +658,7 @@ export function sessionDialog(
     const ptList = h('datalist', { id: 'pt-device-list' });
     const ptListBtn = h('button', { type: 'button' }, 'List Devices') as HTMLButtonElement;
     const ptStatus = h('div', { class: 'muted small' });
+    const ptIds = new Map<string, string>(s.packetTracer?.id ? [[s.packetTracer.device, s.packetTracer.id]] : []);
     ptListBtn.hidden = !listPtDevices;
     ptListBtn.onclick = async () => {
       if (!listPtDevices) return;
@@ -666,6 +667,7 @@ export function sessionDialog(
       try {
         const r = await listPtDevices(host.value.trim() || undefined, Number(port.value) || undefined);
         if (!r.ok) { ptStatus.textContent = r.error; return; }
+        for (const d of r.devices) if (d.id) ptIds.set(d.name, d.id);
         ptList.replaceChildren(...r.devices.map((d) => h('option', { value: d.name }, d.model)));
         ptStatus.textContent = r.devices.length ? tr('{n} devices found. Pick one from the Device box.').replace('{n}', String(r.devices.length)) : tr('No devices in Packet Tracer yet.');
         if (!ptDevice.value && r.devices.length) ptDevice.value = r.devices[0].name;
@@ -985,7 +987,7 @@ export function sessionDialog(
             idleSeconds: Math.max(0, Math.min(3600, Number(tnIdle.value) || 0)),
           } : undefined,
         } : undefined,
-        packetTracer: pr === 'packettracer' && ptDevice.value.trim() ? { device: ptDevice.value.trim() } : undefined,
+        packetTracer: pr === 'packettracer' && ptDevice.value.trim() ? { device: ptDevice.value.trim(), id: ptIds.get(ptDevice.value.trim()) } : undefined,
         ftp: pr === 'ftp' && tlsOn.checked && ftpImplicit.checked ? { implicit: true } : undefined,
         rdp: pr === 'rdp' && (rdpFull.checked || rdpCmd.value.trim()) ? { fullScreen: rdpFull.checked || undefined, command: rdpCmd.value.trim() || undefined } : undefined,
         reconnect: pr !== 'local' && pr !== 'rdp' && reconnectOn.checked ? { enabled: true, maxAttempts: Math.max(1, Number(reconnectMax.value) || DEFAULT_RECONNECT.maxAttempts) } : undefined,

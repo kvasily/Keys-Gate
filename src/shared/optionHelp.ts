@@ -301,7 +301,7 @@ export const MENU_HELP: Record<string, string> = {
   "Find": "Searches the terminal text and scrollback. Use to find an error message or a value in long output.",
   "Highlight a Word": "Highlights a word in every session as it appears. Use to watch for a host name, an error code or a user.",
   "Clear Quick Highlights": "Removes the words highlighted with Highlight a Word.",
-  "Open a Packet Tracer Device": "Lists the routers, switches and PCs in the network open in Cisco Packet Tracer and opens the one you pick in a tab. Use it to practise IOS commands without real devices.",
+  "Packet Tracer Devices": "Shows or hides the panel that lists the routers, switches and PCs in the network open in Cisco Packet Tracer. Click one to open its command line in a tab, or to switch to its tab.",
   "Pair with Packet Tracer": "Makes the file that lets Packet Tracer accept Key’s Gate. Needed once, before opening Packet Tracer devices.",
   "Search the Web for Selection": "Looks up the selected text with your web search, for example an error message.",
   "Clear Scrollback": "Deletes the lines that scrolled off the screen. Use before a test so only new output is kept.",

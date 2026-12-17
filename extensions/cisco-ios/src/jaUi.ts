@@ -14,7 +14,7 @@ export const jaUi: Record<string, string> = {
   // command help
   'Cisco IOS commands': 'Cisco IOS コマンド',
   'Type a command or a word, for example: sh ip int br, trunk or ospf': 'コマンドや語句を入力 (例: sh ip int br、trunk、ospf)',
-  'Search commands': 'コマンドを検索', 'Mode': 'モード', 'Any mode': 'すべてのモード', 'Copied': 'コピーしました', 'Insert': '入力',
+  'Search commands': 'コマンドを検索', 'Mode': 'モード', 'Any mode': 'すべてのモード', 'Current mode': '現在のモード', 'no IOS prompt': 'IOS のプロンプトなし', 'Current mode follows the prompt in the terminal as you change modes.': '[現在のモード] は、モードを切り替えるとターミナルのプロンプトに合わせて変わります。', 'Copied': 'コピーしました', 'Insert': '入力',
   'Types the command at the prompt without pressing Enter, so you can fill in the rest.': 'Enter を押さずにプロンプトへコマンドを入力します。続きは自分で入力できます。',
   'Copy Commands': 'コマンドをコピー', 'Commands': 'コマンド', 'Common tasks': 'よくある作業', 'From the terminal': '端末から',
   'Written for this app, not taken from Cisco documentation. Commands vary between IOS releases and models; type ? at the device\'s prompt to see exactly what it accepts.': 'このアプリのために書いたもので、Cisco の資料から取ったものではありません。コマンドは IOS のリリースや機種によって異なります。機器のプロンプトで ? を入力すると、受け付けるコマンドを正確に確認できます。',

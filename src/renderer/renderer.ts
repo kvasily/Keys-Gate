@@ -12,6 +12,8 @@ import { SftpTab } from './sftpTab';
 import { TerminalTab } from './terminalTab';
 import { startLocalizing, tr } from './localize';
 import { packetTracerDialog } from './packetTracerUi';
+import { PacketTracerPanel } from './packetTracerPanel';
+import type { PtDevice, PtRename } from '../shared/packetTracer';
 import { startOptionHelp } from './optionHelp';
 import { resolveLanguage } from '../shared/i18n';
 import { groupColor, resolveTargets, stripSecrets, workspaceSession, type WorkspaceTab } from '../shared/terminalPrefs';
@@ -51,7 +53,10 @@ const byConnection = new Map<string, Tab>();
 let active: Tab | null = null;
 /** The active tab if it is a terminal. */
 const termTab = (): TerminalTab | null => (active instanceof TerminalTab ? active : null);
-const extensions = new ExtensionManager(termTab, new SideDock());
+const dock = new SideDock();
+// Set once the panel is made below; tab changes before that have nothing to update.
+let ptPanel: PacketTracerPanel | undefined;
+const extensions = new ExtensionManager(termTab, dock);
 let currentKeywords: { re: RegExp; color: string }[] = [];
 let savedKeywords: { re: RegExp; color: string }[] = [];
 let quickKeywords: { re: RegExp; color: string }[] = [];
@@ -170,6 +175,8 @@ function terminalMenu(t: TerminalTab, e: MouseEvent): void {
 }
 
 async function renameTab(t: TerminalTab): Promise<void> {
+  // A Packet Tracer tab is named after its device: renaming it renames the device there too.
+  if (t.session.protocol === 'packettracer' && t.session.packetTracer?.device) { await renamePtDevice(t.session.packetTracer.device); return; }
   const name = await textDialog('Rename Tab', 'Tab name (empty uses the session name)', t.customTitle ?? '');
   if (name !== null) t.setTitle(name);
 }
@@ -190,6 +197,7 @@ const tabEvents = {
     if (t.connectionId) byConnection.set(t.connectionId, t);
     if (t === active) updateStatusBar();
     updateToolbar();
+    ptPanel?.syncTabs();
   },
 };
 
@@ -243,6 +251,7 @@ function activate(tab: Tab | null): void {
   updateStatusBar();
   updateToolbar();
   if (changed) extensions.terminalChanged(termTab());
+  ptPanel?.syncTabs();
 }
 
 function closeTab(tab: Tab): void {
@@ -255,6 +264,7 @@ function closeTab(tab: Tab): void {
   if (active === tab) activate(tabs[Math.min(i, tabs.length - 1)] ?? null);
   if (!tabs.length) $('workspace').classList.remove('has-tabs');
   applyLayout();
+  ptPanel?.syncTabs();
 }
 
 function cycle(delta: number): void {
@@ -351,6 +361,8 @@ const sessions = new SessionManager({
   edit: (s) => void editSession(s),
   create: (folderId) => void createSession(folderId),
   bulkEdit: (list) => void bulkEdit(list),
+  // A Packet Tracer session named after its device renames the device there too.
+  renaming: async (s, name) => (isPt(s) && s.name === s.packetTracer!.device ? renamePtDevice(s.packetTracer!.device, name) : true),
 });
 
 async function bulkEdit(list: SessionConfig[]): Promise<void> {
@@ -375,9 +387,68 @@ async function editDefaultSession(): Promise<void> {
 }
 
 /** A tab on a device in Packet Tracer, by its name there. */
-function packetTracerSession(device: string, model = ''): SessionConfig {
-  return fromDefaults({ protocol: 'packettracer', host: '127.0.0.1', port: 39000, username: '', name: device, description: model ? `${model} in Packet Tracer` : undefined, packetTracer: { device } });
+function packetTracerSession(device: string, model = '', id = ''): SessionConfig {
+  return fromDefaults({ protocol: 'packettracer', host: '127.0.0.1', port: 39000, username: '', name: device, description: model ? `${model} in Packet Tracer` : undefined, packetTracer: { device, id: id || undefined } });
 }
+
+const isPt = (s: SessionConfig) => s.protocol === 'packettracer' && !!s.packetTracer;
+const ptMatches = (s: SessionConfig, name: string, id: string) =>
+  isPt(s) && (id && s.packetTracer!.id ? s.packetTracer!.id === id : s.packetTracer!.device.toLowerCase() === name.toLowerCase());
+
+/** Switches to the device's tab, or opens one (from its saved session when there is one). */
+function openPtDevice(d: PtDevice): void {
+  const open = tabs.find((t) => t instanceof TerminalTab && ptMatches(t.session, d.name, d.id));
+  if (open) { activate(open); return; }
+  const saved = sessions.allSessions().find((s) => ptMatches(s, d.name, d.id));
+  openTab(saved ? { ...saved, packetTracer: { device: d.name, id: d.id || saved.packetTracer?.id } } : packetTracerSession(d.name, d.model, d.id));
+}
+
+/**
+ * Applies device renames to open tabs and saved sessions. Saved sessions follow a rename seen in
+ * Packet Tracer only when the device has an id (a name alone could be a different network).
+ */
+async function applyPtRenames(renames: PtRename[], madeHere = false): Promise<void> {
+  const changedSaved: SessionConfig[] = [];
+  for (const r of renames) {
+    const follow = (s: SessionConfig, tab: boolean) => {
+      if (!isPt(s)) return false;
+      const pt = s.packetTracer!;
+      const hit = r.id && pt.id ? pt.id === r.id : pt.device === r.from && (tab || madeHere || !!r.id);
+      if (!hit) return false;
+      if (s.name === pt.device) s.name = r.to;
+      pt.device = r.to;
+      if (r.id) pt.id = r.id;
+      return true;
+    };
+    for (const t of tabs) if (t instanceof TerminalTab && follow(t.session, true)) t.setTitle(t.customTitle);
+    for (const s of sessions.allSessions()) {
+      const copy = structuredClone(s);
+      if (follow(copy, false)) changedSaved.push(copy);
+    }
+    if (!madeHere) setStatusText(tr('{from} was renamed to {to} in Packet Tracer.').replace('{from}', r.from).replace('{to}', r.to));
+  }
+  if (changedSaved.length) await sessions.saveSessions(changedSaved);
+}
+
+/** Renames a device in Packet Tracer, then its tabs and saved sessions here. */
+async function renamePtDevice(from: string, to?: string): Promise<boolean> {
+  const name = to ?? (await textDialog('Rename Device', 'New name for the device (in Packet Tracer and here)', from));
+  if (name === null || name.trim() === from) return name !== null;
+  const r = await api.ptRename(from, name);
+  if (!r.ok) { await alertDialog('Rename Device', r.error); return false; }
+  ptPanel?.renamedHere(from, r.name);
+  await applyPtRenames([{ from, to: r.name, id: '' }], true);
+  return true;
+}
+
+ptPanel = new PacketTracerPanel(dock, {
+  tabs: () => tabs.filter((t): t is TerminalTab => t instanceof TerminalTab && isPt(t.session))
+    .map((t) => ({ device: t.session.packetTracer!.device, connected: t.status === 'connected', active: t === active })),
+  open: (d) => openPtDevice(d),
+  pair: () => openPacketTracer('pair'),
+  rename: async (d) => { await renamePtDevice(d.name); },
+  renamed: (r) => void applyPtRenames(r),
+});
 
 async function openPacketTracer(start: 'devices' | 'pair'): Promise<void> {
   const pick = await packetTracerDialog(start);
@@ -820,7 +891,7 @@ async function runAction(action: MenuAction): Promise<void> {
     case 'zoom-out': return termTab()?.setZoom(-1);
     case 'zoom-reset': return termTab()?.setZoom('reset');
     case 'tftp-server': return tftpDialog();
-    case 'pt-devices': return openPacketTracer('devices');
+    case 'pt-devices': return ptPanel?.toggle();
     case 'pt-pair': return openPacketTracer('pair');
     case 'smart-card-keys': return smartCardDialog();
     case 'search-web': {
@@ -1110,6 +1181,7 @@ void sessionsReady.then(async () => {
   if (!(await unlockPrompt())) resetUnlockSkip(true);
   // A brand-new user gets the welcome tour (not in kiosk mode, where most of it is hidden).
   if (!kiosk && shouldOfferTour()) startWelcomeTour();
+  ptPanel?.start();
   if (!productivity.restoreTabs) return;
   try {
     const last = JSON.parse(localStorage.getItem('last-tabs') ?? 'null') as { layout: Layout; activeIndex: number; tabs: WorkspaceTab[] } | null;

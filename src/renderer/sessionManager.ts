@@ -13,6 +13,8 @@ export interface SessionManagerEvents {
   create(folderId: string): void;
   /** Change settings on several sessions at once. */
   bulkEdit(sessions: SessionConfig[]): void;
+  /** Before a session is renamed; false keeps the old name. */
+  renaming?(session: SessionConfig, name: string): Promise<boolean>;
 }
 
 export class SessionManager {
@@ -181,6 +183,7 @@ export class SessionManager {
     const current = hit.node.type === 'folder' ? hit.node.name : hit.node.session.name;
     const name = await textDialog('Rename', 'Name', current);
     if (!name?.trim()) return;
+    if (hit.node.type !== 'folder' && this.events.renaming && !(await this.events.renaming(hit.node.session, name.trim()))) return;
     renameNode(this.tree, id, name);
     await this.persist();
   }

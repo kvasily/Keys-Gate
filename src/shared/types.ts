@@ -210,7 +210,7 @@ export interface SessionConfig {
   /** FTP: with TLS on, implicit FTPS (TLS from the start, usually port 990) instead of AUTH TLS. */
   ftp?: { implicit?: boolean };
   /** A device in the network open in Cisco Packet Tracer (protocol 'packettracer'), by its name there. */
-  packetTracer?: { device: string };
+  packetTracer?: { device: string; /** Packet Tracer's own id for the device, when known: follows renames. */ id?: string };
   /** Print a trace of the connection (SSH handshake, algorithms, authentication, Telnet options) in the terminal. */
   trace?: boolean;
 }

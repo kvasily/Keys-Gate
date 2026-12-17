@@ -5,6 +5,7 @@ import { basename, dirname, isAbsolute, join, resolve } from 'node:path';
 import type { MenuAction } from '../shared/api';
 import type { GenerateKeyRequest, HostKeyDecision, SessionConfig, SessionTree } from '../shared/types';
 import { newSession } from '../shared/types';
+import { cleanDeviceName } from '../shared/packetTracer';
 import { KnownHostsStore } from './knownHostsStore';
 import { SessionStore } from './sessionStore';
 import type { Connection, ConnectionHost } from './connection';
@@ -68,7 +69,7 @@ import type { TftpConfig } from '../shared/api';
 import { LogonRunner } from '../shared/sessionTools';
 import { SecretVault, mapSecrets, type VaultFile } from './vault';
 import { PT_APP_ID, PairingStore, findPacketTracer, makePta, manifestXml, newKey } from './packetTracerPairing';
-import { packetTracerDevices } from './packetTracerConnection';
+import { packetTracerDevices, packetTracerRename } from './packetTracerConnection';
 import type { PtmpCredentials } from './ptmp';
 
 const APP_NAME = 'Key’s Gate';
@@ -750,6 +751,19 @@ function registerIpc(): void {
       return { ok: true, devices: await packetTracerDevices(session, hostFor(e.sender), cred) };
     } catch (err) {
       const m = (err as Error).message;
+      return { ok: false, error: /ECONNREFUSED/.test(m) ? 'Packet Tracer is not answering. Start it and open your network, then try again.' : m, notRunning: /ECONNREFUSED/.test(m) };
+    }
+  });
+  ipcMain.handle('pt:rename', async (e, from: string, to: string) => {
+    const cred = packetTracerCredentials();
+    if (!cred) return { ok: false, error: ptPairing.load() ? 'Unlock your saved passwords first (Tools > Master Password).' : 'Pair Key’s Gate with Packet Tracer first.' };
+    const name = cleanDeviceName(String(to ?? ''));
+    if (!name) return { ok: false, error: 'Enter a device name (up to 64 characters).' };
+    try {
+      const session = newSession({ id: 'pt-rename', protocol: 'packettracer', host: '127.0.0.1', port: 39000 });
+      return { ok: true, name: await packetTracerRename(session, hostFor(e.sender), cred, String(from), name) };
+    } catch (err) {
+      const m = (err as Error).message;
       return { ok: false, error: /ECONNREFUSED/.test(m) ? 'Packet Tracer is not answering. Start it and open your network, then try again.' : m };
     }
   });
@@ -1041,7 +1055,7 @@ function buildMenu(): void {
         { label: 'Open SFTP Tab', accelerator: 'Alt+P', click: act('open-sftp') },
         { label: 'TFTP Server...', click: act('tftp-server') },
         { label: 'Packet Tracer', submenu: [
-          { label: 'Open a Packet Tracer Device...', click: act('pt-devices') },
+          { label: 'Packet Tracer Devices', click: act('pt-devices') },
           { label: 'Pair with Packet Tracer...', click: act('pt-pair') },
         ] },
         { type: 'separator' },

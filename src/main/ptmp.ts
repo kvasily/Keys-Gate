@@ -7,6 +7,7 @@
 // Electron-free, so it can be tested against a fake server.
 import { createHash, randomUUID } from 'node:crypto';
 import type { Duplex } from 'node:stream';
+import type { PtDevice } from '../shared/packetTracer';
 
 /** Message types (PTMP spec): negotiation, sign-in, keep-alive, disconnect and IPC. */
 export const MSG = {
@@ -283,7 +284,21 @@ export const CLI_DEVICE_TYPES: Record<number, string> = {
 /** End devices with a command prompt (PCs, servers, laptops). */
 export const PROMPT_DEVICE_TYPES = new Set([8, 9, 18, 19]);
 
-export interface PtDevice { name: string; model: string; type: number }
+export type { PtDevice } from '../shared/packetTracer';
+
+/** The calls that reach a device's own terminal: its IOS command line, or a PC's command prompt. */
+export const lineOf = (type: number): string => (PROMPT_DEVICE_TYPES.has(type) ? 'getCommandPrompt' : 'getCommandLine');
+
+/** A stable id for a device: its own object id, or else its terminal line's. Empty if neither answers. */
+async function deviceId(c: PtmpClient, at: Step, type: number): Promise<string> {
+  for (const tail of [['getObjectUuid'], [lineOf(type), 'getObjectUuid']]) {
+    try {
+      const v = await c.call('network', at, ...tail);
+      if (v) return String(v);
+    } catch { /* try the next way */ }
+  }
+  return '';
+}
 
 export async function listDevices(c: PtmpClient): Promise<PtDevice[]> {
   const count = Number(await c.call('network', 'getDeviceCount'));
@@ -291,9 +306,17 @@ export async function listDevices(c: PtmpClient): Promise<PtDevice[]> {
   for (let i = 0; i < count; i++) {
     const at: Step = { name: 'getDeviceAt', args: [int(i)] };
     const [name, model, type] = await Promise.all([c.call('network', at, 'getName'), c.call('network', at, 'getModel'), c.call('network', at, 'getType')]);
-    out.push({ name: String(name), model: String(model), type: Number(type) });
+    const t = Number(type);
+    out.push({ name: String(name), model: String(model), type: t, id: await deviceId(c, at, t) });
   }
   return out.sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
+}
+
+/** Renames a device in Packet Tracer and returns the name it now has. */
+export async function renameDevice(c: PtmpClient, from: string, to: string): Promise<string> {
+  const dev: Step = { name: 'getDevice', args: [qstr(from)] };
+  await c.call('network', dev, { name: 'setName', args: [qstr(to)] });
+  return String(await c.call('network', { name: 'getDevice', args: [qstr(to)] }, 'getName'));
 }
 
 /** Arrow keys for TerminalLine.enterChar, which takes (ascii, special) with ascii 0 for a special key. */
