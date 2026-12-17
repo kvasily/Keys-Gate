@@ -1,6 +1,6 @@
 {
   "name": "keysgate",
-  "version": "1.0.26",
+  "version": "1.0.29",
   "description": "A free, open-source tabbed SSH and terminal client with a session manager.",
   "main": "dist/main/main.js",
   "license": "MIT",
@@ -67,7 +67,10 @@
       "artifactName": "${productName}-${version}-${arch}.${ext}",
       "extendInfo": {
         "CFBundleDisplayName": "Key’s Gate"
-      }
+      },
+      "hardenedRuntime": true,
+      "entitlements": "build/entitlements.mac.plist",
+      "entitlementsInherit": "build/entitlements.mac.plist"
     },
     "linux": {
       "target": "AppImage",

@@ -1,5 +1,6 @@
 // Checking for and installing new releases from GitHub (electron-updater), only when asked or
 // when "check at start-up" is on. Loaded lazily so a missing module never stops the app.
+import { spawnSync } from 'node:child_process';
 import { app, dialog, type BrowserWindow } from 'electron';
 
 type Updater = typeof import('electron-updater').autoUpdater;
@@ -19,13 +20,27 @@ function load(): Updater | null {
   return updater;
 }
 
+let macSigned: boolean | undefined;
+/**
+ * Whether this Mac app is signed with a Developer ID. macOS only installs an update over a signed
+ * app, and release builds are signed only when the release workflow has the Apple certificate.
+ */
+function signedMacApp(): boolean {
+  if (macSigned !== undefined) return macSigned;
+  const bundle = process.execPath.replace(/\/Contents\/MacOS\/[^/]+$/, '');
+  // codesign prints the signing details on stderr.
+  const r = spawnSync('/usr/bin/codesign', ['-dvv', bundle], { encoding: 'utf8', timeout: 5000 });
+  macSigned = r.status === 0 && /Authority=Developer ID Application/.test(`${r.stderr ?? ''}${r.stdout ?? ''}`);
+  return macSigned;
+}
+
 /** Why updates can't be installed in this copy, or null if they can. */
 export function updateBlocker(portable: boolean): string | null {
   if (!app.isPackaged) return 'Updates are only installed in a packaged copy of the app. Run git pull and npm install instead.';
   if (portable) return 'This is a portable copy. Download the new version from the project page and replace the program files; your settings in the data folder are kept.';
-  // Release builds are not code-signed, and macOS refuses to install an unsigned update, so the
-  // download would only fail at the end.
-  if (process.platform === 'darwin') return 'Updates can’t be installed automatically on macOS yet. Download the new version from the project page and replace the app; your settings are kept.';
+  // macOS refuses to install an update over an unsigned app, so the download would only fail at
+  // the end. Signed release builds update like on Windows.
+  if (process.platform === 'darwin' && !signedMacApp()) return 'Updates can’t be installed automatically on macOS yet. Download the new version from the project page and replace the app; your settings are kept.';
   if (process.platform === 'linux' && !process.env.APPIMAGE) return 'Updates are installed automatically only for the AppImage. Use your package manager or the project page.';
   if (!load()) return 'The updater could not be loaded.';
   return null;
