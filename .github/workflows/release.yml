@@ -40,13 +40,41 @@ jobs:
       # Tests run in CI on every change to main; here they would need the CI test servers.
       - run: npm run typecheck
       - run: npm run build
+      # macOS signing and notarization, used when the repository has the Apple secrets (see
+      # docs/releasing.md). Without them the Mac build is unsigned, and Mac users update by
+      # downloading. Pull requests never sign.
+      - name: Mac signing
+        if: runner.os == 'macOS'
+        shell: bash
+        env:
+          MAC_CERT_P12: ${{ secrets.MAC_CERT_P12 }}
+          MAC_CERT_PASSWORD: ${{ secrets.MAC_CERT_PASSWORD }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          if [ -n "$MAC_CERT_P12" ] && [ "${{ github.event_name }}" != "pull_request" ]; then
+            echo "CSC_LINK=$(printf %s "$MAC_CERT_P12" | tr -d '\n\r ')" >> "$GITHUB_ENV"
+            echo "CSC_KEY_PASSWORD=$MAC_CERT_PASSWORD" >> "$GITHUB_ENV"
+            if [ -n "$APPLE_ID" ]; then
+              echo "APPLE_ID=$APPLE_ID" >> "$GITHUB_ENV"
+              echo "APPLE_APP_SPECIFIC_PASSWORD=$APPLE_APP_SPECIFIC_PASSWORD" >> "$GITHUB_ENV"
+              echo "APPLE_TEAM_ID=$APPLE_TEAM_ID" >> "$GITHUB_ENV"
+            fi
+            echo "Signing the Mac build."
+          else
+            echo "CSC_IDENTITY_AUTO_DISCOVERY=false" >> "$GITHUB_ENV"
+            echo "No signing certificate: building an unsigned Mac app."
+          fi
+      - name: No signing on Windows and Linux
+        if: runner.os != 'macOS'
+        shell: bash
+        run: echo "CSC_IDENTITY_AUTO_DISCOVERY=false" >> "$GITHUB_ENV"
       - name: Package
         shell: bash
         run: npx electron-builder --publish ${{ (startsWith(github.ref, 'refs/tags/v') || inputs.publish) && 'always' || 'never' }}
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          # Unsigned builds: macOS updates need a signed app, so Mac users update by downloading.
-          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
       - uses: actions/upload-artifact@v4
         with:
           name: installers-${{ matrix.os }}
