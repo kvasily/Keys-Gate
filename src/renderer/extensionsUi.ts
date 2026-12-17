@@ -14,8 +14,12 @@ export function extensionsDialog(onLoad: (ext: InstalledExtension) => void): Pro
   let staged: StagedExtension[] = [];
   let blocked = false;
   let busy = false;
+  // Extensions attached to the latest release, downloaded when the dialog opens.
+  let available: StagedExtension[] | null = null;
+  let availableError = '';
   return modal<void>((done) => {
     const list = h('div', { class: 'ext-list' });
+    const availableList = h('div', { class: 'ext-list ext-available' }, h('p', { class: 'muted small' }, 'Looking for extensions…'));
     const waiting = h('div', { class: 'ext-list' });
     const waitingBox = h('div', { class: 'ext-waiting' });
     const note = h('p', { class: 'muted small' });
@@ -35,7 +39,7 @@ export function extensionsDialog(onLoad: (ext: InstalledExtension) => void): Pro
       addBtn.disabled = blocked;
       note.textContent = blocked ? tr('Extensions are turned off by your administrator.') : '';
       if (!r.extensions.length) {
-        list.replaceChildren(h('p', { class: 'muted' }, 'No extensions installed. Download one from the releases page, then choose Install from File.'));
+        list.replaceChildren(h('p', { class: 'muted' }, 'No extensions installed. Install one from the Available list below, or from a .kgext file.'));
         return;
       }
       list.replaceChildren(...r.extensions.map((x) => {
@@ -101,6 +105,48 @@ export function extensionsDialog(onLoad: (ext: InstalledExtension) => void): Pro
       }));
     };
 
+    const renderAvailable = () => {
+      if (blocked) { availableList.replaceChildren(h('p', { class: 'muted small' }, 'Turned off by your administrator')); return; }
+      if (available === null) {
+        if (availableError) availableList.replaceChildren(h('p', { class: 'muted small' }, tr(availableError)));
+        return;
+      }
+      const shown = available.filter((s) => s.token && s.manifest && s.installed !== s.manifest.version);
+      if (!shown.length) {
+        availableList.replaceChildren(h('p', { class: 'muted small' }, available.length ? 'All available extensions are installed.' : 'No extensions are available right now.'));
+        return;
+      }
+      availableList.replaceChildren(...shown.map((s) => {
+        const m = s.manifest!;
+        const get = h('button', { class: 'btn primary' }, s.installed ? 'Update' : 'Install');
+        get.disabled = busy;
+        get.addEventListener('click', async () => {
+          busy = true;
+          get.disabled = true;
+          say(tr('Installing…'));
+          const r = await api.installExtension(s.token!);
+          busy = false;
+          if (!r.ok) { say(`${m.name}: ${r.error}`, true); get.disabled = false; return; }
+          available = available!.filter((x) => x !== s);
+          if (r.load) {
+            const { extensions } = await api.listExtensions();
+            const info = extensions.find((x) => x.manifest.id === r.manifest.id);
+            if (info) onLoad(info);
+          }
+          say(`${tr('Installed')}: ${m.name}`);
+          await renderInstalled();
+          renderAvailable();
+          renderWaiting();
+        });
+        return h('div', { class: 'ext-row' },
+          h('div', {},
+            h('div', { class: 'ext-name' }, h('span', { 'data-no-i18n': true }, m.name), ' ', h('span', { class: 'muted small', 'data-no-i18n': true }, m.version)),
+            h('div', { class: 'small' }, m.description ? tr(m.description) : ''),
+            s.installed ? h('div', { class: 'muted small' }, `${tr('Update')} ${s.installed} → ${m.version}`) : null),
+          get);
+      }));
+    };
+
     const add = (files: StagedExtension[]) => {
       if (!files.length) return;
       const merged = mergeStaged(staged, files);
@@ -161,16 +207,31 @@ export function extensionsDialog(onLoad: (ext: InstalledExtension) => void): Pro
       h('p', { class: 'muted small' }, 'An extension runs inside the app with the same access as the app, including your open sessions. Only install extensions from a source you trust.'));
 
     body.append(
-      h('p', {}, 'Extensions add optional features, such as help for configuring network equipment. They are not part of the app: download a .kgext file and install it here.'),
+      h('p', {}, 'Extensions add optional features, such as help for configuring network equipment. They are not part of the app: install them from the Available list, or from a .kgext file.'),
       h('div', { class: 'help-heading' }, 'Installed'),
-      list, note, waitingBox,
+      list, note,
+      h('div', { class: 'help-heading' }, 'Available'),
+      availableList,
+      waitingBox,
       h('p', { class: 'muted small' }, 'You can also drop .kgext files on this window.'),
       status);
 
-    void renderInstalled().then(renderWaiting);
+    void renderInstalled().then(() => {
+      renderWaiting();
+      if (blocked) { renderAvailable(); return; }
+      void api.extensionCatalog().then((r) => {
+        if (closed) { if (r.ok) for (const s of r.items) if (s.token) void api.discardExtension(s.token); return; }
+        if (r.ok) available = r.items;
+        else availableError = r.error;
+        renderAvailable();
+      });
+    });
     renderWaiting();
+    let closed = false;
     const close = () => {
+      closed = true;
       for (const s of staged) if (s.token) void api.discardExtension(s.token);
+      for (const s of available ?? []) if (s.token) void api.discardExtension(s.token);
       done();
     };
     return [

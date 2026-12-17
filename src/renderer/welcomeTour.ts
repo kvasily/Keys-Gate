@@ -8,6 +8,9 @@ import { h } from './dom';
 const FIRST_RUN = (() => { try { return localStorage.length === 0; } catch { return false; } })();
 const DONE_KEY = 'welcome-tour-done';
 
+/** True the first time the app runs on this computer (nothing stored yet). */
+export function isFirstRun(): boolean { return FIRST_RUN; }
+
 export interface TourStep {
   title: string;
   text: string;

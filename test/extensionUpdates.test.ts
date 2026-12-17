@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { findExtensionUpdates } from '../src/main/extensionUpdates';
+import { findExtensionUpdates, releaseExtensionFiles } from '../src/main/extensionUpdates';
 import { EXTENSION_API_VERSION, parseExtension, type ExtensionPackage } from '../src/shared/extensions';
 import { hasTranslation } from '../src/shared/i18n';
 
@@ -71,5 +71,28 @@ describe('extension updates from the latest release', () => {
       'These need the new version of the app and are offered after it is installed:', 'Updated extensions start the next time the app starts.']) {
       expect(hasTranslation('ja', t), t).toBe(true);
     }
+  });
+});
+
+describe('first-run extension offer', () => {
+  it('downloads every .kgext of the latest release and skips the rest', async () => {
+    const s = server({ 'a.kgext': pkg('a', '1.0.0'), 'b.kgext': pkg('b', '2.0.0'), 'KeysGate-Setup.exe': 'x' });
+    const files = await releaseExtensionFiles(s.fetchText, repo);
+    expect(files.map((f) => f.file)).toEqual(['a.kgext', 'b.kgext']);
+    expect(files.every((f) => parseExtension(f.text).ok)).toBe(true);
+    expect(s.asked).not.toContain('https://dl/KeysGate-Setup.exe');
+  });
+
+  it('skips a file that fails to download', async () => {
+    const base = server({ 'a.kgext': pkg('a', '1.0.0') });
+    const fetchText = async (url: string) => {
+      if (url.endsWith('/releases/latest')) return JSON.stringify({ assets: [{ name: 'a.kgext', browser_download_url: 'https://dl/a.kgext' }, { name: 'bad.kgext', browser_download_url: 'https://dl/bad.kgext' }] });
+      return base.fetchText(url);
+    };
+    expect((await releaseExtensionFiles(fetchText, repo)).map((f) => f.file)).toEqual(['a.kgext']);
+  });
+
+  it('throws when the release can not be reached, so the window can say so', async () => {
+    await expect(releaseExtensionFiles(async () => { throw new Error('offline'); }, repo)).rejects.toThrow('offline');
   });
 });

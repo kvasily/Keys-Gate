@@ -45,7 +45,7 @@ import { ScriptRun } from './scriptRunner';
 import { sshCatalog } from './sshCatalog';
 import { LockPassword } from './lockPassword';
 import { checkForUpdates, type ExtensionStepResult } from './updater';
-import { findExtensionUpdates } from './extensionUpdates';
+import { findExtensionUpdates, releaseExtensionFiles } from './extensionUpdates';
 import { chooseDataDir } from '../shared/portable';
 import { cleanMenuLabel, type HelpCommand } from '../shared/helpSearch';
 import { menuHelp } from '../shared/optionHelp';
@@ -1368,6 +1368,16 @@ function registerExtensionIpc(): void {
     return stage(String(file), text);
   });
   ipcMain.handle('ext:discard', (_e, token: string) => { pendingExtensions.delete(token); });
+  // The project's optional extensions from the latest release, staged so the window can offer them.
+  ipcMain.handle('ext:catalog', async () => {
+    if (policy.disableExtensions) return { ok: false, error: 'Extensions are turned off by your administrator.' };
+    try {
+      const files = await releaseExtensionFiles(fetchText, { owner: 'kvasily', repo: 'Keys-Gate' });
+      return { ok: true, items: files.map((f) => stage(f.file, f.text)).filter((s) => s.token) };
+    } catch (err) {
+      return { ok: false, error: 'Could not reach the download site.', detail: (err as Error).message };
+    }
+  });
   ipcMain.handle('ext:install', (_e, token: string) => {
     if (policy.disableExtensions) return { ok: false, error: 'Extensions are turned off by your administrator.' };
     const pkg = pendingExtensions.get(token);

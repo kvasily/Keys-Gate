@@ -21,6 +21,7 @@ export function runConfigView(host: ExtensionHost, area: HTMLElement): RunConfig
   const cancelBtn = h('button', { type: 'button', class: 'btn', hidden: true }, 'Stop');
   const body = h('div', { class: 'rc-body' });
   area.append(h('div', { class: 'rc-bar' }, readBtn, cancelBtn), status, body);
+  readBtn.addEventListener('click', () => read());
 
   let stop: (() => void) | null = null;
   let lastText = '';

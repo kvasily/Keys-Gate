@@ -35,7 +35,8 @@ import { POLICY_KEYS, type Policy } from '../shared/policy';
 import { parseConnectTarget, searchSessions, sessionFromTemplate } from '../shared/sessionTools';
 import { unescapeSendText } from '../shared/productivity';
 import { QuickHighlight } from './quickHighlight';
-import { shouldOfferTour, startWelcomeTour } from './welcomeTour';
+import { isFirstRun, shouldOfferTour, startWelcomeTour } from './welcomeTour';
+import { firstRunExtensionsDialog, shouldOfferExtensions } from './firstRunExtensions';
 import { TabLocker, explainNoTabs, watchIdle } from './tabLock';
 import { lockVault, masterPasswordDialog, resetUnlockSkip, unlockPrompt } from './vaultUi';
 
@@ -1180,7 +1181,9 @@ void sessionsReady.then(async () => {
   if (productivity.checkUpdates) void api.checkUpdates(true);
   // Ask for the master password once at start-up, before restored tabs need it.
   if (!(await unlockPrompt())) resetUnlockSkip(true);
-  // A brand-new user gets the welcome tour (not in kiosk mode, where most of it is hidden).
+  // A brand-new user is offered the optional extensions (all off), then the welcome tour
+  // (neither in kiosk mode, where most of it is hidden).
+  if (!kiosk && !policy.disableExtensions && shouldOfferExtensions(isFirstRun())) await firstRunExtensionsDialog((x) => extensions.load(x));
   if (!kiosk && shouldOfferTour()) startWelcomeTour();
   ptPanel?.start();
   if (!productivity.restoreTabs) return;
