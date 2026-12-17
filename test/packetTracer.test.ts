@@ -12,7 +12,7 @@ import { Cursor, FrameReader, MSG, PtmpClient, T, authDigest, encodeFrame, keysT
 import { LineRenderer, packetTracerDevices, packetTracerRename } from '../src/main/packetTracerConnection';
 import { PT_FOLDER_ID, cleanDeviceName, findRenames, groupDevices, syncPtFolder } from '../src/shared/packetTracer';
 import { emptyTree, findNode, listSessions, moveNode, addFolder } from '../src/shared/tree';
-import { PairingStore, findPacketTracer, manifestXml } from '../src/main/packetTracerPairing';
+import { PairingStore, findPacketTracer, installAt, manifestXml } from '../src/main/packetTracerPairing';
 import { newSession, type ConnectionStatus } from '../src/shared/types';
 
 const fields = (body: Buffer) => body.toString('utf8').split('\0').slice(0, -1);
@@ -361,5 +361,49 @@ describe('the Packet Tracer folder in the session manager', () => {
     syncPtFolder(tree, [dev('SW9', 1, 'z')], make);
     expect(listSessions(mine).map((s) => s.name)).toEqual(['R1']);
     expect(names(tree)).toEqual(['SW9']);
+  });
+});
+
+describe('finding Packet Tracer on macOS', () => {
+  // A tiny file tree: directories map to their entries, files are listed with null.
+  const tree = (files: string[]) => {
+    const dirs = new Map<string, Set<string>>();
+    for (const f of files) {
+      const parts = f.split('/').filter(Boolean);
+      for (let i = 0; i < parts.length; i++) {
+        const dir = '/' + parts.slice(0, i).join('/');
+        if (!dirs.has(dir)) dirs.set(dir, new Set());
+        dirs.get(dir)!.add(parts[i]);
+      }
+    }
+    const norm = (p: string) => p.replace(/\/+$/, '') || '/';
+    return {
+      exists: (p: string) => files.includes(norm(String(p))) || dirs.has(norm(String(p))),
+      list: (d: string) => { const e = dirs.get(norm(d)); if (!e) throw new Error('ENOTDIR'); return [...e]; },
+    };
+  };
+
+  it('finds the app inside a versioned folder in /Applications', () => {
+    const t = tree(['/Applications/Cisco Packet Tracer 9.0.1/Cisco Packet Tracer 9.0.app/Contents/MacOS/meta', '/Applications/Safari.app/Contents/MacOS/Safari']);
+    const found = findPacketTracer({ HOME: '/Users/a' }, 'darwin', t.exists, t.list);
+    expect(found).toHaveLength(1);
+    expect(found[0].version).toBe('9.0.1');
+    expect(found[0].meta).toBe('/Applications/Cisco Packet Tracer 9.0.1/Cisco Packet Tracer 9.0.app/Contents/MacOS/meta');
+  });
+
+  it('finds meta deeper inside the app bundle, and apps in ~/Applications', () => {
+    const t = tree(['/Users/a/Applications/Cisco Packet Tracer 8.2.2.app/Contents/Resources/tools/bin/meta']);
+    const found = findPacketTracer({ HOME: '/Users/a' }, 'darwin', t.exists, t.list);
+    expect(found.map((f) => [f.version, f.meta])).toEqual([['8.2.2', '/Users/a/Applications/Cisco Packet Tracer 8.2.2.app/Contents/Resources/tools/bin/meta']]);
+  });
+
+  it('uses a place the user picked: the app, its folder, or meta itself', () => {
+    const t = tree(['/Volumes/Apps/PT/Packet Tracer.app/Contents/MacOS/meta']);
+    expect(findPacketTracer({}, 'darwin', t.exists, t.list)).toEqual([]);
+    expect(installAt('/Volumes/Apps/PT', 'darwin', t.exists, t.list)?.meta).toBe('/Volumes/Apps/PT/Packet Tracer.app/Contents/MacOS/meta');
+    expect(installAt('/Volumes/Apps/PT/Packet Tracer.app', 'darwin', t.exists, t.list)?.meta).toBe('/Volumes/Apps/PT/Packet Tracer.app/Contents/MacOS/meta');
+    expect(installAt('/Volumes/Apps/PT/Packet Tracer.app/Contents/MacOS/meta', 'darwin', t.exists, t.list)?.meta).toBe('/Volumes/Apps/PT/Packet Tracer.app/Contents/MacOS/meta');
+    expect(findPacketTracer({}, 'darwin', t.exists, t.list, '/Volumes/Apps/PT')).toHaveLength(1);
+    expect(installAt('/Volumes/Apps', 'darwin', tree(['/Volumes/Apps/readme.txt']).exists, tree(['/Volumes/Apps/readme.txt']).list)).toBeNull();
   });
 });

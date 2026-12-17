@@ -104,6 +104,8 @@ export interface KgApi {
   /** Packet Tracer pairing state; installed is its version, or null when it isn't found. */
   ptStatus(): Promise<{ paired: boolean; ptaPath: string | null; installed: string | null }>;
   ptPair(): Promise<{ ok: true; ptaPath: string; version: string } | { ok: false; error: string }>;
+  /** Lets the user pick where Packet Tracer is installed; remembered for pairing. */
+  ptLocate(): Promise<{ ok: true; version: string } | { ok: false; error?: string; canceled?: boolean }>;
   ptShowPta(): Promise<void>;
   ptDevices(host?: string, port?: number): Promise<{ ok: true; devices: import('./packetTracer').PtDevice[] } | { ok: false; error: string; needsPairing?: boolean; notRunning?: boolean }>;
   /** Renames a device in Packet Tracer; ok gives the name it has afterwards. */

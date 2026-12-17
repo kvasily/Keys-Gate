@@ -38,6 +38,7 @@ const api: KgApi = {
   listSerialPorts: () => ipcRenderer.invoke('serial:list'),
   ptStatus: () => ipcRenderer.invoke('pt:status'),
   ptPair: () => ipcRenderer.invoke('pt:pair'),
+  ptLocate: () => ipcRenderer.invoke('pt:locate'),
   ptShowPta: () => ipcRenderer.invoke('pt:show-pta'),
   ptDevices: (host, port) => ipcRenderer.invoke('pt:devices', host, port),
   ptRename: (from, to) => ipcRenderer.invoke('pt:rename', from, to),
