@@ -391,6 +391,34 @@ describe('finding Packet Tracer on macOS', () => {
     expect(found[0].meta).toBe('/Applications/Cisco Packet Tracer 9.0.1/Cisco Packet Tracer 9.0.app/Contents/MacOS/meta');
   });
 
+  it('finds Contents/extensions/meta in a versioned app inside a versioned folder (Packet Tracer 9.0.1 on macOS)', () => {
+    const app = '/Applications/Cisco Packet Tracer 9.0.1/Cisco Packet Tracer 9.0.1.app/Contents';
+    const t = tree([`${app}/extensions/meta`, `${app}/Frameworks/QtQmlMeta.framework/QtQmlMeta`, `${app}/templates/Metal Sensor.ptd`, `${app}/MacOS/PacketTracer`]);
+    const found = findPacketTracer({ HOME: '/Users/a' }, 'darwin', t.exists, t.list);
+    expect(found.map((f) => [f.version, f.meta])).toEqual([['9.0.1', `${app}/extensions/meta`]]);
+    expect(installAt('/Applications/Cisco Packet Tracer 9.0.1', 'darwin', t.exists, t.list)?.meta).toBe(`${app}/extensions/meta`);
+  });
+
+  it('finds Packet Tracer apps under any name, nested a level deeper, or only known to Spotlight', () => {
+    const t = tree([
+      '/Applications/Networking/PT/Packet Tracer Beta.app/Contents/Resources/x/y/z/meta',
+      '/Volumes/Ext/Apps/Cisco Packet Tracer 8.2.2.app/Contents/extensions/meta',
+      '/Applications/Other.app/Contents/extensions/meta',
+    ]);
+    const found = findPacketTracer({}, 'darwin', t.exists, t.list, null, () => ['/Volumes/Ext/Apps/Cisco Packet Tracer 8.2.2.app', '/Applications/Other.app']);
+    expect(found.map((f) => f.meta).sort()).toEqual([
+      '/Applications/Networking/PT/Packet Tracer Beta.app/Contents/Resources/x/y/z/meta',
+      '/Volumes/Ext/Apps/Cisco Packet Tracer 8.2.2.app/Contents/extensions/meta',
+    ]);
+  });
+
+  it('looks inside a folder named meta for the tool itself', () => {
+    const t = tree(['/Applications/Packet Tracer.app/Contents/extensions/meta/meta']);
+    expect(findPacketTracer({}, 'darwin', t.exists, t.list)[0]?.meta).toBe('/Applications/Packet Tracer.app/Contents/extensions/meta/meta');
+    const empty = tree(['/Applications/Packet Tracer.app/Contents/extensions/meta/readme.txt']);
+    expect(findPacketTracer({}, 'darwin', empty.exists, empty.list)).toEqual([]);
+  });
+
   it('finds meta deeper inside the app bundle, and apps in ~/Applications', () => {
     const t = tree(['/Users/a/Applications/Cisco Packet Tracer 8.2.2.app/Contents/Resources/tools/bin/meta']);
     const found = findPacketTracer({ HOME: '/Users/a' }, 'darwin', t.exists, t.list);
