@@ -255,6 +255,8 @@ export interface SessionDialogDeps {
   vaultEntries?: import('../shared/passwordVault').VaultEntry[] | null;
   /** Changes fields of a vault entry; returns an error message, or null when it worked. */
   patchVaultEntry?: (id: string, patch: import('../shared/passwordVault').VaultEntryPatch) => Promise<string | null>;
+  /** Devices in the running Packet Tracer, for the Device field. */
+  listPtDevices?: (host?: string, port?: number) => Promise<{ ok: true; devices: { name: string; model: string; type: number }[] } | { ok: false; error: string; needsPairing?: boolean }>;
   /** Algorithms the SSH library supports, for the SSH page. */
   sshCatalog?: import('../shared/sshAlgorithms').AlgorithmCatalog;
 }
@@ -283,7 +285,7 @@ export function sessionDialog(
   mode: 'quick' | 'edit' | 'new' | 'default',
   deps: SessionDialogDeps,
 ): Promise<SessionDialogResult | null> {
-  const { encrypt, chooseKey, listSerial = async () => [], findBaud, listShells = async () => [], savedSessions = [], savedLogins = [], vaultEntries = null, patchVaultEntry } = deps;
+  const { encrypt, chooseKey, listSerial = async () => [], findBaud, listShells = async () => [], savedSessions = [], savedLogins = [], vaultEntries = null, patchVaultEntry, listPtDevices } = deps;
   return modal<SessionDialogResult | null>((done) => {
     const s: SessionConfig = structuredClone(initial);
     const el = <K extends keyof HTMLElementTagNameMap>(tag: K, attrs: Record<string, string | number | boolean | undefined> = {}) =>
@@ -651,6 +653,29 @@ export function sessionDialog(
       row('', h('span', { class: 'muted small' }, 'Opens the remote desktop in its own window. %h is the host, %p the port, %u the username. The password is asked for by the client, never passed to it.')),
     ];
 
+    // Packet Tracer device
+    const ptDevice = el('input', { type: 'text', value: s.packetTracer?.device ?? '', spellcheck: 'false', placeholder: 'e.g. R1', list: 'pt-device-list' });
+    const ptList = h('datalist', { id: 'pt-device-list' });
+    const ptListBtn = h('button', { type: 'button' }, 'List Devices') as HTMLButtonElement;
+    const ptStatus = h('div', { class: 'muted small' });
+    ptListBtn.hidden = !listPtDevices;
+    ptListBtn.onclick = async () => {
+      if (!listPtDevices) return;
+      ptListBtn.disabled = true;
+      ptStatus.textContent = tr('Asking Packet Tracer...');
+      try {
+        const r = await listPtDevices(host.value.trim() || undefined, Number(port.value) || undefined);
+        if (!r.ok) { ptStatus.textContent = r.error; return; }
+        ptList.replaceChildren(...r.devices.map((d) => h('option', { value: d.name }, d.model)));
+        ptStatus.textContent = r.devices.length ? tr('{n} devices found. Pick one from the Device box.').replace('{n}', String(r.devices.length)) : tr('No devices in Packet Tracer yet.');
+        if (!ptDevice.value && r.devices.length) ptDevice.value = r.devices[0].name;
+      } finally { ptListBtn.disabled = false; }
+    };
+    const ptRows = [
+      row('Device', h('div', {}, h('div', { class: 'inline' }, ptDevice, ptListBtn), ptList, ptStatus)),
+      row('', h('span', { class: 'muted small' }, 'The device name as shown in Packet Tracer. Pair Key’s Gate with Packet Tracer once first (Tools > Packet Tracer).')),
+    ];
+
     // Proxy / jump host
     const px: ProxyConfig = { type: 'none', ...s.proxy };
     const proxyType = el('select');
@@ -746,8 +771,10 @@ export function sessionDialog(
       if (Number(port.value) === DEFAULT_PORTS[currentProtocol] || !port.value) port.value = String(DEFAULT_PORTS[pr]);
       currentProtocol = pr;
       for (const r of netRows) r.hidden = !hasHostPort(pr);
-      userRow.hidden = !hasHostPort(pr) || pr === 'telnet' || pr === 'raw' || pr === 'tn3270';
+      userRow.hidden = !hasHostPort(pr) || pr === 'telnet' || pr === 'raw' || pr === 'tn3270' || pr === 'packettracer';
       for (const r of rdpRows) r.hidden = pr !== 'rdp';
+      for (const r of ptRows) r.hidden = pr !== 'packettracer';
+      if (pr === 'packettracer' && !host.value.trim()) host.value = '127.0.0.1';
       syncTn();
       syncTls();
       for (const r of serialRows) r.hidden = pr !== 'serial';
@@ -767,7 +794,7 @@ export function sessionDialog(
     const pages: Record<string, HTMLElement> = {
       Connection: h('div', { class: 'form-grid' },
         h('label', {}, 'Protocol'), protocol,
-        ...netRows, userRow, ...tlsRows, ...serialRows, ...localRows, ...rdpRows, ...tnRows,
+        ...netRows, userRow, ...tlsRows, ...serialRows, ...localRows, ...rdpRows, ...ptRows, ...tnRows,
         mode === 'edit' || mode === 'new' ? h('label', {}, 'Session name') : null, mode === 'edit' || mode === 'new' ? name : null,
         mode === 'edit' || mode === 'new' ? h('label', {}, 'Description') : null, mode === 'edit' || mode === 'new' ? description : null,
         mode === 'default' ? h('span', { class: 'full muted small' }, 'New sessions and Quick Connect start from these settings. Host, name, serial port, local shell, saved password and port forwards are set per session.') : null,
@@ -879,6 +906,7 @@ export function sessionDialog(
       if (serial?.modem && !dialString(serial.modem.phone) && mode !== 'default') { show('Connection'); error.textContent = 'Enter the phone number to dial (digits, spaces, dashes, and , * # W).'; return null; }
       if (serial && !(serial.baudRate > 0)) { show('Connection'); error.textContent = 'Enter a baud rate.'; return null; }
       if (isNet && !hostname && mode !== 'default') { show('Connection'); error.textContent = 'Enter a hostname.'; return null; }
+      if (pr === 'packettracer' && !ptDevice.value.trim() && mode !== 'default') { show('Connection'); error.textContent = 'Enter the Packet Tracer device name.'; return null; }
       if (isNet && (!Number.isInteger(p) || p < 1 || p > 65535)) { show('Connection'); error.textContent = 'Port must be 1 to 65535.'; return null; }
       let proxy: ProxyConfig | undefined;
       const pt = proxyType.value as ProxyType;
@@ -957,6 +985,7 @@ export function sessionDialog(
             idleSeconds: Math.max(0, Math.min(3600, Number(tnIdle.value) || 0)),
           } : undefined,
         } : undefined,
+        packetTracer: pr === 'packettracer' && ptDevice.value.trim() ? { device: ptDevice.value.trim() } : undefined,
         ftp: pr === 'ftp' && tlsOn.checked && ftpImplicit.checked ? { implicit: true } : undefined,
         rdp: pr === 'rdp' && (rdpFull.checked || rdpCmd.value.trim()) ? { fullScreen: rdpFull.checked || undefined, command: rdpCmd.value.trim() || undefined } : undefined,
         reconnect: pr !== 'local' && pr !== 'rdp' && reconnectOn.checked ? { enabled: true, maxAttempts: Math.max(1, Number(reconnectMax.value) || DEFAULT_RECONNECT.maxAttempts) } : undefined,

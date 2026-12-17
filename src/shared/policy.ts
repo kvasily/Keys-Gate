@@ -4,7 +4,7 @@
 import type { Protocol, SessionConfig, SessionTree, TreeNode } from './types';
 import { stripSecrets } from './terminalPrefs';
 
-export const PROTOCOLS: Protocol[] = ['ssh2', 'telnet', 'rlogin', 'raw', 'serial', 'local', 'rdp', 'tn3270', 'ftp'];
+export const PROTOCOLS: Protocol[] = ['ssh2', 'telnet', 'rlogin', 'raw', 'serial', 'local', 'rdp', 'tn3270', 'ftp', 'packettracer'];
 
 export interface Policy {
   /** Passwords can't be saved in sessions or saved logins. */

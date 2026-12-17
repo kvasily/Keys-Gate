@@ -10,6 +10,7 @@ import { TelnetConnection } from './telnetConnection';
 import { Tn3270Connection } from './tn3270Connection';
 import { Tn3270PrinterConnection } from './tn3270PrinterConnection';
 import { FtpConnection } from './ftpConnection';
+import { PacketTracerConnection } from './packetTracerConnection';
 
 export function createConnection(
   id: string,
@@ -26,6 +27,7 @@ export function createConnection(
     case 'rdp': return new RdpConnection(id, session, host, size);
     case 'tn3270': return session.tn3270?.printer ? new Tn3270PrinterConnection(id, session, host, size) : new Tn3270Connection(id, session, host, size);
     case 'ftp': return new FtpConnection(id, session, host, size);
+    case 'packettracer': return new PacketTracerConnection(id, session, host, size, () => host.packetTracerCredentials?.() ?? null);
     default: return new SshConnection(id, session, host, size);
   }
 }

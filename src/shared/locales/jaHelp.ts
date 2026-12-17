@@ -287,6 +287,8 @@ export const jaHelp: Record<string, string> = {
   "Searches the terminal text and scrollback. Use to find an error message or a value in long output.": "端末のテキストとスクロールバックを検索します。長い出力の中からエラー メッセージや値を探すときに使います。",
   "Highlights a word in every session as it appears. Use to watch for a host name, an error code or a user.": "指定した単語を、すべてのセッションで表示されるたびに強調します。ホスト名、エラー コード、ユーザー名を見張るときに使います。",
   "Removes the words highlighted with Highlight a Word.": "[単語を強調表示] で強調した単語をすべて解除します。",
+  "Lists the routers, switches and PCs in the network open in Cisco Packet Tracer and opens the one you pick in a tab. Use it to practise IOS commands without real devices.": "Cisco Packet Tracer で開いているネットワークのルーター、スイッチ、PC を一覧表示し、選んだものをタブで開きます。実機がなくても IOS コマンドを練習できます。",
+  "Makes the file that lets Packet Tracer accept Key’s Gate. Needed once, before opening Packet Tracer devices.": "Packet Tracer が Key’s Gate を受け入れるためのファイルを作成します。Packet Tracer のデバイスを開く前に一度だけ必要です。",
   "Installs and removes extensions: optional add-ons, downloaded as .kgext files, that add features to the app.": "拡張機能をインストール、削除します。拡張機能は .kgext ファイルとしてダウンロードする、アプリに機能を追加するアドオンです。",
   "Looks up the selected text with your web search, for example an error message.": "選択したテキストを Web 検索で調べます。エラー メッセージなどに使います。",
   "Deletes the lines that scrolled off the screen. Use before a test so only new output is kept.": "画面外へスクロールした行を削除します。テストの前に使うと、新しい出力だけが残ります。",

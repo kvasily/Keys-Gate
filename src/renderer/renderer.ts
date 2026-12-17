@@ -11,6 +11,7 @@ import { ProductivityUi } from './productivityUi';
 import { SftpTab } from './sftpTab';
 import { TerminalTab } from './terminalTab';
 import { startLocalizing, tr } from './localize';
+import { packetTracerDialog } from './packetTracerUi';
 import { startOptionHelp } from './optionHelp';
 import { resolveLanguage } from '../shared/i18n';
 import { groupColor, resolveTargets, stripSecrets, workspaceSession, type WorkspaceTab } from '../shared/terminalPrefs';
@@ -373,11 +374,26 @@ async function editDefaultSession(): Promise<void> {
   if (r) await productivity.setDefaultSession({ ...r.session, id: 'default', name: 'Default session', host: '' });
 }
 
-/** A saved session by name, or a new one from user@host, ssh://, telnet://... A string is an error message. */
+/** A tab on a device in Packet Tracer, by its name there. */
+function packetTracerSession(device: string, model = ''): SessionConfig {
+  return fromDefaults({ protocol: 'packettracer', host: '127.0.0.1', port: 39000, username: '', name: device, description: model ? `${model} in Packet Tracer` : undefined, packetTracer: { device } });
+}
+
+async function openPacketTracer(start: 'devices' | 'pair'): Promise<void> {
+  const pick = await packetTracerDialog(start);
+  if (!pick) return;
+  const s = packetTracerSession(pick.device, pick.model);
+  if (pick.save) await sessions.saveSession(s);
+  openTab(s);
+}
+
+/** A saved session by name, or a new one from user@host, ssh://, telnet://, pt:R1... A string is an error message. */
 function sessionForTarget(text: string): SessionConfig | string {
   const all = sessions.allSessions();
   const saved = all.find((s) => s.name === text) ?? all.find((s) => s.name.toLowerCase() === text.toLowerCase());
   if (saved) return saved;
+  const pt = /^pt:\s*(.+)$/i.exec(text.trim());
+  if (pt) return packetTracerSession(pt[1].trim());
   const target = parseConnectTarget(text);
   if (!target) {
     const matches = searchSessions(all, text);
@@ -479,7 +495,7 @@ let sshCatalogCache: import('../shared/sshAlgorithms').AlgorithmCatalog | undefi
 
 async function dialogDeps(): Promise<SessionDialogDeps> {
   sshCatalogCache ??= await api.sshAlgorithms();
-  return { encrypt: api.encryptSecret, chooseKey: api.chooseKeyFile, listSerial: api.listSerialPorts, findBaud: api.findBaudRate, listShells: api.listShells, savedSessions: sessions.allSessions(), savedLogins: await api.loadLogins(), vaultEntries: (await api.pwVaultSnapshot())?.entries.filter((e) => !e.inRecycleBin) ?? null, patchVaultEntry: async (id, patch) => { const r = await api.pwVaultPatchEntry(id, patch); return r.ok ? null : r.error; }, sshCatalog: sshCatalogCache };
+  return { encrypt: api.encryptSecret, chooseKey: api.chooseKeyFile, listSerial: api.listSerialPorts, findBaud: api.findBaudRate, listShells: api.listShells, listPtDevices: api.ptDevices, savedSessions: sessions.allSessions(), savedLogins: await api.loadLogins(), vaultEntries: (await api.pwVaultSnapshot())?.entries.filter((e) => !e.inRecycleBin) ?? null, patchVaultEntry: async (id, patch) => { const r = await api.pwVaultPatchEntry(id, patch); return r.ok ? null : r.error; }, sshCatalog: sshCatalogCache };
 }
 
 /** Puts a public key on the server of a saved SSH2 session, then offers to use the key there. */
@@ -804,6 +820,8 @@ async function runAction(action: MenuAction): Promise<void> {
     case 'zoom-out': return termTab()?.setZoom(-1);
     case 'zoom-reset': return termTab()?.setZoom('reset');
     case 'tftp-server': return tftpDialog();
+    case 'pt-devices': return openPacketTracer('devices');
+    case 'pt-pair': return openPacketTracer('pair');
     case 'smart-card-keys': return smartCardDialog();
     case 'search-web': {
       const t = termTab();

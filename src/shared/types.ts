@@ -1,6 +1,6 @@
 // Types shared between the main process, preload bridge and renderer.
 
-export type Protocol = 'ssh2' | 'telnet' | 'rlogin' | 'raw' | 'serial' | 'local' | 'rdp' | 'tn3270' | 'ftp';
+export type Protocol = 'ssh2' | 'telnet' | 'rlogin' | 'raw' | 'serial' | 'local' | 'rdp' | 'tn3270' | 'ftp' | 'packettracer';
 
 export const PROTOCOL_LABELS: Record<Protocol, string> = {
   ssh2: 'SSH2',
@@ -12,13 +12,14 @@ export const PROTOCOL_LABELS: Record<Protocol, string> = {
   rdp: 'Remote Desktop',
   tn3270: 'TN3270',
   ftp: 'FTP / FTPS',
+  packettracer: 'Packet Tracer',
 };
 
-export const DEFAULT_PORTS: Record<Protocol, number> = { ssh2: 22, telnet: 23, rlogin: 513, raw: 23, serial: 0, local: 0, rdp: 3389, tn3270: 23, ftp: 21 };
+export const DEFAULT_PORTS: Record<Protocol, number> = { ssh2: 22, telnet: 23, rlogin: 513, raw: 23, serial: 0, local: 0, rdp: 3389, tn3270: 23, ftp: 21, packettracer: 39000 };
 
 /** Protocols with a host and port to fill in (the network ones, and the remote desktop launcher). */
 export function hasHostPort(p: Protocol): boolean {
-  return isNetworkProtocol(p) || p === 'rdp';
+  return isNetworkProtocol(p) || p === 'rdp' || p === 'packettracer';
 }
 
 /** Protocols that open a TCP connection to host:port, and so can go through a proxy or jump host. */
@@ -208,6 +209,8 @@ export interface SessionConfig {
   };
   /** FTP: with TLS on, implicit FTPS (TLS from the start, usually port 990) instead of AUTH TLS. */
   ftp?: { implicit?: boolean };
+  /** A device in the network open in Cisco Packet Tracer (protocol 'packettracer'), by its name there. */
+  packetTracer?: { device: string };
   /** Print a trace of the connection (SSH handshake, algorithms, authentication, Telnet options) in the terminal. */
   trace?: boolean;
 }

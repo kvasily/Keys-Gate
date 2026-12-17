@@ -29,6 +29,8 @@ export interface ConnectionHost {
   onInfo?(connectionId: string, info: ConnectionInfo): void;
   /** A finished print job from a printer session; resolves with where it went (a file path or "printer"). */
   onPrintJob?(connectionId: string, job: PrintJob): Promise<string>;
+  /** The id and key Key’s Gate signs in to Packet Tracer with, once paired. */
+  packetTracerCredentials?(): import('./ptmp').PtmpCredentials | null;
 }
 
 export interface PrintJob {
