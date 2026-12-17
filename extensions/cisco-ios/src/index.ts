@@ -6,7 +6,8 @@
 import type { ExtensionHost, TerminalView } from '../../../src/shared/extensionApi';
 import { viewedPanel } from '../../shared/panel';
 import { explainView } from './explainUi';
-import { iosHelpView, type IosHelpHandle, type IosHelpOptions } from './helpUi';
+import { iosHelpView, type DeviceCommands, type IosHelpHandle, type IosHelpOptions } from './helpUi';
+import { deviceScanner } from './deviceScanUi';
 import { runConfigView } from './runConfigUi';
 import { IOS_COMMANDS, iosModeLabel, iosSyntax, parseIosLine, planIosLookup, searchIos } from './iosHelp';
 
@@ -23,9 +24,25 @@ function activate(host: ExtensionHost): void {
   let help: IosHelpHandle | null = null;
   /** The mode of the prompt at the cursor of the terminal in front. */
   const liveMode = () => { const t = host.activeTerminal(); return t ? parseIosLine(t.cursorLine()).mode : undefined; };
+  const scanner = deviceScanner(host);
+  const learn = () => {
+    if (scanner.busy) return;
+    ui.open('commands');
+    help?.scanStatus('Starting…', true);
+    scanner.learn((text) => help?.scanStatus(text, true))
+      .then((scan) => { help?.scanChanged(scan); help?.scanStatus(tr('Learned {n} commands from {device}.').replace('{device}', scan.hostname).replace('{n}', String(Object.values(scan.modes).reduce((n, m) => n + m!.top.length + Object.values(m!.sub).reduce((k, l) => k + l.length, 0), 0))), false); })
+      .catch((e: Error) => help?.scanStatus(e.message, false, 'warn'));
+  };
+  const device: DeviceCommands = {
+    get scan() { return scanner.current(host.activeTerminal()); },
+    learn,
+    stop: () => scanner.stop(),
+    forget: (key) => { scanner.forget(key); help?.scanChanged(scanner.current(host.activeTerminal())); },
+  };
+  const tr = (s: string) => host.tr(s);
   const showHelp = (opts: IosHelpOptions, clearLine = false) => {
     helpShown = true;
-    help = iosHelpView(host, ui.area('commands'), { ...opts, liveMode, canInsert: !!host.activeTerminal()?.connected }, (text) => {
+    help = iosHelpView(host, ui.area('commands'), { ...opts, liveMode, device, canInsert: !!host.activeTerminal()?.connected }, (text) => {
       const t = host.activeTerminal();
       // Ctrl+U clears what was typed at the prompt before the looked-up command replaces it.
       if (t?.send(clearLine ? `\x15${text}` : text)) t.focus();
@@ -45,6 +62,7 @@ function activate(host: ExtensionHost): void {
   host.onCommand('panel', () => ui.panel.toggle());
   host.onCommand('help', () => showHelp({ focus: true }));
   host.onCommand('showrun', () => { ui.open('config'); config.read(); });
+  host.onCommand('learn', () => { if (!helpShown) showHelp({}); learn(); });
   host.onCommand('explain', () => explain());
   host.onCommand('lookup', () => {
     const t = host.activeTerminal();
@@ -69,7 +87,7 @@ function activate(host: ExtensionHost): void {
   const update = (t: TerminalView | null) => {
     current = t;
     if (ui.panel.visible && ui.view === 'screen') screen.update(t);
-    if (ui.panel.visible && ui.view === 'commands') help?.modeChanged();
+    if (ui.panel.visible && ui.view === 'commands') { help?.modeChanged(); if (!scanner.busy) help?.scanChanged(scanner.current(t)); }
     if (!t) return;
     const mode = parseIosLine(t.cursorLine()).mode;
     let b = badges.get(t);

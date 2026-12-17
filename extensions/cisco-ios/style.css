@@ -104,3 +104,10 @@ dialog:has(.cx-dialog) { max-width: 900px; width: 90vw; }
 .rc-raw { margin: 6px 0 2px; padding: 6px 8px; background: var(--bg); border-radius: 4px; font: 12px Consolas, "DejaVu Sans Mono", Menlo, monospace; white-space: pre-wrap; cursor: text; user-select: text; }
 .rc-idle { padding: 5px 10px; border-top: 1px solid var(--border); font-size: 12px; }
 .rc-hidden { margin: 6px 0; }
+
+/* Commands learned from the device */
+.ios-dev-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px; margin: 0 0 8px; padding: 6px 8px; border: 1px dashed var(--border); border-radius: 4px; }
+.ios-dev-status { flex: 1; min-width: 160px; }
+.ios-dev-mode { margin: 2px 0; }
+.ios-dev-mode > summary { cursor: pointer; padding: 4px 0; font-weight: 600; }
+.ios-dev-row .help-body { margin: 2px 0 0; }
