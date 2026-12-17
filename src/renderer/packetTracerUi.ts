@@ -32,13 +32,26 @@ export function packetTracerDialog(start: 'devices' | 'pair' = 'devices'): Promi
         h('li', {}, 'In Packet Tracer, open Extensions > IPC > Configure Apps.'),
         h('li', {}, 'Click Add, pick KeysGate.pta, and allow what it asks for (reading the network and using the device command lines).'),
         h('li', {}, 'Come back here and click Show Devices.'));
+      const found = h('p', { class: 'small' });
+      const showFound = (v: string | null) => {
+        found.className = v ? 'small muted' : 'small error';
+        found.textContent = v ? (v === 'found' ? tr('Found Packet Tracer.') : tr('Found Packet Tracer {v}.').replace('{v}', v)) : tr('Packet Tracer was not found on this computer. If it is installed, click Locate Packet Tracer and pick it.');
+        locate.hidden = !!v;
+      };
+      const locate = h('button', { class: 'btn' }, 'Locate Packet Tracer...');
+      locate.addEventListener('click', async () => {
+        const r = await api.ptLocate();
+        if (r.ok) { showFound(r.version); status.textContent = ''; return; }
+        if (r.error) { status.className = 'small error'; status.textContent = tr(r.error); }
+      });
+      showFound(st.installed);
       make.addEventListener('click', async () => {
         make.disabled = true;
         status.className = 'small muted';
         status.textContent = tr('Making the pairing file…');
         const r = await api.ptPair();
         make.disabled = false;
-        if (!r.ok) { status.className = 'small error'; status.textContent = r.error; return; }
+        if (!r.ok) { status.className = 'small error'; status.textContent = tr(r.error); if (/not found/.test(r.error)) locate.hidden = false; return; }
         status.className = 'small';
         status.textContent = tr('Done. Now add the file in Packet Tracer (steps 2 and 3).');
         path.textContent = r.ptaPath;
@@ -49,8 +62,8 @@ export function packetTracerDialog(start: 'devices' | 'pair' = 'devices'): Promi
         note ? h('p', { class: 'warn-box small' }, note) : '',
         h('p', {}, 'Packet Tracer only talks to applications it knows. Pair Key’s Gate with it once:'),
         steps,
-        st.installed ? h('p', { class: 'small muted' }, tr('Found Packet Tracer {v}.').replace('{v}', st.installed)) : h('p', { class: 'small error' }, 'Packet Tracer was not found on this computer.'),
-        h('div', { class: 'inline' }, make, show), path, status);
+        found,
+        h('div', { class: 'inline' }, make, locate, show), path, status);
       foot.replaceChildren(close, h('button', { class: 'btn', onclick: () => void devicesView() }, 'Show Devices'));
     };
 

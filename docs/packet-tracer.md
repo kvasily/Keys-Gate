@@ -16,6 +16,11 @@ Packet Tracer only talks to applications it has been told about.
 2. In Packet Tracer, open **Extensions > IPC > Configure Apps**, click **Add**, pick
    `KeysGate.pta`, and allow what it asks for: reading the network and using device command lines.
 
+Key’s Gate looks for Packet Tracer in Program Files on Windows, in `/Applications` and
+`~/Applications` on macOS (either the app itself or a “Cisco Packet Tracer 9.0.1” folder holding
+it; `meta` is searched for inside the app), and in `/opt/pt` on Linux. If it is somewhere else, click
+**Locate Packet Tracer…** and pick the app or its folder; the place is remembered.
+
 Make the file again (and add it again) if you reinstall Packet Tracer or move to another computer.
 
 ## Open a device

@@ -638,4 +638,9 @@ export const ja: Record<string, string> = {
   "Not Now": "今はしない",
   "Installing…": "インストールしています…",
   "Some extensions could not be installed:": "インストールできなかった拡張機能があります:",
+  "Packet Tracer was not found on this computer. If it is installed, click Locate Packet Tracer and pick it.": "このコンピューターに Packet Tracer が見つかりません。インストール済みの場合は [Packet Tracer の場所を指定] をクリックして選んでください。",
+  "Found Packet Tracer.": "Packet Tracer が見つかりました。",
+  "Locate Packet Tracer...": "Packet Tracer の場所を指定...",
+  "Locate Packet Tracer": "Packet Tracer の場所を指定",
+  "Packet Tracer’s pairing tool (meta) was not found there. Pick the Packet Tracer app or the folder it is installed in.": "そこには Packet Tracer のペアリング ツール (meta) が見つかりません。Packet Tracer アプリか、そのインストール フォルダーを選んでください。",
 };

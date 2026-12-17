@@ -17,27 +17,87 @@ export interface PacketTracerInstall { home: string; version: string; meta: stri
 const versionOf = (name: string) => (/(\d+(?:\.\d+)*)\s*$/.exec(name)?.[1] ?? '0').split('.').map(Number);
 const newer = (a: number[], b: number[]) => { for (let i = 0; i < Math.max(a.length, b.length); i++) { const d = (a[i] ?? 0) - (b[i] ?? 0); if (d) return d > 0; } return false; };
 
-/** Finds Packet Tracer installs with their meta tool, newest first. */
-export function findPacketTracer(env: NodeJS.ProcessEnv = process.env, platform = process.platform, exists = existsSync, list = (d: string) => readdirSync(d)): PacketTracerInstall[] {
-  const found: PacketTracerInstall[] = [];
-  const consider = (home: string, version: string) => {
-    for (const rel of platform === 'win32' ? ['bin/meta.exe', 'meta.exe'] : ['bin/meta', 'meta']) {
-      const meta = join(home, rel);
-      if (exists(meta)) { found.push({ home, version, meta }); return; }
+type Exists = (p: string) => boolean;
+type List = (d: string) => string[];
+
+/** Where meta usually is, relative to the install folder or the app bundle's Contents. */
+const META_PLACES = (win: boolean) => win
+  ? ['bin/meta.exe', 'meta.exe']
+  : ['bin/meta', 'meta', 'MacOS/meta', 'MacOS/bin/meta', 'Resources/bin/meta', 'Resources/meta', 'Frameworks/bin/meta'];
+const META_NAME = (win: boolean) => (win ? /^meta\.exe$/i : /^meta$/);
+// Folders that never hold the tool; skipping them keeps the search inside a big app quick.
+const SKIP_DIR = /\.(framework|lproj|bundle|plugin|qml)$|^(translations|help|art|sounds|saves|tutorials|extensions|templates|languages|backgrounds)$/i;
+
+/** Looks for the meta tool in one install folder: the usual places first, then a short search. */
+function metaIn(home: string, win: boolean, exists: Exists, list: List): string | null {
+  for (const rel of META_PLACES(win)) {
+    const meta = join(home, rel);
+    if (exists(meta)) return meta;
+  }
+  let budget = 4000;
+  const walk = (dir: string, depth: number): string | null => {
+    let names: string[];
+    try { names = list(dir); } catch { return null; }
+    const hit = names.find((n) => META_NAME(win).test(n));
+    if (hit) return join(dir, hit);
+    if (depth <= 0) return null;
+    for (const n of names) {
+      if (--budget <= 0) return null;
+      if (n.startsWith('.') || SKIP_DIR.test(n) || /\.[a-z0-9]{1,5}$/i.test(n)) continue;
+      const found = walk(join(dir, n), depth - 1);
+      if (found) return found;
     }
+    return null;
   };
+  return walk(home, 3);
+}
+
+const versionText = (...names: string[]) => names.map((n) => versionOf(n.replace(/\.app$/i, '')).join('.')).filter((v) => v !== '0').sort((a, b) => b.length - a.length)[0] ?? '';
+
+/**
+ * The Packet Tracer install at a place the user picked: an install folder, a macOS app bundle, a
+ * folder holding the app, or the meta tool itself.
+ */
+export function installAt(picked: string, platform = process.platform, exists: Exists = existsSync, list: List = (d) => readdirSync(d)): PacketTracerInstall | null {
+  const win = platform === 'win32';
+  const base = picked.replace(/[\\/]+$/, '');
+  const name = base.split(/[\\/]/).pop() ?? '';
+  if (META_NAME(win).test(name) && exists(base)) {
+    const home = join(base, '..', /^bin$/i.test(base.split(/[\\/]/).slice(-2, -1)[0] ?? '') ? '..' : '');
+    return { home, version: versionText(...base.split(/[\\/]/).slice(-6)), meta: base };
+  }
+  if (platform === 'darwin') {
+    const apps = /\.app$/i.test(name) ? [base] : (() => { try { return list(base).filter((n) => /\.app$/i.test(n) && /packet\s*tracer/i.test(n)).map((n) => join(base, n)); } catch { return []; } })();
+    for (const a of apps) {
+      const meta = metaIn(join(a, 'Contents'), false, exists, list);
+      if (meta) return { home: a, version: versionText(name, a.split('/').pop() ?? ''), meta };
+    }
+  }
+  const meta = metaIn(base, win, exists, list);
+  return meta ? { home: base, version: versionText(name), meta } : null;
+}
+
+/** Finds Packet Tracer installs with their meta tool, newest first. `remembered` is a place the user picked earlier. */
+export function findPacketTracer(env: NodeJS.ProcessEnv = process.env, platform = process.platform, exists: Exists = existsSync, list: List = (d) => readdirSync(d), remembered?: string | null): PacketTracerInstall[] {
+  const found: PacketTracerInstall[] = [];
+  const add = (i: PacketTracerInstall | null) => { if (i) found.push(i); };
+  if (remembered) add(installAt(remembered, platform, exists, list));
   if (platform === 'win32') {
     for (const root of [env.ProgramFiles, env['ProgramFiles(x86)'], env.ProgramW6432].filter((x): x is string => !!x)) {
       let names: string[] = [];
       try { names = list(root); } catch { continue; }
-      for (const n of names) if (/^Cisco Packet Tracer/i.test(n)) consider(join(root, n), versionOf(n).join('.'));
+      for (const n of names) if (/^Cisco Packet Tracer/i.test(n)) add(installAt(join(root, n), platform, exists, list));
     }
   } else if (platform === 'darwin') {
-    let names: string[] = [];
-    try { names = list('/Applications'); } catch { /* none */ }
-    for (const n of names) if (/^Cisco Packet Tracer/i.test(n)) consider(join('/Applications', n, 'Contents'), versionOf(n.replace(/\.app$/, '')).join('.'));
+    // The installer puts either "Cisco Packet Tracer 9.0.app" or a "Cisco Packet Tracer 9.0.1"
+    // folder holding the app in /Applications (or ~/Applications).
+    for (const root of ['/Applications', env.HOME ? join(env.HOME, 'Applications') : ''].filter(Boolean)) {
+      let names: string[] = [];
+      try { names = list(root); } catch { continue; }
+      for (const n of names) if (/packet\s*tracer/i.test(n)) add(installAt(join(root, n), platform, exists, list));
+    }
   } else {
-    for (const home of ['/opt/pt', '/opt/packettracer']) consider(home, '');
+    for (const home of ['/opt/pt', '/opt/packettracer']) add(installAt(home, platform, exists, list));
   }
   const seen = new Set<string>();
   return found.filter((f) => !seen.has(f.meta) && seen.add(f.meta)).sort((a, b) => (newer(versionOf(a.version), versionOf(b.version)) ? -1 : 1));

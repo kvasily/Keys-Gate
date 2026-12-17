@@ -1,6 +1,6 @@
 import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, net, protocol, safeStorage, shell, type MenuItemConstructorOptions, type WebContents } from 'electron';
 import { randomUUID } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs';
 import { basename, dirname, isAbsolute, join, resolve } from 'node:path';
 import type { MenuAction } from '../shared/api';
 import type { GenerateKeyRequest, HostKeyDecision, SessionConfig, SessionTree } from '../shared/types';
@@ -68,7 +68,7 @@ import { CardSession, findLibrary } from './pkcs11';
 import type { TftpConfig } from '../shared/api';
 import { LogonRunner } from '../shared/sessionTools';
 import { SecretVault, mapSecrets, type VaultFile } from './vault';
-import { PT_APP_ID, PairingStore, findPacketTracer, makePta, manifestXml, newKey } from './packetTracerPairing';
+import { PT_APP_ID, PairingStore, findPacketTracer, installAt, makePta, manifestXml, newKey } from './packetTracerPairing';
 import { packetTracerDevices, packetTracerRename } from './packetTracerConnection';
 import type { PtmpCredentials } from './ptmp';
 
@@ -164,6 +164,13 @@ function ask<T, P extends { requestId: string } = { requestId: string }>(owner: 
 
 let ptPairing: PairingStore;
 
+/** Where the user showed us Packet Tracer, when it isn't where we look by ourselves. */
+const ptLocationFile = () => join(app.getPath('userData'), 'packet-tracer-location.json');
+function ptRemembered(): string | null {
+  try { return (JSON.parse(readFileSync(ptLocationFile(), 'utf8')) as { path?: string }).path ?? null; } catch { return null; }
+}
+const ptInstall = () => findPacketTracer(process.env, process.platform, existsSync, (d) => readdirSync(d), ptRemembered())[0];
+
 function packetTracerCredentials(): PtmpCredentials | null {
   const r = ptPairing?.load();
   const key = r ? vault.decrypt(r.encryptedKey) : null;
@@ -172,8 +179,8 @@ function packetTracerCredentials(): PtmpCredentials | null {
 
 /** Makes (or remakes) the registration file for Packet Tracer and shows it in its folder. */
 async function pairPacketTracer(): Promise<{ ok: true; ptaPath: string; version: string } | { ok: false; error: string }> {
-  const install = findPacketTracer()[0];
-  if (!install) return { ok: false, error: 'Packet Tracer was not found on this computer. Install it from Cisco Networking Academy, then try again.' };
+  const install = ptInstall();
+  if (!install) return { ok: false, error: 'Packet Tracer was not found on this computer. If it is installed, click Locate Packet Tracer and pick it.' };
   const old = ptPairing.load();
   const key = (old && vault.decrypt(old.encryptedKey)) || newKey();
   const encryptedKey = vault.encrypt(key);
@@ -738,10 +745,27 @@ function registerIpc(): void {
   ipcMain.handle('serial:list', () => listSerialPorts().catch(() => []));
   ipcMain.handle('pt:status', () => {
     const r = ptPairing.load();
-    const install = findPacketTracer()[0];
+    const install = ptInstall();
     return { paired: !!r, ptaPath: r?.ptaPath ?? null, installed: install ? install.version || 'found' : null };
   });
   ipcMain.handle('pt:pair', () => pairPacketTracer());
+  // Packet Tracer in a place we don't look: the user picks it, and it is remembered.
+  ipcMain.handle('pt:locate', async (e) => {
+    const win = BrowserWindow.fromWebContents(e.sender);
+    const mac = process.platform === 'darwin';
+    const opts: Electron.OpenDialogOptions = {
+      title: 'Locate Packet Tracer',
+      defaultPath: mac ? '/Applications' : process.env.ProgramFiles,
+      properties: mac ? ['openFile', 'openDirectory'] : ['openDirectory'],
+      ...(mac ? { filters: [{ name: 'Applications', extensions: ['app'] }] } : {}),
+    };
+    const r = await (win ? dialog.showOpenDialog(win, opts) : dialog.showOpenDialog(opts));
+    if (r.canceled || !r.filePaths[0]) return { ok: false, canceled: true };
+    const install = installAt(r.filePaths[0]);
+    if (!install) return { ok: false, error: 'Packet Tracer’s pairing tool (meta) was not found there. Pick the Packet Tracer app or the folder it is installed in.' };
+    writeFileSync(ptLocationFile(), JSON.stringify({ path: r.filePaths[0] }));
+    return { ok: true, version: install.version || 'found' };
+  });
   ipcMain.handle('pt:show-pta', () => { const r = ptPairing.load(); if (r && existsSync(r.ptaPath)) shell.showItemInFolder(r.ptaPath); });
   ipcMain.handle('pt:devices', async (e, host?: string, port?: number) => {
     const cred = packetTracerCredentials();
