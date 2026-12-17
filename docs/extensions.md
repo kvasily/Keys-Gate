@@ -28,7 +28,7 @@ sessions. Only install extensions from a source you trust.
 
 The first time Key’s Gate starts on a computer, before the welcome tour, it offers the extensions attached to the latest release in an **Add Extensions?** window, one switch per extension with its version and description. Every switch starts off, and **Install Selected** stays greyed out until at least one is on; **Not Now** installs nothing. The window is shown once (remembered in the window's local storage as `extension-offer-done`); people upgrading from an earlier version are not asked. It is skipped in kiosk mode and when the `DisableExtensions` policy is set. Without a connection it says so and points to Tools > Extensions.
 
-Tools > Extensions has the same list under **Available**: every extension from the latest release that isn't installed, or is installed in an older version, with an **Install** or **Update** button. Files from elsewhere still go through **Install from File** or drag and drop.
+Tools > Extensions has the same list under **Available**: every extension from the latest release, with an **Install** button, **Update** when an older version is installed, or a greyed-out **Installed** when it is up to date. **Open Releases Page** opens the download page in the browser. Files from elsewhere still go through **Install from File** or drag and drop.
 
 ## Updates
 
