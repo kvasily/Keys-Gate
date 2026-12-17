@@ -7,7 +7,10 @@ import { execFile } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, posix, win32 } from 'node:path';
+
+/** Joins paths the way the given platform writes them (so the Mac search is testable anywhere). */
+const joinFor = (platform: string) => (platform === 'win32' ? win32.join : posix.join);
 
 export const PT_APP_ID = 'net.keysgate.terminal';
 
@@ -29,7 +32,7 @@ const META_NAME = (win: boolean) => (win ? /^meta\.exe$/i : /^meta$/);
 const SKIP_DIR = /\.(framework|lproj|bundle|plugin|qml)$|^(translations|help|art|sounds|saves|tutorials|extensions|templates|languages|backgrounds)$/i;
 
 /** Looks for the meta tool in one install folder: the usual places first, then a short search. */
-function metaIn(home: string, win: boolean, exists: Exists, list: List): string | null {
+function metaIn(home: string, win: boolean, exists: Exists, list: List, join = joinFor(win ? 'win32' : 'posix')): string | null {
   for (const rel of META_PLACES(win)) {
     const meta = join(home, rel);
     if (exists(meta)) return meta;
@@ -60,6 +63,7 @@ const versionText = (...names: string[]) => names.map((n) => versionOf(n.replace
  */
 export function installAt(picked: string, platform = process.platform, exists: Exists = existsSync, list: List = (d) => readdirSync(d)): PacketTracerInstall | null {
   const win = platform === 'win32';
+  const join = joinFor(platform);
   const base = picked.replace(/[\\/]+$/, '');
   const name = base.split(/[\\/]/).pop() ?? '';
   if (META_NAME(win).test(name) && exists(base)) {
@@ -79,6 +83,7 @@ export function installAt(picked: string, platform = process.platform, exists: E
 
 /** Finds Packet Tracer installs with their meta tool, newest first. `remembered` is a place the user picked earlier. */
 export function findPacketTracer(env: NodeJS.ProcessEnv = process.env, platform = process.platform, exists: Exists = existsSync, list: List = (d) => readdirSync(d), remembered?: string | null): PacketTracerInstall[] {
+  const join = joinFor(platform);
   const found: PacketTracerInstall[] = [];
   const add = (i: PacketTracerInstall | null) => { if (i) found.push(i); };
   if (remembered) add(installAt(remembered, platform, exists, list));
