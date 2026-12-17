@@ -28,6 +28,8 @@ sessions. Only install extensions from a source you trust.
 
 The first time Key’s Gate starts on a computer, before the welcome tour, it offers the extensions attached to the latest release in an **Add Extensions?** window, one switch per extension with its version and description. Every switch starts off, and **Install Selected** stays greyed out until at least one is on; **Not Now** installs nothing. The window is shown once (remembered in the window's local storage as `extension-offer-done`); people upgrading from an earlier version are not asked. It is skipped in kiosk mode and when the `DisableExtensions` policy is set. Without a connection it says so and points to Tools > Extensions.
 
+Tools > Extensions has the same list under **Available**: every extension from the latest release that isn't installed, or is installed in an older version, with an **Install** or **Update** button. Files from elsewhere still go through **Install from File** or drag and drop.
+
 ## Updates
 
 Help > Check for Updates also looks for newer versions of installed extensions among the files attached to the latest release (`<id>.kgext`). If there are any, it warns that extensions are out of date and asks whether to update them, with a tick box per extension and Select all; the ticked ones are installed and start the next time the app starts. This works even where the app can't update itself (portable copies, macOS, running from source). A newer extension that needs a newer app (`apiVersion`) is held back until the app is updated. Extensions installed from elsewhere are only updated if the latest release has a file with the same id.

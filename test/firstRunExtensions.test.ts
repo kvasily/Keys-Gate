@@ -30,3 +30,12 @@ describe('first-run extension offer', () => {
     for (const t of [...texts, 'Close']) expect(hasTranslation('ja', t), t).toBe(true);
   });
 });
+
+describe('Tools > Extensions', () => {
+  const ui = readFileSync(join(__dirname, '../src/renderer/extensionsUi.ts'), 'utf8');
+  it('lists the same downloadable extensions, with Install or Update per row', () => {
+    expect(ui).toContain('api.extensionCatalog()');
+    expect(ui).toContain("s.installed ? 'Update' : 'Install'");
+    for (const t of ['Available', 'All available extensions are installed.', 'No extensions are available right now.', 'Looking for extensions…', 'Installing…']) expect(hasTranslation('ja', t), t).toBe(true);
+  });
+});
