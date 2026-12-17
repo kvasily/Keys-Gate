@@ -448,6 +448,7 @@ ptPanel = new PacketTracerPanel(dock, {
   pair: () => openPacketTracer('pair'),
   rename: async (d) => { await renamePtDevice(d.name); },
   renamed: (r) => void applyPtRenames(r),
+  listed: (devices) => void sessions.syncPacketTracer(devices, (d) => packetTracerSession(d.name, d.model, d.id)),
 });
 
 async function openPacketTracer(start: 'devices' | 'pair'): Promise<void> {

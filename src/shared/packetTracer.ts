@@ -1,3 +1,6 @@
+import { addFolder, findNode, removeNode, upsertSession } from './tree';
+import type { SessionConfig, SessionTree, TreeNode } from './types';
+
 // Packet Tracer device lists, shared by the main process and the window: grouping for the
 // device panel, and spotting devices renamed in Packet Tracer between two reads of the list.
 
@@ -50,4 +53,55 @@ export function findRenames(before: PtDevice[], after: PtDevice[]): PtRename[] {
 export function cleanDeviceName(name: string): string | null {
   const n = name.replace(/[\r\n\t]+/g, ' ').trim();
   return n && n.length <= 64 ? n : null;
+}
+
+// ---------- the "Packet Tracer" folder in the session manager ----------
+
+/** The folder's fixed id, so it is found again whatever the user renames it to. */
+export const PT_FOLDER_ID = 'packet-tracer';
+
+/**
+ * Makes the session manager's Packet Tracer folder list the devices of the network open now:
+ * adds a session for each new device, follows renames (by id, else by name) and drops sessions
+ * of devices that are gone. Sessions the user moved out of the folder are left alone, and so are
+ * their other settings. Returns whether anything changed, and whether the folder is new.
+ */
+export function syncPtFolder(
+  tree: SessionTree,
+  devices: PtDevice[],
+  make: (d: PtDevice) => SessionConfig,
+): { changed: boolean; created: boolean } {
+  let folder = findNode(tree.root, PT_FOLDER_ID)?.node;
+  let created = false;
+  if (!folder || folder.type !== 'folder') {
+    folder = addFolder(tree, tree.root.id, PT_FOLDER_ID, 'Packet Tracer');
+    created = true;
+  }
+  const shown = groupDevices(devices).flatMap((g) => g.devices);
+  const inFolder = folder.children.filter((c): c is Extract<TreeNode, { type: 'session' }> => c.type === 'session' && c.session.protocol === 'packettracer' && !!c.session.packetTracer);
+  let changed = created;
+  const used = new Set<string>();
+  for (const d of shown) {
+    const hit = inFolder.find((c) => !used.has(c.id) && (d.id && c.session.packetTracer!.id ? c.session.packetTracer!.id === d.id : c.session.packetTracer!.device === d.name));
+    if (!hit) {
+      const s = make(d);
+      upsertSession(tree, folder.id, s);
+      used.add(s.id);
+      changed = true;
+      continue;
+    }
+    used.add(hit.id);
+    const s = hit.session;
+    const pt = s.packetTracer!;
+    if (pt.device !== d.name || (d.id && pt.id !== d.id)) {
+      const next: SessionConfig = { ...s, packetTracer: { device: d.name, id: d.id || pt.id } };
+      if (s.name === pt.device) next.name = d.name;
+      upsertSession(tree, folder.id, next);
+      changed = true;
+    }
+  }
+  for (const c of inFolder) {
+    if (!used.has(c.id)) { removeNode(tree, c.id); changed = true; }
+  }
+  return { changed, created };
 }

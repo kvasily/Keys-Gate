@@ -28,6 +28,10 @@ With Packet Tracer running and your network open:
   command line in a tab, or to switch to its tab when it is open already (a filled dot marks a
   connected tab). **Tools > Packet Tracer > Packet Tracer Devices** shows or hides the panel; if
   you close it, it doesn't pop up again by itself until the next start.
+- The session manager gets a **Packet Tracer** folder (open at first) with a session for every
+  router, switch and PC in the network open now. It follows the network: new devices are added,
+  renamed ones follow, and devices you delete in Packet Tracer drop out. Settings you change on
+  those sessions are kept; move a session out of the folder to keep it whatever the network.
 - Or make a session with protocol **Packet Tracer** and the device name (the **List Devices**
   button fills the list). Host 127.0.0.1 and port 39000 are Packet Tracer’s defaults.
 - Or type `pt:R1` in the connect bar.

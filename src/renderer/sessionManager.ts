@@ -4,6 +4,7 @@ import { addFolder, filterTree, findNode, listSessions, moveNode, removeNode, re
 import { sessionTarget, type FolderNode, type SessionConfig, type SessionTree, type TreeNode } from '../shared/types';
 import { confirmDialog, textDialog } from './dialogs';
 import { h, icon, uid } from './dom';
+import { PT_FOLDER_ID, syncPtFolder, type PtDevice } from '../shared/packetTracer';
 
 export interface SessionManagerEvents {
   connect(session: SessionConfig): void;
@@ -82,6 +83,14 @@ export class SessionManager {
     upsertSession(this.tree, folderId, session);
     this.selectedId = session.id;
     await this.persist();
+  }
+
+  /** Keeps the Packet Tracer folder in step with the devices of the open network. */
+  async syncPacketTracer(devices: PtDevice[], make: (d: PtDevice) => SessionConfig): Promise<void> {
+    if (!this.tree || this.readOnly) return;
+    const r = syncPtFolder(this.tree, devices, make);
+    if (r.created) this.collapsed.delete(PT_FOLDER_ID); // starts open
+    if (r.changed) await this.persist();
   }
 
   /** Saves changed copies of existing sessions in one write. */
