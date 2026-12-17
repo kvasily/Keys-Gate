@@ -6,6 +6,7 @@ import {
   IOS_CATEGORIES, IOS_COMMANDS, IOS_MODES, IOS_TASKS, iosModeLabel, iosSyntax, searchIos,
   type IosCommand, type IosMode, type IosResult, type IosTask,
 } from './iosHelp';
+import { scanEntries, searchScan, type DeviceScan, type ScanHit } from './deviceScan';
 
 export interface IosHelpOptions {
   /** Text to search for, such as the command typed at the prompt. */
@@ -22,6 +23,15 @@ export interface IosHelpOptions {
   focus?: boolean;
   /** The mode of the prompt in the terminal now, for the "Current mode" choice. */
   liveMode?: () => IosMode | undefined;
+  /** Commands learned from a device, shown after the built-in reference. */
+  device?: DeviceCommands;
+}
+
+export interface DeviceCommands {
+  scan: DeviceScan | null;
+  learn(): void;
+  stop(): void;
+  forget(key: string): void;
 }
 
 /** The mode choice that follows the terminal's prompt as you change modes. */
@@ -30,6 +40,10 @@ export const CURRENT_MODE = 'current';
 export interface IosHelpHandle {
   /** The terminal's mode may have changed: refreshes the list when it follows the current mode. */
   modeChanged(): void;
+  /** A device scan finished, was forgotten, or another device came to the front. */
+  scanChanged(scan: DeviceScan | null): void;
+  /** Progress or a problem while learning (English text); busy shows the Stop button. */
+  scanStatus(text: string, busy: boolean, tone?: 'warn' | ''): void;
 }
 
 /** Fills `area` with the reference; `insertText` types text at the prompt. */
@@ -96,6 +110,56 @@ export function iosHelpView(host: ExtensionHost, area: HTMLElement, opts: IosHel
       return { el };
     };
 
+    // ----- commands learned from a device -----
+    let scan = opts.device?.scan ?? null;
+    const devStatus = h('span', { class: 'small muted ios-dev-status' });
+    const learnBtn = h('button', { type: 'button', class: 'btn', title: 'Types ? in each mode on the device in front and lists what it accepts. It enters configuration mode but changes nothing.' }, 'Learn Commands from This Device');
+    const stopBtn = h('button', { type: 'button', class: 'btn', hidden: true }, 'Stop');
+    const forgetBtn = h('button', { type: 'button', class: 'btn', title: 'Removes the commands learned from this kind of device from this computer.' }, 'Forget');
+    learnBtn.addEventListener('click', () => opts.device?.learn());
+    stopBtn.addEventListener('click', () => opts.device?.stop());
+    forgetBtn.addEventListener('click', () => { if (scan) opts.device?.forget(scan.key); });
+    const devBar = h('div', { class: 'ios-dev-bar' }, devStatus, h('div', { class: 'inline' }, learnBtn, stopBtn, forgetBtn));
+    devBar.hidden = !opts.device;
+    const describeScan = () => {
+      forgetBtn.hidden = !scan;
+      learnBtn.textContent = tr(scan ? 'Learn Again' : 'Learn Commands from This Device');
+      devStatus.className = 'small muted ios-dev-status';
+      devStatus.replaceChildren(...(scan
+        ? (() => {
+          // The device's name goes where {device} is in the (translated) sentence.
+          const [before, after = ''] = tr('Also showing what {device} accepts.').split('{device}');
+          const what = [scan.model, scan.version && `IOS ${scan.version}`].filter(Boolean).join(', ');
+          return [before, h('b', { 'data-no-i18n': true }, scan.hostname), what ? h('span', { 'data-no-i18n': true }, ` (${what})`) : '', after];
+        })()
+        : [tr('Add the exact commands your device accepts, read from its own ? help.')]));
+    };
+    describeScan();
+
+    const hitRow = (hit: ScanHit) => {
+      const insert = opts.canInsert ? () => done(`${hit.command} `) : undefined;
+      const el = h('div', { class: 'help-row ios-row ios-dev-row', role: 'option' },
+        h('div', { class: 'ios-head' },
+          h('code', { class: 'ios-syntax', 'data-no-i18n': true }, hit.command),
+          h('span', { class: 'ios-mode' }, iosModeLabel(hit.mode))),
+        hit.text ? h('p', { class: 'help-body', 'data-no-i18n': true }, hit.text) : null,
+        insert ? h('button', { type: 'button', class: 'btn', onclick: insert }, 'Insert') : null);
+      return { el, pick: insert };
+    };
+
+    const deviceLists = (mode: IosMode | undefined): HTMLElement[] => {
+      if (!scan) return [];
+      const modes = (Object.keys(scan.modes) as IosMode[]).filter((m) => !mode || m === mode);
+      if (!modes.length) return [];
+      return [h('div', { class: 'help-heading' }, tr('On {device}').replace('{device}', scan.hostname)),
+        ...modes.map((m) => {
+          const hits = scanEntries(scan!, m);
+          return h('details', { class: 'ios-dev-mode' },
+            h('summary', {}, h('span', {}, iosModeLabel(m)), ' ', h('span', { class: 'rc-count' }, String(hits.length))),
+            ...hits.map((x) => hitRow(x).el));
+        })];
+    };
+
     const render = () => {
       const q = input.value.trim();
       const mode = (modeSel.value === CURRENT_MODE ? liveMode() : modeSel.value || undefined) as IosMode | undefined;
@@ -108,7 +172,9 @@ export function iosHelpView(host: ExtensionHost, area: HTMLElement, opts: IosHel
         const tasks = results.filter((r): r is Extract<IosResult, { kind: 'task' }> => r.kind === 'task');
         if (cmds.length) { parts.push(h('div', { class: 'help-heading' }, 'Commands')); cmds.slice(0, 40).forEach((r) => add(commandRow(r.command))); }
         if (tasks.length) { parts.push(h('div', { class: 'help-heading' }, 'Common tasks')); tasks.forEach((r) => add(taskRow(r.task))); }
-        count.textContent = `${tr('Results')}: ${Math.min(cmds.length, 40) + tasks.length}`;
+        const learned = scan ? searchScan(scan, q, mode).slice(0, 40) : [];
+        if (learned.length) { parts.push(h('div', { class: 'help-heading' }, tr('On {device}').replace('{device}', scan!.hostname))); learned.forEach((x) => add(hitRow(x))); }
+        count.textContent = `${tr('Results')}: ${Math.min(cmds.length, 40) + tasks.length + learned.length}`;
         if (!parts.length) parts.push(h('p', { class: 'muted' }, 'Nothing matches. Try another word.'));
       } else {
         count.textContent = '';
@@ -119,6 +185,7 @@ export function iosHelpView(host: ExtensionHost, area: HTMLElement, opts: IosHel
           parts.push(h('div', { class: 'help-heading' }, cat));
           inCat.forEach((c) => add(commandRow(c)));
         }
+        parts.push(...deviceLists(mode));
       }
       list.replaceChildren(...parts);
       selected = -1;
@@ -144,6 +211,7 @@ export function iosHelpView(host: ExtensionHost, area: HTMLElement, opts: IosHel
     area.replaceChildren(
       h('div', { class: 'help-search ios-help' },
         context,
+        devBar,
         h('div', { class: 'ios-controls' }, input, modeSel),
         count, list,
         h('p', { class: 'muted small ios-note' }, 'Written for this app, not taken from Cisco documentation. Commands vary between IOS releases and models; type ? at the device\'s prompt to see exactly what it accepts.')));
@@ -156,6 +224,19 @@ export function iosHelpView(host: ExtensionHost, area: HTMLElement, opts: IosHel
         shownLive = m;
         labelCurrent();
         if (modeSel.value === CURRENT_MODE) render();
+      },
+      scanChanged: (next) => {
+        if (next?.key === scan?.key && next?.scannedAt === scan?.scannedAt) return;
+        scan = next;
+        describeScan();
+        render();
+      },
+      scanStatus: (text, busy, tone = '') => {
+        learnBtn.hidden = busy;
+        stopBtn.hidden = !busy;
+        forgetBtn.hidden = busy || !scan;
+        devStatus.className = `small ios-dev-status ${tone ? `rc-${tone}` : 'muted'}`;
+        devStatus.textContent = tr(text);
       },
     };
   }
