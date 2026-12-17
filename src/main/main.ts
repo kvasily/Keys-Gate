@@ -4,6 +4,7 @@ import { existsSync, mkdirSync, readFileSync, unlinkSync, writeFileSync } from '
 import { basename, dirname, isAbsolute, join, resolve } from 'node:path';
 import type { MenuAction } from '../shared/api';
 import type { GenerateKeyRequest, HostKeyDecision, SessionConfig, SessionTree } from '../shared/types';
+import { newSession } from '../shared/types';
 import { KnownHostsStore } from './knownHostsStore';
 import { SessionStore } from './sessionStore';
 import type { Connection, ConnectionHost } from './connection';
@@ -66,6 +67,9 @@ import { CardSession, findLibrary } from './pkcs11';
 import type { TftpConfig } from '../shared/api';
 import { LogonRunner } from '../shared/sessionTools';
 import { SecretVault, mapSecrets, type VaultFile } from './vault';
+import { PT_APP_ID, PairingStore, findPacketTracer, makePta, manifestXml, newKey } from './packetTracerPairing';
+import { packetTracerDevices } from './packetTracerConnection';
+import type { PtmpCredentials } from './ptmp';
 
 const APP_NAME = 'Key’s Gate';
 app.setName(APP_NAME);
@@ -153,6 +157,36 @@ function ask<T, P extends { requestId: string } = { requestId: string }>(owner: 
     pending.set(payload.requestId, resolve as (a: unknown) => void);
     owner.send(channel, payload);
   });
+}
+
+// ---------- Packet Tracer pairing ----------
+
+let ptPairing: PairingStore;
+
+function packetTracerCredentials(): PtmpCredentials | null {
+  const r = ptPairing?.load();
+  const key = r ? vault.decrypt(r.encryptedKey) : null;
+  return r && key ? { appId: r.appId, key, ptVersion: r.ptVersion } : null;
+}
+
+/** Makes (or remakes) the registration file for Packet Tracer and shows it in its folder. */
+async function pairPacketTracer(): Promise<{ ok: true; ptaPath: string; version: string } | { ok: false; error: string }> {
+  const install = findPacketTracer()[0];
+  if (!install) return { ok: false, error: 'Packet Tracer was not found on this computer. Install it from Cisco Networking Academy, then try again.' };
+  const old = ptPairing.load();
+  const key = (old && vault.decrypt(old.encryptedKey)) || newKey();
+  const encryptedKey = vault.encrypt(key);
+  if (!encryptedKey) return { ok: false, error: vault.locked ? 'Unlock your saved passwords first (Tools > Master Password).' : 'This system has no keychain available, so the pairing key cannot be saved securely.' };
+  const dir = join(app.getPath('userData'), 'packet-tracer');
+  mkdirSync(dir, { recursive: true });
+  const ptaPath = join(dir, 'KeysGate.pta');
+  try {
+    await makePta(install.meta, manifestXml({ appId: PT_APP_ID, key, ptVersion: install.version, appVersion: app.getVersion(), executable: process.execPath }), ptaPath);
+  } catch (e) {
+    return { ok: false, error: (e as Error).message };
+  }
+  ptPairing.save({ appId: PT_APP_ID, encryptedKey, ptaPath, ptVersion: install.version, pairedAt: new Date().toISOString() });
+  return { ok: true, ptaPath, version: install.version };
 }
 
 function decryptSecret(enc: string): string | null {
@@ -247,6 +281,7 @@ function hostFor(owner: WebContents): ConnectionHost {
     cachedPassphrase: (path) => passphrases.get(path) ?? vaultSecretForLink(sshKeyLink(path)),
     rememberPassphrase: (path, pass) => passphrases.set(path, pass),
     onPrintJob: (id, job) => printJob(owner, connections.get(id)?.session, job),
+    packetTracerCredentials: () => packetTracerCredentials(),
     onData: (id, data) => {
       const t = transfers.get(id);
       if (t) t.incoming(data);
@@ -700,6 +735,24 @@ function registerIpc(): void {
     if (knownKeyPaths.has(path)) shell.showItemInFolder(path);
   });
   ipcMain.handle('serial:list', () => listSerialPorts().catch(() => []));
+  ipcMain.handle('pt:status', () => {
+    const r = ptPairing.load();
+    const install = findPacketTracer()[0];
+    return { paired: !!r, ptaPath: r?.ptaPath ?? null, installed: install ? install.version || 'found' : null };
+  });
+  ipcMain.handle('pt:pair', () => pairPacketTracer());
+  ipcMain.handle('pt:show-pta', () => { const r = ptPairing.load(); if (r && existsSync(r.ptaPath)) shell.showItemInFolder(r.ptaPath); });
+  ipcMain.handle('pt:devices', async (e, host?: string, port?: number) => {
+    const cred = packetTracerCredentials();
+    if (!cred) return { ok: false, error: ptPairing.load() ? 'Unlock your saved passwords first (Tools > Master Password).' : 'Pair Key’s Gate with Packet Tracer first.', needsPairing: !ptPairing.load() };
+    try {
+      const session = newSession({ id: 'pt-list', protocol: 'packettracer', host: host || '127.0.0.1', port: port || 39000 });
+      return { ok: true, devices: await packetTracerDevices(session, hostFor(e.sender), cred) };
+    } catch (err) {
+      const m = (err as Error).message;
+      return { ok: false, error: /ECONNREFUSED/.test(m) ? 'Packet Tracer is not answering. Start it and open your network, then try again.' : m };
+    }
+  });
   ipcMain.handle('serial:find-baud', (e, path: string, settings: Partial<import('../shared/types').SerialOptions>) =>
     findBaudRate(String(path ?? ''), settings && typeof settings === 'object' ? settings : {}, {
       onTry: (baud, i, n) => { if (!e.sender.isDestroyed()) e.sender.send('serial:find-baud-try', baud, i, n); },
@@ -987,6 +1040,10 @@ function buildMenu(): void {
         { label: 'Lock Saved Passwords', click: act('lock-vault') },
         { label: 'Open SFTP Tab', accelerator: 'Alt+P', click: act('open-sftp') },
         { label: 'TFTP Server...', click: act('tftp-server') },
+        { label: 'Packet Tracer', submenu: [
+          { label: 'Open a Packet Tracer Device...', click: act('pt-devices') },
+          { label: 'Pair with Packet Tracer...', click: act('pt-pair') },
+        ] },
         { type: 'separator' },
         { label: 'Start or Stop Logging...', accelerator: 'Alt+L', click: act('toggle-logging') },
         { label: 'Pause or Resume Logging', click: act('pause-logging') },
@@ -1156,6 +1213,7 @@ const removedExtensions = new Set<string>();
 const pendingExtensions = new Map<string, ExtensionPackage>();
 
 function loadExtensions(): void {
+  ptPairing = new PairingStore(join(app.getPath('userData'), 'packet-tracer.json'));
   extensionStore = new ExtensionStore(join(app.getPath('userData'), 'extensions'));
   if (policy.disableExtensions) return;
   for (const pkg of extensionStore.list()) {

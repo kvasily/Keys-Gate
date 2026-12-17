@@ -36,6 +36,10 @@ const api: KgApi = {
   pwVaultFindLinked: (link) => ipcRenderer.invoke('pwvault:find-linked', link),
   onPwVaultChanged: (cb) => void ipcRenderer.on('pwvault:changed', (_e, status) => cb(status)),
   listSerialPorts: () => ipcRenderer.invoke('serial:list'),
+  ptStatus: () => ipcRenderer.invoke('pt:status'),
+  ptPair: () => ipcRenderer.invoke('pt:pair'),
+  ptShowPta: () => ipcRenderer.invoke('pt:show-pta'),
+  ptDevices: (host, port) => ipcRenderer.invoke('pt:devices', host, port),
   findBaudRate: async (path, settings, onTry) => {
     const listener = (_e: unknown, baud: number, i: number, n: number) => onTry?.(baud, i, n);
     ipcRenderer.on('serial:find-baud-try', listener);

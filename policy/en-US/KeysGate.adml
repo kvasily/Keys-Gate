@@ -27,7 +27,7 @@
       <string id="Kiosk">Start in kiosk mode</string>
       <string id="Kiosk_Help">The app starts locked down to connecting saved sessions, with session editing, settings, local shells and Quick Connect hidden.</string>
       <string id="AllowedProtocols">Allow only some protocols</string>
-      <string id="AllowedProtocols_Help">Only the listed protocols can connect. Separate names with commas: ssh2, telnet, rlogin, raw, serial, local, rdp, tn3270, ftp.</string>
+      <string id="AllowedProtocols_Help">Only the listed protocols can connect. Separate names with commas: ssh2, telnet, rlogin, raw, serial, local, rdp, tn3270, ftp, packettracer.</string>
     </stringTable>
     <presentationTable>
       <presentation id="AllowedProtocols">

@@ -18,7 +18,7 @@ export type MenuAction =
   | 'close-tab' | 'next-tab' | 'prev-tab' | 'reconnect' | 'duplicate-tab'
   | 'copy' | 'paste' | 'select-all' | 'clear-scrollback' | 'find'
   | 'zoom-in' | 'zoom-out' | 'zoom-reset' | 'about'
-  | 'key-manager' | 'open-sftp' | 'tftp-server' | 'print-screen' | 'print-selection' | 'toggle-screen-reader' | 'smart-card-keys' | 'toggle-132-columns' | 'search-web' | 'ssh-agent' | 'host-keys' | 'customize'
+  | 'key-manager' | 'open-sftp' | 'tftp-server' | 'pt-devices' | 'pt-pair' | 'print-screen' | 'print-selection' | 'toggle-screen-reader' | 'smart-card-keys' | 'toggle-132-columns' | 'search-web' | 'ssh-agent' | 'host-keys' | 'customize'
   | 'toggle-logging' | 'open-log-folder' | 'toggle-button-bar' | 'toggle-command-window' | 'keywords' | 'add-button'
   | 'appearance' | 'export-settings' | 'import-settings' | 'import-ssh-config' | 'run-script' | 'stop-script'
   | 'layout-tabs' | 'layout-tile-v' | 'layout-tile-h' | 'layout-grid' | 'layout-cycle'
@@ -101,6 +101,11 @@ export interface KgApi {
   onPwVaultChanged(cb: (status: PasswordVaultStatus) => void): void;
   listSerialPorts(): Promise<{ path: string; description: string }[]>;
   /** Tries the common speeds on a serial port to find the one the device talks at. */
+  /** Packet Tracer pairing state; installed is its version, or null when it isn't found. */
+  ptStatus(): Promise<{ paired: boolean; ptaPath: string | null; installed: string | null }>;
+  ptPair(): Promise<{ ok: true; ptaPath: string; version: string } | { ok: false; error: string }>;
+  ptShowPta(): Promise<void>;
+  ptDevices(host?: string, port?: number): Promise<{ ok: true; devices: { name: string; model: string; type: number }[] } | { ok: false; error: string; needsPairing?: boolean }>;
   findBaudRate(path: string, settings: Partial<import('./types').SerialOptions>, onTry?: (baudRate: number, index: number, total: number) => void): Promise<import('./baudDetect').BaudSearch>;
   listShells(): Promise<import('./types').ShellInfo[]>;
   lockStatus(): Promise<{ hasPassword: boolean; usesMaster: boolean }>;

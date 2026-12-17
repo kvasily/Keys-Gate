@@ -589,3 +589,15 @@ dialog.dlg-nudge { animation: dlg-nudge .3s ease; }
 .baud-find { white-space: nowrap; flex: none; }
 .baud-status:empty { display: none; }
 .baud-status { margin-top: 4px; }
+
+/* Tools > Packet Tracer */
+.pt-body { min-width: 440px; max-width: 560px; }
+.pt-steps { margin: 6px 0 10px 18px; padding: 0; line-height: 1.5; }
+.pt-path { display: block; margin: 6px 0; font-size: 11px; word-break: break-all; color: var(--muted, inherit); }
+.pt-path:empty { display: none; }
+.pt-devices { display: flex; flex-direction: column; gap: 2px; max-height: 50vh; overflow: auto; margin: 8px 0; border: 1px solid var(--border); border-radius: 4px; padding: 4px; }
+.pt-device { display: flex; align-items: baseline; gap: 8px; text-align: left; background: none; border: 0; border-radius: 3px; padding: 6px 8px; color: inherit; font: inherit; cursor: pointer; }
+.pt-device:hover, .pt-device:focus-visible { background: var(--accent-dim); outline: none; }
+.pt-name { font-weight: 600; min-width: 90px; }
+.pt-devices:empty { display: none; }
+.pt-body .error { color: var(--danger); }
