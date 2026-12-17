@@ -24,6 +24,8 @@ export interface PacketTracerPanelEvents {
   rename(device: PtDevice): Promise<void>;
   /** Devices renamed in Packet Tracer since the last read. */
   renamed(renames: PtRename[]): void;
+  /** Every successful read of the device list (for the session manager's Packet Tracer folder). */
+  listed(devices: PtDevice[]): void;
 }
 
 export class PacketTracerPanel {
@@ -79,13 +81,9 @@ export class PacketTracerPanel {
     }
   }
 
-  /**
-   * Reads the device list. In the background it only asks while it matters: the panel shows,
-   * a Packet Tracer tab is open, or the panel may still pop up by itself.
-   */
+  /** Reads the device list (in the background too, so the session manager's folder stays current). */
   async sync(loud = false): Promise<void> {
     if (this.busy) return;
-    if (!loud && !this.dock.isVisible(KEY) && this.dismissed && !this.events.tabs().length) return;
     this.busy = true;
     try {
       if (!loud && !(await api.ptStatus()).paired) return;
@@ -98,6 +96,7 @@ export class PacketTracerPanel {
       const renames = this.devices.length ? findRenames(this.devices, r.devices) : [];
       this.devices = r.devices;
       if (renames.length) this.events.renamed(renames);
+      this.events.listed(r.devices);
       if (this.dock.isVisible(KEY)) this.render();
       else if (!this.dismissed) {
         this.fresh = true;

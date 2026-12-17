@@ -10,7 +10,8 @@ import type { ConnectionHost } from '../src/main/connection';
 import { createConnection } from '../src/main/connectionFactory';
 import { Cursor, FrameReader, MSG, PtmpClient, T, authDigest, encodeFrame, keysToChars, versionField } from '../src/main/ptmp';
 import { LineRenderer, packetTracerDevices, packetTracerRename } from '../src/main/packetTracerConnection';
-import { cleanDeviceName, findRenames, groupDevices } from '../src/shared/packetTracer';
+import { PT_FOLDER_ID, cleanDeviceName, findRenames, groupDevices, syncPtFolder } from '../src/shared/packetTracer';
+import { emptyTree, findNode, listSessions, moveNode, addFolder } from '../src/shared/tree';
 import { PairingStore, findPacketTracer, manifestXml } from '../src/main/packetTracerPairing';
 import { newSession, type ConnectionStatus } from '../src/shared/types';
 
@@ -318,5 +319,47 @@ describe('device list helpers', () => {
     expect(cleanDeviceName('  Core 1\n')).toBe('Core 1');
     expect(cleanDeviceName('   ')).toBeNull();
     expect(cleanDeviceName('x'.repeat(65))).toBeNull();
+  });
+});
+
+describe('the Packet Tracer folder in the session manager', () => {
+  const dev = (name: string, type = 0, id = '') => ({ name, model: 'm', type, id });
+  let n = 0;
+  const make = (d: { name: string; id: string }) => newSession({ id: `s${++n}`, protocol: 'packettracer', name: d.name, host: '127.0.0.1', port: 39000, packetTracer: { device: d.name, id: d.id || undefined } });
+  const names = (tree: ReturnType<typeof emptyTree>) => {
+    const f = findNode(tree.root, PT_FOLDER_ID)?.node;
+    return f && f.type === 'folder' ? listSessions(f).map((s) => s.name) : null;
+  };
+
+  it('creates the folder with a session per device that has a command line', () => {
+    const tree = emptyTree();
+    expect(syncPtFolder(tree, [dev('R1', 0, 'a'), dev('SW1', 1, 'b'), dev('Cloud0', 40, 'c')], make)).toEqual({ changed: true, created: true });
+    expect(names(tree)).toEqual(['R1', 'SW1']);
+    expect(syncPtFolder(tree, [dev('R1', 0, 'a'), dev('SW1', 1, 'b')], make)).toEqual({ changed: false, created: false });
+  });
+
+  it('follows renames, adds new devices and drops gone ones, keeping session settings', () => {
+    const tree = emptyTree();
+    syncPtFolder(tree, [dev('R1', 0, 'a'), dev('SW1', 1, 'b')], make);
+    const r1 = listSessions(tree.root).find((s) => s.name === 'R1')!;
+    r1.description = 'my notes';
+    syncPtFolder(tree, [dev('Core', 0, 'a'), dev('PC0', 8, 'c')], make);
+    expect(names(tree)).toEqual(['Core', 'PC0']);
+    const core = listSessions(tree.root).find((s) => s.name === 'Core')!;
+    expect(core.id).toBe(r1.id);
+    expect(core.description).toBe('my notes');
+    expect(core.packetTracer).toEqual({ device: 'Core', id: 'a' });
+  });
+
+  it('leaves sessions the user moved elsewhere alone, and finds the folder after a rename', () => {
+    const tree = emptyTree();
+    syncPtFolder(tree, [dev('R1', 0, 'a')], make);
+    const mine = addFolder(tree, tree.root.id, 'f1', 'Mine');
+    moveNode(tree, listSessions(tree.root)[0].id, mine.id);
+    const folder = findNode(tree.root, PT_FOLDER_ID)!.node as { name: string };
+    folder.name = 'Lab devices';
+    syncPtFolder(tree, [dev('SW9', 1, 'z')], make);
+    expect(listSessions(mine).map((s) => s.name)).toEqual(['R1']);
+    expect(names(tree)).toEqual(['SW9']);
   });
 });
