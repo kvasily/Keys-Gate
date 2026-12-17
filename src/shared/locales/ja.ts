@@ -633,6 +633,7 @@ export const ja: Record<string, string> = {
   "No extensions installed. Install one from the Available list below, or from a .kgext file.": "拡張機能はインストールされていません。下の [利用可能] の一覧か、.kgext ファイルからインストールしてください。",
   "Extensions add optional features, such as help for configuring network equipment. They are not part of the app: install them from the Available list, or from a .kgext file.": "拡張機能は、ネットワーク機器の設定ヘルプなどの追加機能です。アプリには含まれていません。[利用可能] の一覧か、.kgext ファイルからインストールしてください。",
   "Available": "利用可能",
+  "Open Releases Page": "リリース ページを開く",
   "All available extensions are installed.": "利用できる拡張機能はすべてインストール済みです。",
   "Install Selected": "選択したものをインストール",
   "Not Now": "今はしない",

@@ -17,6 +17,7 @@ export function extensionsDialog(onLoad: (ext: InstalledExtension) => void): Pro
   // Extensions attached to the latest release, downloaded when the dialog opens.
   let available: StagedExtension[] | null = null;
   let availableError = '';
+  let installedVersions = new Map<string, string>();
   return modal<void>((done) => {
     const list = h('div', { class: 'ext-list' });
     const availableList = h('div', { class: 'ext-list ext-available' }, h('p', { class: 'muted small' }, 'Looking for extensions…'));
@@ -36,6 +37,7 @@ export function extensionsDialog(onLoad: (ext: InstalledExtension) => void): Pro
     const renderInstalled = async () => {
       const r = await api.listExtensions();
       blocked = r.blocked;
+      installedVersions = new Map(r.extensions.map((x) => [x.manifest.id, x.manifest.version]));
       addBtn.disabled = blocked;
       note.textContent = blocked ? tr('Extensions are turned off by your administrator.') : '';
       if (!r.extensions.length) {
@@ -108,18 +110,21 @@ export function extensionsDialog(onLoad: (ext: InstalledExtension) => void): Pro
     const renderAvailable = () => {
       if (blocked) { availableList.replaceChildren(h('p', { class: 'muted small' }, 'Turned off by your administrator')); return; }
       if (available === null) {
-        if (availableError) availableList.replaceChildren(h('p', { class: 'muted small' }, tr(availableError)));
+        if (availableError) availableList.replaceChildren(h('p', { class: 'small error' }, tr(availableError)));
         return;
       }
-      const shown = available.filter((s) => s.token && s.manifest && s.installed !== s.manifest.version);
+      // Every extension of the latest release is listed; the ones already installed say so.
+      const shown = available.filter((s) => s.token && s.manifest);
       if (!shown.length) {
-        availableList.replaceChildren(h('p', { class: 'muted small' }, available.length ? 'All available extensions are installed.' : 'No extensions are available right now.'));
+        availableList.replaceChildren(h('p', { class: 'muted small' }, 'No extensions are available right now.'));
         return;
       }
       availableList.replaceChildren(...shown.map((s) => {
         const m = s.manifest!;
-        const get = h('button', { class: 'btn primary' }, s.installed ? 'Update' : 'Install');
-        get.disabled = busy;
+        const have = installedVersions.get(m.id);
+        const current = have === m.version;
+        const get = h('button', { class: current ? 'btn' : 'btn primary' }, current ? 'Installed' : have ? 'Update' : 'Install');
+        get.disabled = busy || current;
         get.addEventListener('click', async () => {
           busy = true;
           get.disabled = true;
@@ -127,7 +132,6 @@ export function extensionsDialog(onLoad: (ext: InstalledExtension) => void): Pro
           const r = await api.installExtension(s.token!);
           busy = false;
           if (!r.ok) { say(`${m.name}: ${r.error}`, true); get.disabled = false; return; }
-          available = available!.filter((x) => x !== s);
           if (r.load) {
             const { extensions } = await api.listExtensions();
             const info = extensions.find((x) => x.manifest.id === r.manifest.id);
@@ -142,7 +146,7 @@ export function extensionsDialog(onLoad: (ext: InstalledExtension) => void): Pro
           h('div', {},
             h('div', { class: 'ext-name' }, h('span', { 'data-no-i18n': true }, m.name), ' ', h('span', { class: 'muted small', 'data-no-i18n': true }, m.version)),
             h('div', { class: 'small' }, m.description ? tr(m.description) : ''),
-            s.installed ? h('div', { class: 'muted small' }, `${tr('Update')} ${s.installed} → ${m.version}`) : null),
+            have && !current ? h('div', { class: 'muted small' }, `${tr('Update')} ${have} → ${m.version}`) : null),
           get);
       }));
     };
@@ -238,7 +242,7 @@ export function extensionsDialog(onLoad: (ext: InstalledExtension) => void): Pro
       h('div', { class: 'dlg-title' }, 'Extensions'),
       body,
       h('div', { class: 'dlg-foot' },
-        h('button', { class: 'btn', onclick: () => window.open(EXTENSIONS_URL) }, 'Get Extensions'),
+        h('button', { class: 'btn', onclick: () => window.open(EXTENSIONS_URL) }, 'Open Releases Page'),
         addBtn,
         installBtn,
         h('button', { class: 'btn', onclick: close }, 'Close')),
