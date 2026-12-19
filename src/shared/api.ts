@@ -24,7 +24,7 @@ export type MenuAction =
   | 'layout-tabs' | 'layout-tile-v' | 'layout-tile-h' | 'layout-grid' | 'layout-cycle'
   | TransferAction | 'ind-file' | 'cancel-transfer' | 'send-break' | 'transfer-options' | 'toggle-hex-view'
   | 'default-session' | 'bulk-edit' | 'command-manager' | 'command-picker' | 'active-sessions' | 'focus-connect-bar'
-  | 'quick-highlight' | 'clear-highlights' | 'lock-tab' | 'lock-all' | 'master-password' | 'lock-vault' | 'password-vault' | 'pause-logging' | 'record-script' | 'register-links' | 'search-help' | 'larp-mode' | 'larp-speed-slow' | 'larp-speed-normal' | 'larp-speed-fast' | 'pgp-keys' | 'extensions' | 'welcome-tour';
+  | 'quick-highlight' | 'clear-highlights' | 'lock-tab' | 'lock-all' | 'lock-app' | 'app-lock' | 'master-password' | 'lock-vault' | 'password-vault' | 'pause-logging' | 'record-script' | 'register-links' | 'search-help' | 'larp-mode' | 'larp-speed-slow' | 'larp-speed-normal' | 'larp-speed-fast' | 'pgp-keys' | 'extensions' | 'welcome-tour';
 
 export type TransferAction =
   | 'zmodem-send' | 'xmodem-send' | 'xmodem-1k-send' | 'ymodem-send'
@@ -114,6 +114,8 @@ export interface KgApi {
   listShells(): Promise<import('./types').ShellInfo[]>;
   lockStatus(): Promise<{ hasPassword: boolean; usesMaster: boolean }>;
   setLockPassword(password: string): Promise<Result<void>>;
+  /** Changes the lock password, or removes it when `next` is null. `current` is needed when one is set. */
+  changeLockPassword(current: string | null, next: string | null): Promise<Result<void>>;
   /** waitMs: too many wrong tries; wait before the next one. */
   verifyLock(password: string): Promise<{ ok: boolean; waitMs?: number }>;
   checkUpdates(quiet: boolean): Promise<void>;
@@ -256,6 +258,8 @@ export interface KgApi {
   onHostKeyPrompt(cb: (p: HostKeyPrompt) => void): void;
   onCredentialPrompt(cb: (p: CredentialPrompt) => void): void;
   onMenu(cb: (action: MenuAction) => void): void;
+  /** The computer's screen locked or it went to sleep, and the app should lock (if set up to). */
+  onAutoLock(cb: () => void): void;
   /** A custom menu item that sends text or runs a script was chosen. */
   onCustomMenu(cb: (item: import('./customMenu').CustomMenuItem) => void): void;
   /** The admin policy in effect, where it came from, and whether kiosk mode is on. */

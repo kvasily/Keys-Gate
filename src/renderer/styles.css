@@ -174,10 +174,10 @@ dialog:has(.dlg-tabs) { max-width: 700px; }
 .form-grid label { color: var(--muted); }
 .form-grid .row { display: contents; }
 .form-grid .full { grid-column: 1 / -1; }
-.form-grid input[type='text'], .form-grid input[type='number'], .form-grid input[type='password'], .form-grid select, .form-grid textarea {
+.form-grid input[type='text'], .form-grid input[type='number'], .form-grid input[type='password'], .form-grid select, .form-grid textarea, .app-lock-form input {
   width: 100%; padding: 5px 8px; background: var(--bg); color: var(--text); border: 1px solid var(--border); border-radius: 4px; font: inherit;
 }
-.form-grid input:focus, .form-grid select:focus, .form-grid textarea:focus { outline: 1px solid var(--accent); }
+.form-grid input:focus, .form-grid select:focus, .form-grid textarea:focus, .app-lock-form input:focus { outline: 1px solid var(--accent); }
 .inline { display: flex; gap: 6px; align-items: center; }
 .inline input[type='text'] { flex: 1; }
 .auth-list { display: flex; flex-direction: column; gap: 4px; }
@@ -389,6 +389,11 @@ dialog:has(.be-body), dialog:has(.cm-table), dialog:has(.as-table) { max-width: 
 .tab .tab-lock { width: 12px; height: 12px; flex: none; stroke: var(--muted); fill: none; stroke-width: 2; }
 .lock-box svg { width: 28px; height: 28px; stroke: var(--muted); fill: none; stroke-width: 1.6; stroke-linejoin: round; }
 .tab.locked .title { color: var(--muted); }
+/* The app lock covers the whole window, above any open dialog. */
+dialog.app-lock[open] { max-width: none; max-height: none; width: 100vw; height: 100vh; margin: 0; border: none; border-radius: 0; box-shadow: none; background: var(--bg); display: flex; align-items: center; justify-content: center; }
+dialog.app-lock::backdrop { background: var(--bg); }
+.app-lock-form { display: flex; align-items: center; gap: 8px; margin-top: 6px; }
+.app-lock-form input { width: 220px; }
 
 /* TFTP server log */
 .tftp-log { height: 180px; overflow: auto; font-family: ui-monospace, Consolas, monospace; font-size: 12px; border: 1px solid var(--border); border-radius: 4px; padding: 6px; background: var(--bg); }

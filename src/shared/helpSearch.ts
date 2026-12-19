@@ -70,6 +70,8 @@ export const HELP_TOPICS: HelpTopic[] = [
     body: 'Choose the protocol on a session\'s Connection page: SSH2, Telnet, RLogin, Raw TCP, Serial, Local shell, Remote Desktop, TN3270 or FTP.' },
   { id: 'master-password', title: 'Master password and locking', keywords: 'master password lock tabs security protect saved passwords',
     body: 'A master password protects saved passwords with a password of your own. Lock a tab or all tabs to stop typing into them until you unlock them.', action: 'master-password' },
+  { id: 'app-lock', title: 'App lock', keywords: 'lock app password startup idle sleep away protect screen',
+    body: 'Lock Key’s Gate with a password when you step away or at startup. Open sessions stay connected. Set it up in Tools > App Lock; File > Lock Key’s Gate locks now.', action: 'app-lock' },
   { id: 'import', title: 'Import and export settings', keywords: 'import export backup migrate openssh config move computer',
     body: 'Export saves your sessions and settings to a file without passwords. Import reads such a file, or your OpenSSH config, on another computer.', action: 'export-settings' },
   { id: 'cli', title: 'Command line', keywords: 'cli command line terminal headless batch exec keysgate',

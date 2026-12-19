@@ -1,7 +1,7 @@
-// The password that unlocks locked tabs when no master password is set. Only a salted scrypt
+// The password that unlocks the locked app and locked tabs when no master password is set. Only a salted scrypt
 // hash is stored. Electron-free.
 import { randomBytes, scryptSync, timingSafeEqual } from 'node:crypto';
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 
 interface LockFile { version: 1; salt: string; N: number; hash: string }
 
@@ -30,6 +30,25 @@ export class LockPassword {
     const salt = randomBytes(16);
     this.data = { version: 1, salt: salt.toString('base64'), N: this.N, hash: this.derive(password, salt, this.N).toString('base64') };
     if (this.path) writeFileSync(this.path, JSON.stringify(this.data), { mode: 0o600 });
+  }
+
+  /** Forgets the password (the file is deleted). */
+  clear(): void {
+    this.data = null;
+    if (this.path) rmSync(this.path, { force: true });
+  }
+
+  /**
+   * Changes the password (or removes it when `next` is null). The current one must be given
+   * when one is set; wrong guesses count towards the same slow-down as unlocking.
+   */
+  change(current: string | null, next: string | null): void {
+    if (this.data) {
+      const r = this.verify(current ?? '');
+      if (!r.ok) throw new Error(r.waitMs ? `Too many wrong tries. Wait ${Math.ceil(r.waitMs / 1000)} seconds.` : 'The current password is not right.');
+    }
+    if (next === null) this.clear();
+    else this.set(next);
   }
 
   /**
