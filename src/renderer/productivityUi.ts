@@ -491,6 +491,7 @@ export class ProductivityUi {
       const right = sel([['paste-or-copy', 'Copy if text is selected, otherwise paste'], ['menu', 'Show a menu'], ['paste', 'Always paste']], b.rightClick);
       const middle = check(b.middleClickPaste);
       const confirmPaste = check(b.confirmMultilinePaste);
+      const longPaste = h('input', { type: 'number', min: 0, step: 100, value: b.pasteConfirmChars, class: 'paste-delay', 'aria-label': 'Characters' }) as HTMLInputElement;
       const hostPrint = check(b.hostPrinting);
       const reader = check(b.screenReader);
       const colSwitch = check(b.hostColumnSwitch);
@@ -511,7 +512,9 @@ export class ProductivityUi {
         autoLock: Number(autoLock.value),
         b: {
           altSendsMeta: alt.checked, copyOnSelect: copySel.checked, rightClick: right.value as TerminalBehavior['rightClick'],
-          middleClickPaste: middle.checked, confirmMultilinePaste: confirmPaste.checked, wordSeparators: words.value, hostPrinting: hostPrint.checked, screenReader: reader.checked,
+          middleClickPaste: middle.checked, confirmMultilinePaste: confirmPaste.checked,
+          pasteConfirmChars: Math.max(0, Math.floor(Number(longPaste.value) || 0)), pasteLineDelay: b.pasteLineDelay, pasteCharDelay: b.pasteCharDelay, pasteSlowly: b.pasteSlowly,
+          wordSeparators: words.value, hostPrinting: hostPrint.checked, screenReader: reader.checked,
           hostColumnSwitch: colSwitch.checked, webSearchUrl: webSearchLink(search.value, 'x') ? search.value.trim() : DEFAULT_WEB_SEARCH,
           bell: bell.value as TerminalBehavior['bell'], cursorStyle: cursor.value as TerminalBehavior['cursorStyle'], cursorBlink: blink.checked,
         },
@@ -523,7 +526,9 @@ export class ProductivityUi {
           ...row('Selection', copySel, 'Copy text as soon as it is selected'),
           ...row('Right click', right),
           ...row('Middle click', middle, 'Paste'),
-          ...row('Paste safety', confirmPaste, 'Ask before pasting more than one line'),
+          ...row('Paste safety', confirmPaste, 'Show the text first when pasting more than one line'),
+          h('span', {}), h('div', { class: 'inline' }, h('span', {}, 'or at least'), longPaste, h('span', {}, 'characters (0 = only for several lines)')),
+          h('span', {}), h('span', { class: 'muted small' }, 'The preview can send the text slowly, a line at a time. Right-click the terminal > Paste Slowly opens it for any paste.'),
           ...row('Screen reader', reader, 'Let screen readers (NVDA, JAWS, VoiceOver, Orca) read terminal output'),
           ...row('Host printing', hostPrint, 'Let the remote host print (opens the print dialog for each job)'),
           ...row('132 columns', colSwitch, 'Let the host switch between 80 and 132 columns; the text gets smaller if 132 don\'t fit'),
@@ -550,6 +555,14 @@ export class ProductivityUi {
     this.settings.checkUpdates = result.updates;
     this.settings.trayIcon = result.tray;
     this.settings.autoLockMinutes = result.autoLock;
+    await this.save();
+    this.onBehaviorChange();
+  }
+
+  /** Saves a few behaviour settings chosen outside Terminal Options (the paste preview's pauses). */
+  async patchBehavior(patch: Partial<TerminalBehavior>): Promise<void> {
+    if (!this.settings) return;
+    this.settings.behavior = { ...this.behavior, ...patch };
     await this.save();
     this.onBehaviorChange();
   }

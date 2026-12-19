@@ -16,7 +16,7 @@ import { PacketTracerPanel } from './packetTracerPanel';
 import type { PtDevice, PtRename } from '../shared/packetTracer';
 import { startOptionHelp } from './optionHelp';
 import { resolveLanguage } from '../shared/i18n';
-import { groupColor, resolveTargets, stripSecrets, workspaceSession, type WorkspaceTab } from '../shared/terminalPrefs';
+import { groupColor, resolveTargets, stripSecrets, workspaceSession, type TerminalBehavior, type WorkspaceTab } from '../shared/terminalPrefs';
 import { workspaceDialog } from './workspaceUi';
 import { activeSessionsDialog, bulkEditDialog, commandManagerDialog, commandPicker, formatDuration, type ActiveSessionAction, type ActiveSessionRow } from './sessionToolsUi';
 import { setTftpIndicator, tftpDialog } from './tftpUi';
@@ -167,6 +167,9 @@ function terminalMenu(t: TerminalTab, e: MouseEvent): void {
   popupMenu(e, [
     { label: 'Copy', disabled: !t.term.hasSelection(), run: () => void t.copy() },
     { label: 'Paste', run: () => void t.paste() },
+    t.sendingSlowly
+      ? { label: 'Stop Sending', run: () => t.stopSlowSend() }
+      : { label: 'Paste Slowly...', disabled: t.status !== 'connected', run: () => void t.paste(true) },
     { label: 'Select All', run: () => t.term.selectAll() },
     'sep',
     { label: 'Search the Web', disabled: !t.term.hasSelection(), run: () => void t.searchWeb() },
@@ -195,6 +198,7 @@ const tabEvents = {
   onActivate: (t: Tab) => activate(t),
   onClose: (t: Tab) => closeTab(t),
   onScreen: (t: TerminalTab) => { if (t === active) extensions.terminalChanged(t); },
+  onBehaviorPatch: (patch: Partial<TerminalBehavior>) => void productivity.patchBehavior(patch),
   onChange: (t: Tab) => {
     if (t.connectionId) byConnection.set(t.connectionId, t);
     if (t === active) updateStatusBar();
@@ -887,6 +891,7 @@ async function runAction(action: MenuAction): Promise<void> {
     case 'prev-tab': return cycle(-1);
     case 'copy': return termTab()?.copy();
     case 'paste': return termTab()?.paste();
+    case 'paste-slowly': { const t = termTab(); return t?.sendingSlowly ? t.stopSlowSend() : t?.paste(true); }
     case 'select-all': return termTab()?.term.selectAll();
     case 'clear-scrollback': return termTab()?.term.clear();
     case 'find': return openFind();
@@ -1103,7 +1108,7 @@ async function runAction(action: MenuAction): Promise<void> {
       const p = await api.policy();
       const rules = POLICY_KEYS.filter(({ key }) => p.policy[key]).map(({ key, label }) => key === 'allowedProtocols' ? `${label}: ${p.policy.allowedProtocols!.join(', ')}` : label);
       const managed = rules.length ? `\n\nSet by your administrator (${p.sources.join(', ')}):\n- ${rules.join('\n- ')}` : '';
-      return alertDialog(`About ${info.name}`, `${info.name} ${info.version}. A free, open-source SSH and terminal client. Released under the MIT license.\n\nSettings folder${where}: ${data.dir}${p.kiosk ? '\n\nKiosk mode is on.' : ''}${managed}`);
+      return alertDialog(`About ${info.name}`, `${info.name} ${info.version}. A free, source-available SSH and terminal client. Released under the MIT license with the Commons Clause: it may not be sold.\n\nSettings folder${where}: ${data.dir}${p.kiosk ? '\n\nKiosk mode is on.' : ''}${managed}`);
     }
   }
 }

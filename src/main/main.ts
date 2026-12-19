@@ -1034,6 +1034,7 @@ function buildMenu(): void {
       submenu: [
         { label: 'Copy', accelerator: 'CmdOrCtrl+Shift+C', click: act('copy') },
         { label: 'Paste', accelerator: 'CmdOrCtrl+Shift+V', click: act('paste') },
+        { label: 'Paste Slowly...', click: act('paste-slowly') },
         { label: 'Select All', accelerator: 'CmdOrCtrl+Shift+A', click: act('select-all') },
         { label: 'Find...', accelerator: 'CmdOrCtrl+Shift+F', click: act('find') },
         { label: 'Highlight a Word...', accelerator: 'CmdOrCtrl+Shift+K', click: act('quick-highlight') },
