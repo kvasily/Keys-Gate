@@ -120,17 +120,6 @@ export class TabLocker {
   }
 }
 
-/** Locks every tab after `minutes` without keyboard or mouse use. */
-export function watchIdle(minutes: () => number, lock: () => void): void {
-  let last = Date.now();
-  const touch = () => { last = Date.now(); };
-  for (const ev of ['keydown', 'mousedown', 'wheel', 'mousemove']) window.addEventListener(ev, touch, { capture: true, passive: true });
-  setInterval(() => {
-    const m = minutes();
-    if (m > 0 && Date.now() - last > m * 60000) { touch(); lock(); }
-  }, 15000);
-}
-
 export async function explainNoTabs(): Promise<void> {
   await alertDialog('Lock', 'There are no tabs to lock.');
 }

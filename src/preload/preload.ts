@@ -50,6 +50,7 @@ const api: KgApi = {
   listShells: () => ipcRenderer.invoke('shell:list'),
   lockStatus: () => ipcRenderer.invoke('lock:status'),
   setLockPassword: (password) => ipcRenderer.invoke('lock:set', password),
+  changeLockPassword: (current, next) => ipcRenderer.invoke('lock:change', current, next),
   verifyLock: (password) => ipcRenderer.invoke('lock:verify', password),
   checkUpdates: (quiet) => ipcRenderer.invoke('updates:check', quiet),
   printText: (title, pages) => ipcRenderer.invoke('print:text', title, pages),
@@ -157,6 +158,7 @@ const api: KgApi = {
   onLaunch: (cb) => void ipcRenderer.on('launch', (_e, p) => cb(p)),
   registerLinkHandler: () => ipcRenderer.invoke('links:register'),
   onMenu: (cb) => void ipcRenderer.on('menu', (_e, action) => cb(action)),
+  onAutoLock: (cb) => void ipcRenderer.on('app:auto-lock', () => cb()),
   listExtensions: () => ipcRenderer.invoke('ext:list'),
   pickExtension: () => ipcRenderer.invoke('ext:pick'),
   stageExtension: (file, text) => ipcRenderer.invoke('ext:stage', file, text),
@@ -167,6 +169,9 @@ const api: KgApi = {
   onExtensionCommand: (cb) => void ipcRenderer.on('ext-command', (_e, key) => cb(key)),
   onExtensionUpdates: (cb) => void ipcRenderer.on('ext:offer-updates', (_e, id, offer) => {
     void Promise.resolve(cb(offer)).catch(() => []).then((ids) => ipcRenderer.invoke('ext:offer-reply', id, ids));
+  }),
+  onUpdateOffer: (cb) => void ipcRenderer.on('updates:offer', (_e, id, offer) => {
+    void Promise.resolve(cb(offer)).catch(() => false).then((yes) => ipcRenderer.invoke('updates:offer-reply', id, yes === true));
   }),
 };
 

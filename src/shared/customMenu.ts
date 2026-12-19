@@ -46,7 +46,7 @@ export const KIOSK_ACTIONS = new Set<MenuAction>([
   'toggle-session-manager', 'connect-selected', 'close-tab', 'next-tab', 'prev-tab', 'reconnect',
   'copy', 'paste', 'paste-slowly', 'select-all', 'clear-scrollback', 'find', 'zoom-in', 'zoom-out', 'zoom-reset', 'about', 'search-help',
   'print-screen', 'print-selection', 'toggle-screen-reader', 'send-break', 'quick-highlight', 'clear-highlights',
-  'lock-tab', 'lock-all', 'layout-tabs', 'layout-tile-v', 'layout-tile-h', 'layout-grid', 'layout-cycle',
+  'lock-tab', 'lock-all', 'lock-app', 'layout-tabs', 'layout-tile-v', 'layout-tile-h', 'layout-grid', 'layout-cycle',
 ]);
 
 const ACCEL = /^((CmdOrCtrl|CommandOrControl|Ctrl|Control|Alt|Option|Shift|Super|Meta|Cmd|Command)\+)*([A-Z0-9]|F([1-9]|1[0-9]|2[0-4])|Plus|Space|Tab|Enter|Up|Down|Left|Right|Home|End|PageUp|PageDown|Insert|Delete|[`\-=[\];',./\\])$/i;
@@ -96,7 +96,7 @@ export const ACTION_CHOICES: [MenuAction, string][] = [
   ['reconnect', 'Reconnect'], ['close-tab', 'Close tab'], ['duplicate-tab', 'Clone tab'], ['open-sftp', 'Open SFTP tab'],
   ['toggle-logging', 'Start or stop logging'], ['run-script', 'Run script...'], ['stop-script', 'Stop script'],
   ['command-picker', 'Send saved command...'], ['send-break', 'Send break'], ['ind-file', 'Mainframe file transfer (IND$FILE)...'], ['clear-scrollback', 'Clear scrollback'],
-  ['print-screen', 'Print screen'], ['find', 'Find'], ['lock-all', 'Lock all tabs'], ['layout-cycle', 'Next layout'],
+  ['print-screen', 'Print screen'], ['find', 'Find'], ['lock-all', 'Lock all tabs'], ['lock-app', 'Lock Key’s Gate'], ['layout-cycle', 'Next layout'],
   ['key-manager', 'Key Manager'], ['ssh-agent', 'SSH Agent'], ['host-keys', 'Trusted Host Keys'], ['active-sessions', 'Active sessions'],
   ['toggle-button-bar', 'Show or hide the button bar'], ['toggle-command-window', 'Show or hide the command window'],
 ];

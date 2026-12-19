@@ -1,4 +1,4 @@
-import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, net, protocol, safeStorage, shell, type MenuItemConstructorOptions, type WebContents } from 'electron';
+import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, net, powerMonitor, protocol, safeStorage, shell, type MenuItemConstructorOptions, type WebContents } from 'electron';
 import { randomUUID } from 'node:crypto';
 import { existsSync, mkdirSync, readdirSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs';
 import { basename, dirname, isAbsolute, join, resolve } from 'node:path';
@@ -44,7 +44,7 @@ import { SessionLogger } from './sessionLogger';
 import { ScriptRun } from './scriptRunner';
 import { sshCatalog } from './sshCatalog';
 import { LockPassword } from './lockPassword';
-import { checkForUpdates, type ExtensionStepResult } from './updater';
+import { checkForUpdates, installerUpdateChoice, type ExtensionStepResult, type UpdateOffer } from './updater';
 import { findExtensionUpdates, releaseExtensionFiles } from './extensionUpdates';
 import { chooseDataDir } from '../shared/portable';
 import { cleanMenuLabel, type HelpCommand } from '../shared/helpSearch';
@@ -614,9 +614,13 @@ function registerIpc(): void {
   ipcMain.handle('links:register', () => registerLinkHandler());
   ipcMain.handle('lock:status', () => ({ hasPassword: vault.hasMaster || lockPassword.isSet, usesMaster: vault.hasMaster }));
   ipcMain.handle('lock:set', (_e, password: string) => wrap(() => {
-    if (vault.hasMaster) throw new Error('Tabs unlock with your master password.');
+    if (vault.hasMaster) throw new Error('Key’s Gate unlocks with your master password.');
     if (lockPassword.isSet) throw new Error('A lock password is already set.');
     lockPassword.set(password);
+  }));
+  ipcMain.handle('lock:change', (_e, current: string | null, next: string | null) => wrap(() => {
+    if (vault.hasMaster) throw new Error('Key’s Gate unlocks with your master password.');
+    lockPassword.change(current, next);
   }));
   ipcMain.handle('lock:verify', (_e, password: string) => lockPassword.verify(password, vault.hasMaster ? (p) => vault.verify(p) : undefined));
   ipcMain.handle('print:text', (e, title: string, pages: string[]) => wrap(() => printText(BrowserWindow.fromWebContents(e.sender), title, pages)));
@@ -651,7 +655,12 @@ function registerIpc(): void {
     const r = win ? await dialog.showOpenDialog(win, opts) : await dialog.showOpenDialog(opts);
     return r.canceled ? null : r.filePaths[0] ?? null;
   });
-  ipcMain.handle('updates:check', (e, quiet: boolean) => policy.disableUpdateCheck ? undefined : checkForUpdates(BrowserWindow.fromWebContents(e.sender), { quiet, portable: isPortable, extensions: (appOffered) => offerExtensionUpdates(BrowserWindow.fromWebContents(e.sender), appOffered) }));
+  ipcMain.handle('updates:check', (e, quiet: boolean) => policy.disableUpdateCheck ? undefined : checkForUpdates(BrowserWindow.fromWebContents(e.sender), { quiet, portable: isPortable, extensions: (appOffered) => offerExtensionUpdates(BrowserWindow.fromWebContents(e.sender), appOffered), offer: windowUpdateOffer(BrowserWindow.fromWebContents(e.sender)) }));
+  ipcMain.handle('updates:offer-reply', (_e, id: string, yes: unknown) => {
+    const done = updateOffers.get(String(id));
+    updateOffers.delete(String(id));
+    done?.(yes === true);
+  });
   ipcMain.handle('app:data-dir', () => ({ dir: app.getPath('userData'), reason: dataDirChoice?.reason ?? 'default', logs: logDir() }));
   ipcMain.handle('vault:status', () => ({ hasMaster: vault.hasMaster, locked: vault.locked, keychain: safeStorage.isEncryptionAvailable() }));
   ipcMain.handle('vault:unlock', (_e, password: string) => vault.unlock(password));
@@ -731,6 +740,13 @@ function registerIpc(): void {
     saveSettings: (next) => settings.save({ ...settings.load(), passwordVault: next }),
     documentsDir: () => app.getPath('documents'),
   });
+  // Lock the whole app when the computer's screen locks or it goes to sleep, if the user chose that.
+  const lockAppOnSleep = () => {
+    if (!settings.load().appLockOnSleep) return;
+    for (const w of BrowserWindow.getAllWindows()) w.webContents.send('app:auto-lock');
+  };
+  powerMonitor.on('lock-screen', lockAppOnSleep);
+  powerMonitor.on('suspend', lockAppOnSleep);
   registerPgpIpc(() => pgpKeyring, () => vault.locked, (fp) => vaultSecretForLink(pgpKeyLink(fp)));
   registerAgentIpc(agent, {
     agentSettings: () => settings.load().agent,
@@ -1014,6 +1030,7 @@ function buildMenu(): void {
         { label: 'Import Sessions and Settings...', click: act('import-settings') },
         { label: 'Export Sessions and Settings...', click: act('export-settings') },
         { type: 'separator' },
+        { label: 'Lock Key’s Gate', accelerator: 'CmdOrCtrl+Alt+Shift+L', click: act('lock-app') },
         { label: 'Lock Tab', click: act('lock-tab') },
         { label: 'Lock All Tabs', accelerator: 'CmdOrCtrl+Alt+L', click: act('lock-all') },
         { type: 'separator' },
@@ -1075,6 +1092,7 @@ function buildMenu(): void {
         { label: 'Default Session...', click: act('default-session') },
         { label: 'Edit Several Sessions...', click: act('bulk-edit') },
         { label: 'Forget Cached Key Passphrases', click: act('forget-passphrases') },
+        { label: 'App Lock...', click: act('app-lock') },
         { label: 'Master Password...', click: act('master-password') },
         { label: 'Lock Saved Passwords', click: act('lock-vault') },
         { label: 'Open SFTP Tab', accelerator: 'Alt+P', click: act('open-sftp') },
@@ -1147,7 +1165,7 @@ function buildMenu(): void {
         { label: 'Welcome Tour', click: act('welcome-tour') },
         { type: 'separator' },
         { label: 'Project Website', click: () => shell.openExternal('https://github.com/kvasily/Keys-Gate') },
-        ...(policy.disableUpdateCheck ? [] : [{ label: 'Check for Updates...', click: () => { const w = BrowserWindow.getFocusedWindow(); void checkForUpdates(w, { quiet: false, portable: isPortable, extensions: (appOffered) => offerExtensionUpdates(w, appOffered) }); } }]),
+        ...(policy.disableUpdateCheck ? [] : [{ label: 'Check for Updates...', click: () => { const w = BrowserWindow.getFocusedWindow(); void checkForUpdates(w, { quiet: false, portable: isPortable, extensions: (appOffered) => offerExtensionUpdates(w, appOffered), offer: windowUpdateOffer(w) }); } }]),
         { label: 'Open Settings Folder', click: () => void shell.openPath(app.getPath('userData')) },
         { label: `About ${APP_NAME}`, click: act('about') },
       ],
@@ -1317,6 +1335,31 @@ function addExtensionMenus(template: MenuItemConstructorOptions[]): void {
       template.splice(helpAt < 0 ? template.length : helpAt, 0, { label: pkg.manifest.menuLabel ?? pkg.manifest.name, submenu: own });
     }
   }
+}
+
+// ---------- the new-version question, asked in the window ----------
+
+/** Update questions waiting for the window's Yes or No. */
+const updateOffers = new Map<string, (yes: boolean) => void>();
+
+/** Asks in the window (No bottom left, Yes bottom right); undefined without a window, so a plain dialog asks instead. */
+function windowUpdateOffer(win: BrowserWindow | null): UpdateOffer | undefined {
+  if (!win || win.isDestroyed()) return undefined;
+  return (current, next) => new Promise<boolean>((resolve) => {
+    const id = randomUUID();
+    const closed = () => { updateOffers.delete(id); resolve(false); };
+    win.once('closed', closed);
+    updateOffers.set(id, (yes) => { win.removeListener('closed', closed); resolve(yes); });
+    win.webContents.send('updates:offer', id, { current, next });
+  });
+}
+
+/** The first start after the Windows installer: take its "check for updates" choice. */
+function applyInstallerUpdateChoice(): void {
+  const s = settings.load();
+  if (s.checkUpdates !== undefined) return;
+  const choice = installerUpdateChoice();
+  if (choice !== undefined) settings.save({ ...s, checkUpdates: choice });
 }
 
 // ---------- extension updates (offered by Check for Updates) ----------
@@ -1639,6 +1682,7 @@ app.whenReady().then(() => {
   }
   if (!primaryInstance) return;
   openStores();
+  try { applyInstallerUpdateChoice(); } catch { /* asked in the window instead */ }
   loadExtensions();
   registerIpc();
   buildMenu();

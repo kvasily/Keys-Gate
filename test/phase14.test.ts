@@ -8,6 +8,8 @@ import { Server } from 'ssh2';
 import { afterEach, describe, expect, it } from 'vitest';
 import { serveSftp } from '../scripts/lib/fs-sftp.mjs';
 import { LockPassword } from '../src/main/lockPassword';
+import { AUTO_LOCK_CHOICES, checkAppLockForm } from '../src/shared/productivity';
+import { hasTranslation } from '../src/shared/i18n';
 import { ScriptRun } from '../src/main/scriptRunner';
 import { runSftpOp, type ScriptSftpOp } from '../src/main/scriptSftp';
 import { SshConnection, type ConnectionHost } from '../src/main/sshConnection';
@@ -127,5 +129,58 @@ describe('kg.sftp', () => {
     expect(readFileSync(join(local, 'app.conf'), 'utf8')).toBe('port=22\n');
     expect(readFileSync(join(root, 'backup', 'renamed.txt'), 'utf8')).toBe('hello server');
     expect(existsSync(join(root, 'etc'))).toBe(false);
+  });
+});
+
+describe('app lock', () => {
+  it('changes and removes the lock password only with the current one', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'kg-applock-'));
+    const file = join(dir, 'lock.json');
+    const lp = new LockPassword(file, 1 << 10);
+    lp.change(null, 'first pw'); // nothing set yet: no current password needed
+    expect(() => lp.change('wrong', 'second pw')).toThrow(/not right/);
+    lp.change('first pw', 'second pw');
+    expect(new LockPassword(file, 1 << 10).verify('second pw').ok).toBe(true);
+    expect(() => lp.change('first pw', null)).toThrow(/not right/);
+    lp.change('second pw', null);
+    expect(lp.isSet).toBe(false);
+    expect(existsSync(file)).toBe(false);
+    expect(new LockPassword(file, 1 << 10).isSet).toBe(false);
+  });
+
+  it('checks the App Lock form', () => {
+    const options = { onStart: false, onSleep: false, autoLockMinutes: 0 };
+    expect(checkAppLockForm({ hasPassword: false, next: '', again: '', options })).toBeNull();
+    expect(checkAppLockForm({ hasPassword: false, next: '', again: '', options: { ...options, onStart: true } })).toMatch(/password first/);
+    expect(checkAppLockForm({ hasPassword: false, next: '', again: '', options: { ...options, autoLockMinutes: 5 } })).toMatch(/password first/);
+    expect(checkAppLockForm({ hasPassword: true, next: '', again: '', options: { ...options, onSleep: true } })).toBeNull();
+    expect(checkAppLockForm({ hasPassword: false, next: 'abc', again: 'abc', options })).toMatch(/4 characters/);
+    expect(checkAppLockForm({ hasPassword: false, next: 'abcd', again: 'abce', options })).toMatch(/different/);
+    expect(checkAppLockForm({ hasPassword: false, next: 'abcd', again: 'abcd', options: { ...options, onStart: true } })).toBeNull();
+  });
+
+  it('holds everything back until unlocked and is offered on first run', () => {
+    const renderer = readFileSync(join(__dirname, '../src/renderer/renderer.ts'), 'utf8');
+    const appLock = readFileSync(join(__dirname, '../src/renderer/appLock.ts'), 'utf8');
+    // Menu commands, launches and other dialogs wait for the unlock.
+    expect(renderer).toMatch(/async function run\(action: MenuAction\): Promise<void> \{\r?\n  if \(isAppLocked\(\)\) return;/);
+    expect(renderer).toContain('await whenUnlocked();');
+    expect(appLock).toContain('setDialogGate(whenUnlocked);');
+    // The start-up lock comes before the master password prompt, restored tabs and the first-run offers.
+    const start = renderer.indexOf('await lockAtStart(productivity);');
+    expect(start).toBeGreaterThan(0);
+    expect(start).toBeLessThan(renderer.indexOf('if (!(await unlockPrompt()))'));
+    expect(renderer.indexOf('firstRunAppLockDialog(productivity)')).toBeLessThan(renderer.indexOf('firstRunExtensionsDialog(onExtensionInstalled)'));
+    // Escape does not close the lock screen.
+    expect(appLock).toContain('d.oncancel = (e) => e.preventDefault();');
+  });
+
+  it('has its text in Japanese', () => {
+    const appLock = readFileSync(join(__dirname, '../src/renderer/appLock.ts'), 'utf8');
+    const texts = [...appLock.matchAll(/(?:h\('[a-z]+', \{[^}]*\}, |tr\(|reason: )'([A-Z][^'\n]*)'/g)].map((m) => m[1]);
+    expect(texts.length).toBeGreaterThan(15);
+    for (const t of [...texts, ...AUTO_LOCK_CHOICES.map(([, l]) => l), 'Lock Key’s Gate', 'App Lock', 'The current password is not right.', 'Key’s Gate unlocks with your master password.', 'Choose a password first. Without one there is nothing to unlock with.']) {
+      expect(hasTranslation('ja', t), t).toBe(true);
+    }
   });
 });

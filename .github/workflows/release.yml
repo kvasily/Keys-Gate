@@ -20,7 +20,7 @@ on:
         default: false
   # Changes to packaging are built (not published) on their pull request.
   pull_request:
-    paths: ['package.json', '.github/workflows/release.yml', 'extensions/**', 'scripts/build-extensions.mjs']
+    paths: ['package.json', 'build/**', '.github/workflows/release.yml', 'extensions/**', 'scripts/build-extensions.mjs']
 permissions:
   contents: write
 jobs:
