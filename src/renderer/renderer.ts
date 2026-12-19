@@ -1102,7 +1102,7 @@ async function runAction(action: MenuAction): Promise<void> {
       const p = await api.policy();
       const rules = POLICY_KEYS.filter(({ key }) => p.policy[key]).map(({ key, label }) => key === 'allowedProtocols' ? `${label}: ${p.policy.allowedProtocols!.join(', ')}` : label);
       const managed = rules.length ? `\n\nSet by your administrator (${p.sources.join(', ')}):\n- ${rules.join('\n- ')}` : '';
-      return alertDialog(`About ${info.name}`, `${info.name} ${info.version}. A free, open-source SSH and terminal client. Released under the MIT license.\n\nSettings folder${where}: ${data.dir}${p.kiosk ? '\n\nKiosk mode is on.' : ''}${managed}`);
+      return alertDialog(`About ${info.name}`, `${info.name} ${info.version}. A free, source-available SSH and terminal client. Released under the MIT license with the Commons Clause: it may not be sold.\n\nSettings folder${where}: ${data.dir}${p.kiosk ? '\n\nKiosk mode is on.' : ''}${managed}`);
     }
   }
 }

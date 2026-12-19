@@ -1,6 +1,6 @@
 # Key’s Gate
 
-A free, open-source, cross-platform SSH and terminal client with a session manager, tabbed sessions and a full xterm-compatible terminal.
+A free, source-available, cross-platform SSH and terminal client with a session manager, tabbed sessions and a full xterm-compatible terminal.
 
 ![Key’s Gate connected to a session](docs/screenshot.png)
 
@@ -234,4 +234,4 @@ Session data is stored in your user data folder (`sessions.json`, `known_hosts.j
 
 Key’s Gate is an independent project written from scratch. It is not affiliated with, endorsed by, or derived from any commercial terminal emulator, and it contains no third-party proprietary code or assets. All product names and trademarks belong to their respective owners.
 
-Licensed under the [MIT License](LICENSE). It builds on open-source libraries under their own licenses, among them xterm.js, ssh2, node-pty, serialport, zmodem.js (Apache-2.0, used for ZMODEM) and OpenPGP.js (LGPL-3.0, used unmodified as a separate module in `node_modules`, so it can be replaced). The XMODEM, YMODEM, Kermit, TFTP and X11 forwarding code is our own, written from the public protocol descriptions.
+Licensed under the [MIT License with the Commons Clause](LICENSE): you may use, change and share Key’s Gate, at home or at work, and publish your own version, but you may not charge anyone money for it or for a product or service built mainly on it. Because of that condition Key’s Gate is free and source-available rather than “open source” in the OSI sense. Versions published before this change were released under the plain MIT License, and copies of those keep it. It builds on open-source libraries under their own licenses, among them xterm.js, ssh2, node-pty, serialport, zmodem.js (Apache-2.0, used for ZMODEM) and OpenPGP.js (LGPL-3.0, used unmodified as a separate module in `node_modules`, so it can be replaced). The XMODEM, YMODEM, Kermit, TFTP and X11 forwarding code is our own, written from the public protocol descriptions.
