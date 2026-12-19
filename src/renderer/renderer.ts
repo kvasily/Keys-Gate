@@ -37,7 +37,8 @@ import { unescapeSendText } from '../shared/productivity';
 import { QuickHighlight } from './quickHighlight';
 import { isFirstRun, shouldOfferTour, startWelcomeTour } from './welcomeTour';
 import { firstRunExtensionsDialog, shouldOfferExtensions } from './firstRunExtensions';
-import { TabLocker, explainNoTabs, watchIdle } from './tabLock';
+import { TabLocker, explainNoTabs } from './tabLock';
+import { appLockDialog, coverEarly, firstRunAppLockDialog, isAppLocked, lockApp, whenUnlocked, lockAtStart, shouldOfferAppLock, watchIdleApp } from './appLock';
 import { lockVault, masterPasswordDialog, resetUnlockSkip, unlockPrompt } from './vaultUi';
 
 type Tab = TerminalTab | SftpTab;
@@ -495,7 +496,8 @@ api.onScriptConnect(async ({ requestId, target, timeoutMs }) => {
 let sessionsReady: Promise<unknown> = Promise.resolve();
 
 api.onLaunch(async (p) => {
-  await sessionsReady;
+  await sessionsReady; // includes the unlock at start-up
+  await whenUnlocked();
   const problems = [...p.errors];
   for (const r of p.requests) {
     if (r.kind === 'local') { openLocalShell(); continue; }
@@ -681,7 +683,8 @@ function runCustomItem(item: CustomMenuItem): void {
   }
 }
 const locker = new TabLocker(() => tabs, () => updateStatusBar());
-watchIdle(() => productivity.autoLockMinutes, () => void locker.lock(undefined, { askForPassword: false }));
+watchIdleApp(() => productivity.autoLockMinutes, () => void lockApp(productivity, { auto: true }));
+api.onAutoLock(() => void lockApp(productivity, { auto: true }));
 
 const quickHighlight = new QuickHighlight(
   (compiled) => { quickKeywords = compiled; applyKeywords(); },
@@ -838,6 +841,7 @@ function blockedByDialog(): boolean {
 }
 
 async function run(action: MenuAction): Promise<void> {
+  if (isAppLocked()) return; // nothing works until the app is unlocked
   if (kiosk && !KIOSK_ACTIONS.has(action)) return setStatusText('That is not available in kiosk mode.');
   if (dialogOpen()) {
     const f = WITH_DIALOG_OPEN[action];
@@ -1062,6 +1066,8 @@ async function runAction(action: MenuAction): Promise<void> {
       const r = await api.registerLinkHandler();
       return alertDialog('Open Links', r.ok ? `This app now opens ${r.value.map((x) => x + '://').join(' and ')} links.` : `Could not register: ${r.error}`);
     }
+    case 'lock-app': return lockApp(productivity);
+    case 'app-lock': return appLockDialog(productivity);
     case 'lock-tab': return active ? locker.lock([active]) : explainNoTabs();
     case 'lock-all': return tabs.length ? locker.lock() : explainNoTabs();
     case 'quick-highlight': return quickHighlight.focus();
@@ -1159,6 +1165,7 @@ window.addEventListener('beforeunload', () => {
   tabs.forEach((t) => t.disconnect());
 });
 
+coverEarly();
 buildToolbar();
 wireSplitter();
 const policyReady = api.policy().then((p) => {
@@ -1179,10 +1186,13 @@ sessionsReady = Promise.all([sessions.load(), productivity.load().then(updateLoc
 void sessionsReady.then(async () => {
   applyToolbarVisibility((await api.loadSettings()).custom);
   if (productivity.checkUpdates) void api.checkUpdates(true);
+  // The app lock comes first: nothing opens or connects until it is unlocked.
+  await lockAtStart(productivity);
   // Ask for the master password once at start-up, before restored tabs need it.
   if (!(await unlockPrompt())) resetUnlockSkip(true);
   // A brand-new user is offered the optional extensions (all off), then the welcome tour
   // (neither in kiosk mode, where most of it is hidden).
+  if (!kiosk && shouldOfferAppLock(isFirstRun())) await firstRunAppLockDialog(productivity);
   if (!kiosk && !policy.disableExtensions && shouldOfferExtensions(isFirstRun())) await firstRunExtensionsDialog((x) => extensions.load(x));
   if (!kiosk && shouldOfferTour()) startWelcomeTour();
   ptPanel?.start();

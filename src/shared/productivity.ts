@@ -131,8 +131,12 @@ export interface AppSettings {
   language?: import('./i18n').LanguageSetting;
   /** Show an icon in the system tray with saved sessions; the app keeps running there when the window closes. */
   trayIcon?: boolean;
-  /** Lock every tab after this many minutes without keyboard or mouse use; 0 is off. */
+  /** Lock the app after this many minutes without keyboard or mouse use; 0 is off. */
   autoLockMinutes?: number;
+  /** Ask for the lock (or master) password before showing anything when the app starts. */
+  appLockOnStart?: boolean;
+  /** Lock the app when the computer's screen locks or it goes to sleep. */
+  appLockOnSleep?: boolean;
   transfer: TransferSettings;
   /** Template that new sessions start from (host-specific fields are ignored). */
   defaultSession?: import('./types').SessionConfig;
@@ -173,6 +177,30 @@ export interface TransferSettings {
 }
 
 export const DEFAULT_TRANSFER: TransferSettings = { downloadDir: '', zmodemAuto: true };
+
+/** The app lock options shown in Tools > App Lock. */
+export interface AppLockOptions {
+  /** Minutes without keyboard or mouse use before the app locks; 0 is off. */
+  autoLockMinutes: number;
+  onStart: boolean;
+  onSleep: boolean;
+}
+
+export const AUTO_LOCK_CHOICES: [number, string][] = [[0, 'Off'], [5, 'After 5 minutes'], [10, 'After 10 minutes'], [15, 'After 15 minutes'], [30, 'After 30 minutes'], [60, 'After 1 hour']];
+
+/**
+ * Checks the App Lock form. Returns an error, or null when it can be saved.
+ * `hasPassword`: a lock or master password exists already.
+ */
+export function checkAppLockForm(f: { hasPassword: boolean; next: string; again: string; options: AppLockOptions }): string | null {
+  if (f.next || f.again) {
+    if (f.next.length < 4) return 'Use at least 4 characters.';
+    if (f.next !== f.again) return 'The two passwords are different.';
+  }
+  const wantsLock = f.options.onStart || f.options.onSleep || f.options.autoLockMinutes > 0;
+  if (wantsLock && !f.hasPassword && !f.next) return 'Choose a password first. Without one there is nothing to unlock with.';
+  return null;
+}
 
 export const DEFAULT_SETTINGS: AppSettings = {
   version: 1,

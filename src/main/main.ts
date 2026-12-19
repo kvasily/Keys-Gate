@@ -1,4 +1,4 @@
-import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, net, protocol, safeStorage, shell, type MenuItemConstructorOptions, type WebContents } from 'electron';
+import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, net, powerMonitor, protocol, safeStorage, shell, type MenuItemConstructorOptions, type WebContents } from 'electron';
 import { randomUUID } from 'node:crypto';
 import { existsSync, mkdirSync, readdirSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs';
 import { basename, dirname, isAbsolute, join, resolve } from 'node:path';
@@ -614,9 +614,13 @@ function registerIpc(): void {
   ipcMain.handle('links:register', () => registerLinkHandler());
   ipcMain.handle('lock:status', () => ({ hasPassword: vault.hasMaster || lockPassword.isSet, usesMaster: vault.hasMaster }));
   ipcMain.handle('lock:set', (_e, password: string) => wrap(() => {
-    if (vault.hasMaster) throw new Error('Tabs unlock with your master password.');
+    if (vault.hasMaster) throw new Error('Key’s Gate unlocks with your master password.');
     if (lockPassword.isSet) throw new Error('A lock password is already set.');
     lockPassword.set(password);
+  }));
+  ipcMain.handle('lock:change', (_e, current: string | null, next: string | null) => wrap(() => {
+    if (vault.hasMaster) throw new Error('Key’s Gate unlocks with your master password.');
+    lockPassword.change(current, next);
   }));
   ipcMain.handle('lock:verify', (_e, password: string) => lockPassword.verify(password, vault.hasMaster ? (p) => vault.verify(p) : undefined));
   ipcMain.handle('print:text', (e, title: string, pages: string[]) => wrap(() => printText(BrowserWindow.fromWebContents(e.sender), title, pages)));
@@ -731,6 +735,13 @@ function registerIpc(): void {
     saveSettings: (next) => settings.save({ ...settings.load(), passwordVault: next }),
     documentsDir: () => app.getPath('documents'),
   });
+  // Lock the whole app when the computer's screen locks or it goes to sleep, if the user chose that.
+  const lockAppOnSleep = () => {
+    if (!settings.load().appLockOnSleep) return;
+    for (const w of BrowserWindow.getAllWindows()) w.webContents.send('app:auto-lock');
+  };
+  powerMonitor.on('lock-screen', lockAppOnSleep);
+  powerMonitor.on('suspend', lockAppOnSleep);
   registerPgpIpc(() => pgpKeyring, () => vault.locked, (fp) => vaultSecretForLink(pgpKeyLink(fp)));
   registerAgentIpc(agent, {
     agentSettings: () => settings.load().agent,
@@ -1014,6 +1025,7 @@ function buildMenu(): void {
         { label: 'Import Sessions and Settings...', click: act('import-settings') },
         { label: 'Export Sessions and Settings...', click: act('export-settings') },
         { type: 'separator' },
+        { label: 'Lock Key’s Gate', accelerator: 'CmdOrCtrl+Alt+Shift+L', click: act('lock-app') },
         { label: 'Lock Tab', click: act('lock-tab') },
         { label: 'Lock All Tabs', accelerator: 'CmdOrCtrl+Alt+L', click: act('lock-all') },
         { type: 'separator' },
@@ -1074,6 +1086,7 @@ function buildMenu(): void {
         { label: 'Default Session...', click: act('default-session') },
         { label: 'Edit Several Sessions...', click: act('bulk-edit') },
         { label: 'Forget Cached Key Passphrases', click: act('forget-passphrases') },
+        { label: 'App Lock...', click: act('app-lock') },
         { label: 'Master Password...', click: act('master-password') },
         { label: 'Lock Saved Passwords', click: act('lock-vault') },
         { label: 'Open SFTP Tab', accelerator: 'Alt+P', click: act('open-sftp') },

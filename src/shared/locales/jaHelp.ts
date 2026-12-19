@@ -164,7 +164,7 @@ export const jaHelp: Record<string, string> = {
   "A thin line between characters, like in a text editor.": "テキスト エディターのような、文字の間の細い線です。",
   "Reopens the tabs you had open last time when the app starts.": "アプリの起動時に、前回開いていたタブを開き直します。",
   "Keeps an icon with your saved sessions in the system tray. Closing the window then hides the app instead of quitting.": "保存済みセッションを表示するアイコンをシステム トレイに置きます。ウィンドウを閉じても終了せず、トレイに残ります。",
-  "Locks all tabs after this long without input, so an unattended screen can't be used. Good on laptops and shared desks.": "この時間入力がないとすべてのタブをロックし、放置した画面を使えないようにします。ノート PC や共有デスクに向いています。",
+  "Locks Key’s Gate after this long without input, so an unattended screen can't be used. Good on laptops and shared desks.": "この時間入力がないと Key’s Gate をロックし、放置した画面を使えないようにします。ノート PC や共有デスクに向いています。",
   "Light or dark window colors. Match the system follows your operating system's setting.": "ウィンドウの明るい色と暗い色を選びます。[システムに合わせる] は OS の設定に従います。",
   "Follows the light or dark setting of your operating system.": "OS のライト/ダークの設定に従います。",
   "The language of menus and dialogs. Terminal output and your session names are never translated.": "メニューとダイアログの言語です。端末の出力とセッション名は翻訳されません。",
@@ -359,4 +359,6 @@ export const jaHelp: Record<string, string> = {
   "Opens the folder that holds sessions and settings, for backups or troubleshooting.": "セッションと設定が入ったフォルダーを開きます。バックアップやトラブルシューティングに使います。",
   "Starts the playful hacker-movie screen effect.": "映画のハッカー風の画面演出を開始します。",
   "A short tour of the window: the toolbar, saved sessions, tabs, the button bar and the menus. Use Back, Next or Skip Tour.": "ウィンドウの短いツアーです。ツール バー、保存したセッション、タブ、ボタン バー、メニューを紹介します。[戻る]、[次へ]、[ツアーをスキップ] で操作します。",
+  "Asks for the password before anything is shown each time Key’s Gate starts.": "Key’s Gate を起動するたびに、何かを表示する前にパスワードを求めます。",
+  "Locks Key’s Gate whenever you lock the computer's screen or it goes to sleep.": "コンピューターの画面をロックしたときやスリープしたときに Key’s Gate をロックします。",
 };

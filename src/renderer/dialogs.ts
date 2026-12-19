@@ -26,9 +26,16 @@ export function dialogOpen(): boolean {
   return !!dlg()?.open;
 }
 
+let gate: () => Promise<void> = () => Promise.resolve();
+
+/** Dialogs wait for this before showing (the app lock holds them until it is unlocked). */
+export function setDialogGate(fn: () => Promise<void>): void {
+  gate = fn;
+}
+
 /** Shows a dialog; `build` wires up the content and calls `done` with the result. */
 export function modal<T>(build: (done: (v: T) => void) => HTMLElement[], cancelValue: T): Promise<T> {
-  const run = () =>
+  const run = () => gate().then(() =>
     new Promise<T>((resolve) => {
       const d = dlg();
       let settled = false;
@@ -48,7 +55,7 @@ export function modal<T>(build: (done: (v: T) => void) => HTMLElement[], cancelV
       };
       d.showModal();
       (d.querySelector('[autofocus]') as HTMLElement | null)?.focus();
-    });
+    }));
   const p = queue.then(run, run);
   queue = p.catch(() => undefined);
   return p;

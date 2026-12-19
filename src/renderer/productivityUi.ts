@@ -2,7 +2,7 @@
 import { larpSpeed, type LarpSpeed } from '../shared/larp';
 import { commandKeymaps, type SavedCommand } from '../shared/sessionTools';
 import type { SessionConfig, ShellInfo } from '../shared/types';
-import type { AppSettings, ButtonDef, KeywordRule } from '../shared/productivity';
+import type { AppLockOptions, AppSettings, ButtonDef, KeywordRule } from '../shared/productivity';
 import { compileKeywords, splitArgs, unescapeSendText } from '../shared/productivity';
 import { alertDialog, confirmDialog, modal } from './dialogs';
 import { currentLanguage, startLocalizing } from './localize';
@@ -135,6 +135,18 @@ export class ProductivityUi {
 
   get autoLockMinutes(): number {
     return this.settings?.autoLockMinutes ?? 0;
+  }
+
+  /** The app lock options (Tools > App Lock). */
+  get appLockOptions(): AppLockOptions {
+    return { autoLockMinutes: this.autoLockMinutes, onStart: !!this.settings?.appLockOnStart, onSleep: !!this.settings?.appLockOnSleep };
+  }
+
+  async saveAppLockOptions(o: AppLockOptions): Promise<void> {
+    this.settings.autoLockMinutes = o.autoLockMinutes;
+    this.settings.appLockOnStart = o.onStart;
+    this.settings.appLockOnSleep = o.onSleep;
+    await this.save();
   }
 
   get checkUpdates(): boolean {
@@ -473,7 +485,7 @@ export class ProductivityUi {
 
   async editTerminalOptions(): Promise<void> {
     const b = { ...this.behavior };
-    const result = await modal<{ b: TerminalBehavior; restore: boolean; updates: boolean; tray: boolean; autoLock: number } | null>((done) => {
+    const result = await modal<{ b: TerminalBehavior; restore: boolean; updates: boolean; tray: boolean } | null>((done) => {
       const check = (v: boolean) => h('input', { type: 'checkbox', checked: v });
       const sel = <T extends string>(pairs: [T, string][], v: T) => h('select', {}, ...pairs.map(([k, l]) => h('option', { value: k, selected: k === v }, l)));
       const alt = check(b.altSendsMeta);
@@ -492,13 +504,11 @@ export class ProductivityUi {
       const restore = check(this.restoreTabs);
       const updates = check(this.checkUpdates);
       const trayIcon = check(!!this.settings?.trayIcon);
-      const autoLock = sel([['0', 'Off'], ['5', 'After 5 minutes'], ['10', 'After 10 minutes'], ['15', 'After 15 minutes'], ['30', 'After 30 minutes'], ['60', 'After 1 hour']], String(this.autoLockMinutes));
       const row = (label: string, field: HTMLElement, note?: string) => [h('label', {}, label), note ? h('div', { class: 'inline' }, field, h('span', {}, note)) : field];
       const ok = () => done({
         restore: restore.checked,
         updates: updates.checked,
         tray: trayIcon.checked,
-        autoLock: Number(autoLock.value),
         b: {
           altSendsMeta: alt.checked, copyOnSelect: copySel.checked, rightClick: right.value as TerminalBehavior['rightClick'],
           middleClickPaste: middle.checked, confirmMultilinePaste: confirmPaste.checked, wordSeparators: words.value, hostPrinting: hostPrint.checked, screenReader: reader.checked,
@@ -527,8 +537,7 @@ export class ProductivityUi {
           ...row('Startup', restore, 'Reopen the tabs that were open when the app closed'),
           ...row('', updates, 'Check for a new version when the app starts'),
           ...row('Tray icon', trayIcon, 'Show saved sessions in the system tray; closing the window keeps the app there'),
-          ...row('Auto lock', autoLock),
-          h('span', {}), h('span', { class: 'muted small' }, 'Locks every tab after that long without keyboard or mouse use (needs a master or lock password; File > Lock All Tabs sets one).'))),
+          h('span', {}), h('span', { class: 'muted small' }, 'Locking the app and auto lock are in Tools > App Lock.'))),
         h('div', { class: 'dlg-foot' },
           h('button', { class: 'btn', onclick: () => done(null) }, 'Cancel'),
           h('button', { class: 'btn primary', onclick: ok }, 'OK')),
@@ -539,7 +548,6 @@ export class ProductivityUi {
     this.settings.restoreTabs = result.restore;
     this.settings.checkUpdates = result.updates;
     this.settings.trayIcon = result.tray;
-    this.settings.autoLockMinutes = result.autoLock;
     await this.save();
     this.onBehaviorChange();
   }
