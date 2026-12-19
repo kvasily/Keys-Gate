@@ -170,7 +170,7 @@ describe('app lock', () => {
     const start = renderer.indexOf('await lockAtStart(productivity);');
     expect(start).toBeGreaterThan(0);
     expect(start).toBeLessThan(renderer.indexOf('if (!(await unlockPrompt()))'));
-    expect(renderer.indexOf('firstRunAppLockDialog(productivity)')).toBeLessThan(renderer.indexOf('firstRunExtensionsDialog((x)'));
+    expect(renderer.indexOf('firstRunAppLockDialog(productivity)')).toBeLessThan(renderer.indexOf('firstRunExtensionsDialog(onExtensionInstalled)'));
     // Escape does not close the lock screen.
     expect(appLock).toContain('d.oncancel = (e) => e.preventDefault();');
   });

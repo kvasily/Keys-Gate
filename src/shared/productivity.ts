@@ -2,7 +2,7 @@
 import { larpSpeed } from './larp';
 import { normaliseCommands } from './sessionTools';
 import { DEFAULT_CUSTOMIZATION, normaliseCustomization } from './customMenu';
-import { normaliseSchemes, type ColorScheme } from './themes';
+import { clampBrightness, normaliseSchemes, type ColorScheme } from './themes';
 import { DEFAULT_BEHAVIOR, normaliseBehavior, type KeyMapping, type TerminalBehavior } from './terminalPrefs';
 import { DEFAULT_PASSWORD_VAULT, normalisePasswordVault, type PasswordVaultSettings } from './passwordVault';
 
@@ -117,6 +117,12 @@ export interface AppSettings {
   commandSendToAll: boolean;
   terminalScheme: string;
   uiTheme: 'dark' | 'light' | 'system';
+  /** Brightness of the app around the terminal, in percent (50-150, 100 as made). */
+  appBrightness?: number;
+  /** Brightness of the terminal screen, in percent (50-150, 100 as made). */
+  terminalBrightness?: number;
+  /** Show the color key under the terminal for schemes that have one (on unless turned off). */
+  showColorKey?: boolean;
   /** How long to remember key passphrases: minutes, 0 until the app closes, -1 never. */
   passphraseCacheMinutes: number;
   behavior: TerminalBehavior;
@@ -154,6 +160,22 @@ export interface AppSettings {
   passwordVault: PasswordVaultSettings;
   /** The shell the Local button opens; unset means the system's default shell. */
   localShell?: import('./types').ShellInfo;
+}
+
+/** Everything the Appearance dialog changes about how the window looks. */
+export interface Appearance {
+  scheme: string;
+  ui: AppSettings['uiTheme'];
+  appBrightness: number;
+  terminalBrightness: number;
+  colorKey: boolean;
+}
+
+export function appearanceOf(s: AppSettings): Appearance {
+  return {
+    scheme: s.terminalScheme, ui: s.uiTheme, appBrightness: clampBrightness(s.appBrightness),
+    terminalBrightness: clampBrightness(s.terminalBrightness), colorKey: s.showColorKey !== false,
+  };
 }
 
 export interface AgentSettings {
@@ -246,6 +268,9 @@ export function normaliseSettings(raw: unknown): AppSettings {
     larpSpeed: larpSpeed(r.larpSpeed),
     passwordVault: normalisePasswordVault(r.passwordVault),
     localShell: normaliseShell(r.localShell),
+    appBrightness: clampBrightness(r.appBrightness),
+    terminalBrightness: clampBrightness(r.terminalBrightness),
+    showColorKey: r.showColorKey !== false,
     // Older settings only had "send to all" on or off.
     commandTarget: typeof r.commandTarget === 'string' ? r.commandTarget : r.commandSendToAll ? 'all' : 'current',
   };
