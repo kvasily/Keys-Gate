@@ -1,13 +1,14 @@
 // Loads installed extensions into the window and gives each the host API (shared/extensionApi.ts).
 // An extension's script is served by main from kgext://<id>/main.js and calls
 // window.keysGateExtensions.register(id, activate) once; commands from the menu arrive here.
-import type { ExtensionHost, HelpProvider, SidePanel, TerminalView } from '../shared/extensionApi';
-import { EXTENSION_API_VERSION, extensionCommandKey, type ExtensionCommand, type InstalledExtension } from '../shared/extensions';
+import type { ExtensionHost, HelpProvider, SavedSessionInfo, SidePanel, TerminalView } from '../shared/extensionApi';
+import { EXTENSION_API_VERSION, SharedTopics, extensionCommandKey, type ExtensionCommand, type InstalledExtension } from '../shared/extensions';
 import { addTranslations } from '../shared/i18n';
 import { modal } from './dialogs';
 import { h } from './dom';
 import { currentLanguage, tr } from './localize';
 import type { SideDock } from './sideDock';
+import type { SessionConfig } from '../shared/types';
 import type { TerminalTab } from './terminalTab';
 
 interface Loaded {
@@ -44,9 +45,10 @@ function viewOf(t: TerminalTab): TerminalView {
 
 export class ExtensionManager {
   private readonly loaded = new Map<string, Loaded>();
+  private readonly topics = new SharedTopics();
   private onError: (message: string) => void = () => {};
 
-  constructor(private readonly activeTerminal: () => TerminalTab | null, private readonly dock: SideDock) {
+  constructor(private readonly activeTerminal: () => TerminalTab | null, private readonly dock: SideDock, private readonly sessions: () => SessionConfig[] = () => []) {
     window.keysGateExtensions = {
       register: (id, activate) => {
         const ext = this.loaded.get(id);
@@ -73,6 +75,9 @@ export class ExtensionManager {
       activeTerminal: () => { const t = this.activeTerminal(); return t ? viewOf(t) : null; },
       onTerminalUpdate: (fn) => void ext.terminalWatchers.push(fn),
       panel: (title) => this.panelFor(ext, title),
+      share: (topic, value) => this.topics.share(String(topic), value, ext.info.manifest.id),
+      onShared: (topic, fn) => this.topics.listen(String(topic), fn),
+      savedSessions: () => this.sessions().map((s): SavedSessionInfo => ({ name: s.name, protocol: s.protocol, host: s.host, port: s.port, username: s.username ?? '' })),
       storage: {
         get: <T>(key: string, fallback: T): T => {
           try { const v = localStorage.getItem(prefix + key); return v === null ? fallback : (JSON.parse(v) as T); } catch { return fallback; }

@@ -63,7 +63,8 @@ const termTab = (): TerminalTab | null => (active instanceof TerminalTab ? activ
 const dock = new SideDock();
 // Set once the panel is made below; tab changes before that have nothing to update.
 let ptPanel: PacketTracerPanel | undefined;
-const extensions = new ExtensionManager(termTab, dock);
+// Sessions are made further down; the extensions only ask for them later.
+const extensions = new ExtensionManager(termTab, dock, () => sessions.allSessions());
 let currentKeywords: { re: RegExp; color: string }[] = [];
 let savedKeywords: { re: RegExp; color: string }[] = [];
 let quickKeywords: { re: RegExp; color: string }[] = [];

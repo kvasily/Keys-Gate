@@ -5,10 +5,10 @@
 // Built into linux.kgext by scripts/build-extensions.mjs.
 import type { ExtensionHost, TerminalView } from '../../../src/shared/extensionApi';
 import { viewedPanel } from '../../shared/panel';
-import { MODE_LABELS, modeAtCursor } from './explain';
+import { MODE_LABELS, addScreenReader, modeAtCursor } from './explain';
 import { explainView } from './explainUi';
 import { linuxHelpView, type LinuxHelpOptions } from './helpUi';
-import { LINUX_COMMANDS, linuxSyntax, parsePrompt, searchLinux } from './linuxHelp';
+import { LINUX_COMMANDS, addLinuxHelp, linuxSyntax, parsePrompt, searchLinux } from './linuxHelp';
 
 export const EXTENSION_ID = 'linux';
 
@@ -23,8 +23,10 @@ function activate(host: ExtensionHost): void {
     if (t?.send(text)) t.focus();
   };
   let helpShown = false;
+  let lastHelp: LinuxHelpOptions = {};
   const showHelp = (opts: LinuxHelpOptions) => {
     helpShown = true;
+    lastHelp = opts;
     linuxHelpView(host, ui.area('commands'), { ...opts, canInsert: !!host.activeTerminal()?.connected }, insert);
     ui.open('commands');
   };
@@ -36,6 +38,17 @@ function activate(host: ExtensionHost): void {
   });
 
   const explain = () => { ui.open('screen'); screen.update(host.activeTerminal(), true); };
+
+  // Other extensions can add to the reference: the Ansible extension adds Ansible's commands.
+  // Only apps with API 4 have this; older ones simply show the built-in reference.
+  if (host.apiVersion >= 4 && typeof host.onShared === 'function') {
+    host.onShared('linux.help', (pack) => {
+      if (addLinuxHelp(pack) && helpShown) linuxHelpView(host, ui.area('commands'), { query: lastHelp.query, explain: lastHelp.explain, canInsert: !!host.activeTerminal()?.connected }, insert);
+    });
+    host.onShared('linux.screen', (reader) => {
+      if (addScreenReader(reader) && ui.panel.visible && ui.view === 'screen') screen.update(host.activeTerminal(), true);
+    });
+  }
 
   host.onCommand('panel', () => ui.panel.toggle());
   host.onCommand('help', () => showHelp({ focus: true }));

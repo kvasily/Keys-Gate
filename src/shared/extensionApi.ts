@@ -75,6 +75,18 @@ export interface HelpProvider {
   search(query: string): HelpEntry[];
 }
 
+/** A saved session, as an extension sees it: where it connects, never its password or keys. (API 4) */
+export interface SavedSessionInfo {
+  /** Session name (user data: never translate it). */
+  name: string;
+  /** "ssh2", "telnet", "serial" and so on. */
+  protocol: string;
+  host: string;
+  port: number;
+  /** Empty when the session asks for it. */
+  username: string;
+}
+
 export interface ExtensionHost {
   readonly apiVersion: number;
   /** The interface language, such as 'en' or 'ja'. */
@@ -100,6 +112,20 @@ export interface ExtensionHost {
    * panel). Hidden until show() unless it was open when the app last closed. (API 2)
    */
   panel(title: string): SidePanel;
+  /**
+   * Offers `value` to other extensions under `topic`, for example extra help for another
+   * extension's panel. Extensions that listen with onShared get it whether they load before or
+   * after this one. Name topics after the extension that reads them ("linux.help"). (API 4)
+   */
+  share(topic: string, value: unknown): void;
+  /**
+   * Calls `fn` with each value another extension shares under `topic`, including those shared
+   * before this call, and the id of the extension that shared it. Check the value's shape: it
+   * comes from another extension. (API 4)
+   */
+  onShared(topic: string, fn: (value: unknown, fromExtension: string) => void): void;
+  /** The saved sessions, in the order of the session list. (API 4) */
+  savedSessions(): SavedSessionInfo[];
   /** Small per-extension settings kept between runs. */
   storage: { get<T>(key: string, fallback: T): T; set(key: string, value: unknown): void };
 }

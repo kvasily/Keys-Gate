@@ -3,7 +3,7 @@
 // reference itself is in linuxHelp.ts.
 import type { ExtensionHost } from '../../../src/shared/extensionApi';
 import {
-  LINUX_CATEGORIES, LINUX_COMMANDS, LINUX_TASKS, explainCommandLine, linuxSyntax, searchLinux,
+  LINUX_COMMANDS, LINUX_TASKS, explainCommandLine, linuxCategories, linuxSyntax, searchLinux,
   type LinuxCategory, type LinuxCommand, type LinuxResult, type LinuxTask,
 } from './linuxHelp';
 
@@ -26,7 +26,7 @@ export function linuxHelpView(host: ExtensionHost, area: HTMLElement, opts: Linu
     const input = h('input', { type: 'search', class: 'help-search-input', spellcheck: 'false',
       placeholder: 'Type a command or a word, for example: tar -xzf, disk full or firewall', 'aria-label': 'Search commands' });
     input.value = opts.query ?? '';
-    const catSel = h('select', { 'aria-label': 'Topic' }, h('option', { value: '' }, 'All topics'), ...LINUX_CATEGORIES.map((c) => h('option', { value: c }, c)));
+    const catSel = h('select', { 'aria-label': 'Topic' }, h('option', { value: '' }, 'All topics'), ...linuxCategories().map((c) => h('option', { value: c }, c)));
     const list = h('div', { class: 'help-results lx-results', role: 'listbox' });
     const count = h('div', { class: 'muted small help-count', 'aria-live': 'polite' });
     let rows: { el: HTMLElement; pick?: () => void }[] = [];
@@ -111,7 +111,7 @@ export function linuxHelpView(host: ExtensionHost, area: HTMLElement, opts: Linu
       } else {
         count.textContent = '';
         if (!cat) { parts.push(h('div', { class: 'help-heading' }, 'Common tasks')); LINUX_TASKS.forEach((t) => add(taskRow(t))); }
-        for (const c of LINUX_CATEGORIES) {
+        for (const c of linuxCategories()) {
           if (cat && c !== cat) continue;
           parts.push(h('div', { class: 'help-heading' }, c));
           LINUX_COMMANDS.filter((x) => x.category === c).forEach((x) => add(commandRow(x)));
