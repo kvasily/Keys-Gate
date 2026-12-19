@@ -17,11 +17,11 @@ describe('first-run extension offer', () => {
   });
 
   it('is shown once, to new users, before the tour, and never in kiosk mode or when blocked', () => {
-    const offer = renderer.indexOf('firstRunExtensionsDialog((x)');
+    const offer = renderer.indexOf('await firstRunExtensionsDialog(onExtensionInstalled)');
     const tour = renderer.indexOf('if (!kiosk && shouldOfferTour()) startWelcomeTour();');
     expect(offer).toBeGreaterThan(0);
     expect(offer).toBeLessThan(tour);
-    expect(renderer).toContain('if (!kiosk && !policy.disableExtensions && shouldOfferExtensions(isFirstRun())) await firstRunExtensionsDialog');
+    expect(renderer).toContain('if (!kiosk && !policy.disableExtensions && shouldOfferExtensions(isFirstRun())) {\n    await firstRunExtensionsDialog');
   });
 
   it('has its text in Japanese', () => {
