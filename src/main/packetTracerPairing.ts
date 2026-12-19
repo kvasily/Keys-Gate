@@ -144,7 +144,7 @@ export function manifestXml(o: { appId: string; key: string; ptVersion: string; 
   const major = o.ptVersion.split('.').slice(0, 2).join('.') || '9.0';
   const fields: [string, string][] = [
     ['PT_VERSION', major], ['IPC_VERSION', '1.0'], ['NAME', 'Key’s Gate'], ['VERSION', o.appVersion], ['ID', o.appId],
-    ['DESCRIPTION', 'Free, open-source terminal. Opens the command line of devices in the network as terminal tabs.'],
+    ['DESCRIPTION', 'Free, source-available terminal. Opens the command line of devices in the network as terminal tabs.'],
     ['AUTHOR', 'Key’s Gate project'], ['CONTACT', ''], ['EXECUTABLE_PATH', o.executable], ['KEY', o.key],
   ];
   // Reading the network finds the devices; changing it is needed to type into their command lines.
