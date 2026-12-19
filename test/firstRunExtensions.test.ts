@@ -5,7 +5,7 @@ import { hasTranslation } from '../src/shared/i18n';
 
 // firstRunExtensions.ts needs the DOM, so it is checked from its source here.
 const src = readFileSync(join(__dirname, '../src/renderer/firstRunExtensions.ts'), 'utf8');
-const renderer = readFileSync(join(__dirname, '../src/renderer/renderer.ts'), 'utf8');
+const renderer = readFileSync(join(__dirname, '../src/renderer/renderer.ts'), 'utf8').replace(/\r\n/g, '\n'); // Windows checkouts have CRLF
 
 describe('first-run extension offer', () => {
   it('starts every extension switched off', () => {

@@ -9,7 +9,7 @@ import { appearanceOf, normaliseSettings } from '../src/shared/productivity';
 import { hasTranslation } from '../src/shared/i18n';
 
 const ROOT = join(__dirname, '..');
-const read = (f: string) => readFileSync(join(ROOT, f), 'utf8');
+const read = (f: string) => readFileSync(join(ROOT, f), 'utf8').replace(/\r\n/g, '\n'); // Windows checkouts have CRLF
 
 /** WCAG contrast ratio of two #rrggbb colors. */
 function contrast(a: string, b: string): number {
