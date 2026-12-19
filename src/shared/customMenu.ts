@@ -44,7 +44,7 @@ export const KIOSK_TOOLBAR = new Set(['sessions', 'connect', 'reconnect', 'disco
 /** Menu actions that still work in kiosk mode (from menus, shortcuts and custom items). */
 export const KIOSK_ACTIONS = new Set<MenuAction>([
   'toggle-session-manager', 'connect-selected', 'close-tab', 'next-tab', 'prev-tab', 'reconnect',
-  'copy', 'paste', 'select-all', 'clear-scrollback', 'find', 'zoom-in', 'zoom-out', 'zoom-reset', 'about', 'search-help',
+  'copy', 'paste', 'paste-slowly', 'select-all', 'clear-scrollback', 'find', 'zoom-in', 'zoom-out', 'zoom-reset', 'about', 'search-help',
   'print-screen', 'print-selection', 'toggle-screen-reader', 'send-break', 'quick-highlight', 'clear-highlights',
   'lock-tab', 'lock-all', 'layout-tabs', 'layout-tile-v', 'layout-tile-h', 'layout-grid', 'layout-cycle',
 ]);
