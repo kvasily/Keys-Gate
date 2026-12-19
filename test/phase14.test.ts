@@ -163,7 +163,7 @@ describe('app lock', () => {
     const renderer = readFileSync(join(__dirname, '../src/renderer/renderer.ts'), 'utf8');
     const appLock = readFileSync(join(__dirname, '../src/renderer/appLock.ts'), 'utf8');
     // Menu commands, launches and other dialogs wait for the unlock.
-    expect(renderer).toMatch(/async function run\(action: MenuAction\): Promise<void> \{\n  if \(isAppLocked\(\)\) return;/);
+    expect(renderer).toMatch(/async function run\(action: MenuAction\): Promise<void> \{\r?\n  if \(isAppLocked\(\)\) return;/);
     expect(renderer).toContain('await whenUnlocked();');
     expect(appLock).toContain('setDialogGate(whenUnlocked);');
     // The start-up lock comes before the master password prompt, restored tabs and the first-run offers.
