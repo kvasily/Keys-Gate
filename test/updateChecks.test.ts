@@ -20,7 +20,7 @@ describe('new version question', () => {
     expect(no).toBeGreaterThan(0);
     expect(yes).toBeGreaterThan(no);
     // Escape means No.
-    expect(offer).toMatch(/\], false\);\n\}/);
+    expect(offer).toMatch(/\], false\);\r?\n\}/);
   });
 
   it('is what the updater asks before downloading', () => {
