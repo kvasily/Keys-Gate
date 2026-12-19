@@ -7,7 +7,7 @@ import { FitAddon } from '@xterm/addon-fit';
 import { SearchAddon } from '@xterm/addon-search';
 import { WebLinksAddon } from '@xterm/addon-web-links';
 import { Terminal } from '@xterm/xterm';
-import { hasScheme, schemeById, toXtermTheme } from '../shared/themes';
+import { forMode, hasScheme, schemeById, toXtermTheme, type ColorScheme } from '../shared/themes';
 import { DEFAULT_TERMINAL, PROTOCOL_LABELS, reconnectDelay, sessionTarget, type ConnectionStatus, type CredentialPrompt, type SessionConfig } from '../shared/types';
 import { LineReader, promptText } from '../shared/linePrompt';
 import { DEFAULT_BEHAVIOR, findMapping, fontForColumns, webSearchLink, type KeyMapping, type TerminalBehavior } from '../shared/terminalPrefs';
@@ -599,14 +599,19 @@ export class TerminalTab {
 
   /** Applies the app default scheme unless the session chose its own (and it still exists). */
   applyScheme(defaultId: string): void {
-    const own = this.session.terminal.scheme;
-    const scheme = schemeById(hasScheme(own) ? own : defaultId);
+    const scheme = this.schemeFor(defaultId);
     this.term.options.theme = toXtermTheme(scheme);
     this.termEl.style.background = scheme.background;
     // A scheme can bring its own font, used only while the session keeps the default font.
     const usesDefaultFont = this.session.terminal.fontFamily === DEFAULT_TERMINAL.fontFamily;
     const font = scheme.fontFamily && usesDefaultFont ? scheme.fontFamily : this.session.terminal.fontFamily;
     if (this.term.options.fontFamily !== font) { this.term.options.fontFamily = font; this.refit(); }
+  }
+
+  /** The scheme this tab draws with: its own or the app default, in the light or dark version the app is in. */
+  schemeFor(defaultId: string): ColorScheme {
+    const own = this.session.terminal.scheme;
+    return forMode(schemeById(hasScheme(own) ? own : defaultId), document.body.classList.contains('light'));
   }
 
   setZoom(delta: number | 'reset'): void {

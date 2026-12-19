@@ -5,7 +5,7 @@ import { hasTranslation } from '../src/shared/i18n';
 
 // firstRunExtensions.ts needs the DOM, so it is checked from its source here.
 const src = readFileSync(join(__dirname, '../src/renderer/firstRunExtensions.ts'), 'utf8');
-const renderer = readFileSync(join(__dirname, '../src/renderer/renderer.ts'), 'utf8');
+const renderer = readFileSync(join(__dirname, '../src/renderer/renderer.ts'), 'utf8').replace(/\r\n/g, '\n'); // Windows checkouts have CRLF
 
 describe('first-run extension offer', () => {
   it('starts every extension switched off', () => {
@@ -17,11 +17,11 @@ describe('first-run extension offer', () => {
   });
 
   it('is shown once, to new users, before the tour, and never in kiosk mode or when blocked', () => {
-    const offer = renderer.indexOf('firstRunExtensionsDialog((x)');
+    const offer = renderer.indexOf('await firstRunExtensionsDialog(onExtensionInstalled)');
     const tour = renderer.indexOf('if (!kiosk && shouldOfferTour()) startWelcomeTour();');
     expect(offer).toBeGreaterThan(0);
     expect(offer).toBeLessThan(tour);
-    expect(renderer).toContain('if (!kiosk && !policy.disableExtensions && shouldOfferExtensions(isFirstRun())) await firstRunExtensionsDialog');
+    expect(renderer).toContain('if (!kiosk && !policy.disableExtensions && shouldOfferExtensions(isFirstRun())) {\n    await firstRunExtensionsDialog');
   });
 
   it('has its text in Japanese', () => {
