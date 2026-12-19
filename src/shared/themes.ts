@@ -12,10 +12,49 @@ export interface ColorScheme {
   ansi: string[];
   /** Font used by sessions that kept the default font. */
   fontFamily?: string;
+  /**
+   * Colors to use instead while the app is in light mode, so one scheme follows the user's
+   * light or dark choice (built-in schemes only).
+   */
+  lightVersion?: SchemeColors;
+  /** A color key shown under the terminal: what each color usually marks (built-in schemes only). */
+  legend?: LegendEntry[];
+}
+
+export type SchemeColors = Pick<ColorScheme, 'background' | 'foreground' | 'cursor' | 'selection' | 'ansi'>;
+
+export interface LegendEntry {
+  /** 0-15 for a palette color, or one of the scheme's own colors. */
+  color: number | 'foreground' | 'cursor' | 'selection';
+  /** A word or two, shown beside the swatch. */
+  label: string;
+  /** A sentence that says where the color shows up, shown on hover. */
+  tip: string;
 }
 
 /** The "LARP" scheme: green phosphor on black with an old-school monospace font. */
 export const LARP_SCHEME_ID = 'larp';
+
+/**
+ * The "Terminal Guide" scheme for people new to the command line: every common part of a shell
+ * prompt and of a file listing gets its own clearly different color, the cursor stands out, and a
+ * color key under the terminal says what each color means. It has a dark and a light version and
+ * follows the app's mode. The Linux extension offers it as the "new to Linux" look.
+ */
+export const GUIDE_SCHEME_ID = 'guide';
+
+/** What the Terminal Guide colors mean. Shells and ls color things this way by default on most Linux systems. */
+export const GUIDE_LEGEND: LegendEntry[] = [
+  { color: 10, label: 'You@computer', tip: 'Green: in the prompt, your user name and the computer you are on. In file lists, programs you can run.' },
+  { color: 12, label: 'Folders', tip: 'Blue: in the prompt, the folder you are in. In file lists, folders.' },
+  { color: 'foreground', label: 'Text and files', tip: 'The plain text color: what you type, what commands print, and ordinary files.' },
+  { color: 14, label: 'Links', tip: 'Cyan: links (shortcuts that point to another file or folder).' },
+  { color: 9, label: 'Archives, errors', tip: 'Red: compressed files such as .zip and .tar.gz, and many error messages.' },
+  { color: 13, label: 'Pictures, media', tip: 'Purple: pictures, sound and video files. Some prompts also show the shell name in purple.' },
+  { color: 11, label: 'Devices, warnings', tip: 'Yellow: devices and other special files, warnings, and in some prompts the folder you are in.' },
+  { color: 'cursor', label: 'Cursor', tip: 'The cursor: where the next thing you type will appear.' },
+  { color: 'selection', label: 'Selected', tip: 'Text you have selected with the mouse, ready to copy.' },
+];
 
 export const SCHEMES: ColorScheme[] = [
   {
@@ -49,6 +88,37 @@ export const SCHEMES: ColorScheme[] = [
       '#808080', '#ff8080', '#80ff80', '#ffff80', '#80b3ff', '#ff80ff', '#80ffff', '#ffffff'],
   },
   {
+    id: GUIDE_SCHEME_ID, name: 'Terminal Guide (new users)', background: '#14181e', foreground: '#e8ebf0', cursor: '#ffd400', selection: '#3d7fff66',
+    ansi: ['#14181e', '#ff6464', '#5fdc7f', '#ffd75e', '#5ca8ff', '#df7dff', '#3fdede', '#d6dbe3',
+      '#7f8998', '#ff8c8c', '#7cf29a', '#ffe48a', '#84bfff', '#eaa2ff', '#74f0f0', '#ffffff'],
+    lightVersion: {
+      background: '#fdfdfb', foreground: '#1b2129', cursor: '#e25a00', selection: '#2f6fe040',
+      ansi: ['#1b2129', '#c62828', '#16803a', '#946400', '#1d5fd0', '#9a29b6', '#00808c', '#7d8591',
+        '#5b6470', '#d93636', '#11873a', '#9e6b00', '#1a5bd6', '#a32ec0', '#007f8a', '#3d444e'],
+    },
+    legend: GUIDE_LEGEND,
+  },
+  {
+    id: 'harbor', name: 'Harbor', background: '#0f1a24', foreground: '#cfe1e8', cursor: '#f0a35e', selection: '#4d93b04d',
+    ansi: ['#0f1a24', '#e8716a', '#6cc7a0', '#e9c46a', '#5c9fd6', '#b591d9', '#4cc2c9', '#cfe1e8',
+      '#4f6475', '#f2918b', '#8ddbb8', '#f2d68f', '#85bae6', '#cdb0ea', '#79d7dd', '#f3f8fa'],
+  },
+  {
+    id: 'ember', name: 'Ember', background: '#1d1512', foreground: '#f0dccb', cursor: '#ff8a3d', selection: '#ff8a3d40',
+    ansi: ['#1d1512', '#ef6a5a', '#a7c96b', '#f2b449', '#7aa2d8', '#d48bb5', '#6dc2b0', '#f0dccb',
+      '#6e5a4e', '#f68a7c', '#bfdc8a', '#f7c873', '#9bbbe6', '#e3a9cb', '#8dd6c6', '#fff4ea'],
+  },
+  {
+    id: 'dusk', name: 'Dusk', background: '#1a1626', foreground: '#ddd6f0', cursor: '#ff7eb6', selection: '#9d86e94d',
+    ansi: ['#1a1626', '#f2708a', '#7fd6a0', '#f0c674', '#7d9cf0', '#bb8cf2', '#6fd0e0', '#ddd6f0',
+      '#5d5478', '#f68fa5', '#9be6b7', '#f6d697', '#9db5f6', '#cfabf7', '#93e0ec', '#f8f5ff'],
+  },
+  {
+    id: 'meadow', name: 'Meadow (light)', light: true, background: '#f4f8f1', foreground: '#24302a', cursor: '#2f8f4e', selection: '#2f8f4e33',
+    ansi: ['#24302a', '#b8402f', '#2f8045', '#977000', '#2d63a8', '#8b4aa8', '#16808a', '#cfd8cc',
+      '#66756c', '#cf5a47', '#3c9a56', '#b08a1a', '#4a80c4', '#a565c2', '#2a99a3', '#ffffff'],
+  },
+  {
     id: LARP_SCHEME_ID, name: 'LARP', background: '#000000', foreground: '#00ff41', cursor: '#00ff41', selection: '#00ff4140',
     fontFamily: '"Lucida Console", "Courier New", "Liberation Mono", "DejaVu Sans Mono", monospace',
     ansi: ['#000000', '#00b32c', '#00ff41', '#7dff9b', '#008f11', '#39ff14', '#00d936', '#b3ffc4',
@@ -58,6 +128,34 @@ export const SCHEMES: ColorScheme[] = [
 
 export function schemeById(id: string | undefined): ColorScheme {
   return SCHEMES.find((s) => s.id === id) ?? customSchemes.find((s) => s.id === id) ?? SCHEMES[0];
+}
+
+/** The colors to draw a scheme with: its light version while the app is light, if it has one. */
+export function forMode(s: ColorScheme, appLight: boolean): ColorScheme {
+  if (!appLight || !s.lightVersion) return s;
+  return { ...s, ...s.lightVersion, ansi: [...s.lightVersion.ansi], light: true };
+}
+
+/** The color a color-key entry stands for, in the colors being drawn. */
+export function legendColor(s: ColorScheme, e: LegendEntry): string {
+  return typeof e.color === 'number' ? s.ansi[e.color] : s[e.color];
+}
+
+// ---------- brightness ----------
+
+export const MIN_BRIGHTNESS = 50;
+export const MAX_BRIGHTNESS = 150;
+
+/** A brightness setting in percent, kept within the allowed range; anything else is 100. */
+export function clampBrightness(v: unknown): number {
+  const n = typeof v === 'number' && Number.isFinite(v) ? Math.round(v) : 100;
+  return Math.max(MIN_BRIGHTNESS, Math.min(MAX_BRIGHTNESS, n));
+}
+
+/** The CSS filter for a brightness in percent; none at 100 so nothing extra is drawn. */
+export function brightnessFilter(percent: number): string {
+  const p = clampBrightness(percent);
+  return p === 100 ? 'none' : `brightness(${p / 100})`;
 }
 
 const ANSI_KEYS = ['black', 'red', 'green', 'yellow', 'blue', 'magenta', 'cyan', 'white'] as const;
@@ -123,7 +221,8 @@ export function normaliseSchemes(raw: unknown): ColorScheme[] {
 export function copyScheme(base: ColorScheme, name: string, taken: string[]): ColorScheme {
   let n = 1;
   while (taken.includes(`custom-${n}`)) n++;
-  return { ...base, id: `custom-${n}`, name, ansi: [...base.ansi] };
+  const { lightVersion: _light, legend: _legend, ...rest } = base;
+  return { ...rest, id: `custom-${n}`, name, ansi: [...base.ansi] };
 }
 
 /** Splits #rrggbbaa into a color for <input type=color> and an opacity from 0 to 1. */
