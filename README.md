@@ -1,6 +1,6 @@
 # Key’s Gate
 
-A free, open-source, cross-platform SSH and terminal client with a session manager, tabbed sessions and a full xterm-compatible terminal.
+A free, source-available, cross-platform SSH and terminal client with a session manager, tabbed sessions and a full xterm-compatible terminal.
 
 ![Key’s Gate connected to a session](docs/screenshot.png)
 
@@ -27,7 +27,7 @@ Available now:
 - **Send to many**: buttons and the command window can send to the active session, all sessions, the visible (tiled) ones, or one tab group
 - **Workspaces** (File > Save Workspace / Open Workspace): save the open tabs with their names, groups and layout, and reopen them in one step; optionally reopen the last tabs at startup. Right-click a folder and choose Connect All to open every session in it
 - **Key mapping** (Tools > Key Mapping): make any key combination send text or run a command, with presets such as Backspace sending Ctrl+H
-- **Terminal options** (Tools > Terminal Options): Alt sends Meta for Emacs and readline, copy on select, right-click behaviour (copy/paste or a menu), middle-click paste, a check before multi-line pastes, word characters for double-click, visual or audible bell (a dot marks background tabs that rang), and cursor shape
+- **Terminal options** (Tools > Terminal Options): Alt sends Meta for Emacs and readline, copy on select, right-click behaviour (copy/paste or a menu), middle-click paste, a paste preview for multi-line or long pastes (edit the text, then paste it or send it slowly a line at a time with a pause, with a Stop button; Edit > Paste Slowly opens it for any paste), word characters for double-click, visual or audible bell (a dot marks background tabs that rang), and cursor shape
 - **Tabbed sessions** with reconnect, clone session, drag-to-reorder tabs and status indicators
 - **Tiled layouts**: show every open session at once side by side, stacked, or in a grid (Alt+1 to Alt+4)
 - **Terminal emulation** via xterm.js: xterm/VT100/VT220/ANSI, 256 and true color, mouse reporting, scrollback search, clickable links, zoom, double-width and double-height lines (used by VT menus and banners), and per-session line spacing and letter spacing (session Terminal page)
@@ -87,7 +87,7 @@ Available now:
 - **Script recorder** (Tools > Start or Stop Recording Script): type in a session as usual and save it as a script that waits for each prompt and sends the same lines; answers to password prompts are never saved
 - **Status bar**: protocol, terminal type, the negotiated SSH cipher (hover for MAC, key exchange and host key type), cursor line and column, size, and time connected
 - **Command line and links**: `keysgate -s "Core switch"`, `keysgate admin@10.0.0.1:2222`, `--telnet host:23`, `--local`, `-l user`, `-p port`. A second launch opens its tabs in the running window. Tools > Open ssh:// and telnet:// Links with This App makes it the handler for those links; it asks before each connection a link starts
-- **Themes** (Tools > Appearance): six original terminal color schemes plus your own (New Scheme or Edit: text, background, cursor, selection and all 16 ANSI colors with a live preview), a per-session override, and a dark, light or system app theme
+- **Themes** (Tools > Appearance): twelve original terminal color schemes, including Terminal Guide for new users (it follows light or dark mode and shows a color key under the terminal; installing the Linux extension offers it as the "new to Linux" look), plus your own (New Scheme or Edit: text, background, cursor, selection and all 16 ANSI colors with a live preview), a per-session override, a dark, light or system app theme (asked on first start), and separate brightness sliders for the app and the terminal
 - **Import and export** (File menu): import hosts from your OpenSSH `~/.ssh/config` (including forwards), and export or import sessions and settings as JSON (saved passwords are never exported)
 - **Host key verification** (trust on first use) with a loud warning when a key changes
 - **Saved passwords encrypted** with the OS keychain (DPAPI, Keychain, libsecret), never stored in plain text
@@ -234,4 +234,4 @@ Session data is stored in your user data folder (`sessions.json`, `known_hosts.j
 
 Key’s Gate is an independent project written from scratch. It is not affiliated with, endorsed by, or derived from any commercial terminal emulator, and it contains no third-party proprietary code or assets. All product names and trademarks belong to their respective owners.
 
-Licensed under the [MIT License](LICENSE). It builds on open-source libraries under their own licenses, among them xterm.js, ssh2, node-pty, serialport, zmodem.js (Apache-2.0, used for ZMODEM) and OpenPGP.js (LGPL-3.0, used unmodified as a separate module in `node_modules`, so it can be replaced). The XMODEM, YMODEM, Kermit, TFTP and X11 forwarding code is our own, written from the public protocol descriptions.
+Licensed under the [MIT License with the Commons Clause](LICENSE): you may use, change and share Key’s Gate, at home or at work, and publish your own version, but you may not charge anyone money for it or for a product or service built mainly on it. Because of that condition Key’s Gate is free and source-available rather than “open source” in the OSI sense. Versions published before this change were released under the plain MIT License, and copies of those keep it. It builds on open-source libraries under their own licenses, among them xterm.js, ssh2, node-pty, serialport, zmodem.js (Apache-2.0, used for ZMODEM) and OpenPGP.js (LGPL-3.0, used unmodified as a separate module in `node_modules`, so it can be replaced). The XMODEM, YMODEM, Kermit, TFTP and X11 forwarding code is our own, written from the public protocol descriptions.

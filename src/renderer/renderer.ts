@@ -16,7 +16,7 @@ import { PacketTracerPanel } from './packetTracerPanel';
 import type { PtDevice, PtRename } from '../shared/packetTracer';
 import { startOptionHelp } from './optionHelp';
 import { resolveLanguage } from '../shared/i18n';
-import { groupColor, resolveTargets, stripSecrets, workspaceSession, type WorkspaceTab } from '../shared/terminalPrefs';
+import { groupColor, resolveTargets, stripSecrets, workspaceSession, type TerminalBehavior, type WorkspaceTab } from '../shared/terminalPrefs';
 import { workspaceDialog } from './workspaceUi';
 import { activeSessionsDialog, bulkEditDialog, commandManagerDialog, commandPicker, formatDuration, type ActiveSessionAction, type ActiveSessionRow } from './sessionToolsUi';
 import { setTftpIndicator, tftpDialog } from './tftpUi';
@@ -33,7 +33,11 @@ import type { LarpSpeed } from '../shared/larp';
 import { KIOSK_ACTIONS, itemAllowed, toolbarVisible, type CustomMenuItem, type Customization } from '../shared/customMenu';
 import { POLICY_KEYS, type Policy } from '../shared/policy';
 import { parseConnectTarget, searchSessions, sessionFromTemplate } from '../shared/sessionTools';
-import { unescapeSendText } from '../shared/productivity';
+import type { InstalledExtension } from '../shared/extensions';
+import { unescapeSendText, type Appearance } from '../shared/productivity';
+import { brightnessFilter, GUIDE_SCHEME_ID } from '../shared/themes';
+import { renderColorKey } from './colorKey';
+import { chooseLookDialog, shouldAskLook, linuxLookDialog, shouldOfferLinuxLook } from './lookChoice';
 import { QuickHighlight } from './quickHighlight';
 import { isFirstRun, shouldOfferTour, startWelcomeTour } from './welcomeTour';
 import { firstRunExtensionsDialog, shouldOfferExtensions } from './firstRunExtensions';
@@ -93,19 +97,45 @@ const productivity = new ProductivityUi(
     applyKeywords();
   },
   () => requestAnimationFrame(() => tabs.forEach((t) => t.refit())),
-  (scheme, ui) => applyAppearance(scheme, ui),
+  (a) => applyAppearance(a),
 );
 
 let defaultScheme = 'slate';
-let uiTheme: 'dark' | 'light' | 'system' = 'dark';
+let look: Appearance = { scheme: 'slate', ui: 'dark', appBrightness: 100, terminalBrightness: 100, colorKey: true };
 const systemLight = window.matchMedia('(prefers-color-scheme: light)');
-function applyAppearance(scheme: string, ui: typeof uiTheme): void {
-  defaultScheme = scheme;
-  uiTheme = ui;
-  document.body.classList.toggle('light', ui === 'light' || (ui === 'system' && systemLight.matches));
-  for (const t of tabs) if (t instanceof TerminalTab) t.applyScheme(scheme);
+function applyAppearance(a: Appearance): void {
+  look = a;
+  defaultScheme = a.scheme;
+  document.body.classList.toggle('light', a.ui === 'light' || (a.ui === 'system' && systemLight.matches));
+  // Brightness is a filter on the window's parts (see styles.css), the terminal's set apart from the rest.
+  document.documentElement.style.setProperty('--app-filter', brightnessFilter(a.appBrightness));
+  document.documentElement.style.setProperty('--term-filter', brightnessFilter(a.terminalBrightness));
+  for (const t of tabs) if (t instanceof TerminalTab) t.applyScheme(a.scheme);
+  updateColorKey();
 }
-systemLight.addEventListener('change', () => applyAppearance(defaultScheme, uiTheme));
+systemLight.addEventListener('change', () => applyAppearance(look));
+
+/** Set when the Linux extension was just installed; the look is offered once its dialog closes. */
+let linuxJustInstalled = false;
+function onExtensionInstalled(x: InstalledExtension): void {
+  extensions.load(x);
+  if (x.manifest.id === 'linux') linuxJustInstalled = true;
+}
+async function offerLinuxLook(): Promise<void> {
+  if (!linuxJustInstalled) return;
+  linuxJustInstalled = false;
+  if (kiosk || !shouldOfferLinuxLook(look.scheme)) return;
+  if (await linuxLookDialog(document.body.classList.contains('light'))) {
+    await productivity.setAppearance({ scheme: GUIDE_SCHEME_ID, colorKey: true });
+  }
+}
+
+/** Shows the color key for the active terminal's scheme, if it has one. */
+function updateColorKey(): void {
+  const t = termTab();
+  renderColorKey($('color-key'), t ? t.schemeFor(defaultScheme) : null, look.colorKey,
+    () => void productivity.setAppearance({ colorKey: false }));
+}
 
 // ---------- tab groups ----------
 
@@ -167,6 +197,9 @@ function terminalMenu(t: TerminalTab, e: MouseEvent): void {
   popupMenu(e, [
     { label: 'Copy', disabled: !t.term.hasSelection(), run: () => void t.copy() },
     { label: 'Paste', run: () => void t.paste() },
+    t.sendingSlowly
+      ? { label: 'Stop Sending', run: () => t.stopSlowSend() }
+      : { label: 'Paste Slowly...', disabled: t.status !== 'connected', run: () => void t.paste(true) },
     { label: 'Select All', run: () => t.term.selectAll() },
     'sep',
     { label: 'Search the Web', disabled: !t.term.hasSelection(), run: () => void t.searchWeb() },
@@ -195,6 +228,7 @@ const tabEvents = {
   onActivate: (t: Tab) => activate(t),
   onClose: (t: Tab) => closeTab(t),
   onScreen: (t: TerminalTab) => { if (t === active) extensions.terminalChanged(t); },
+  onBehaviorPatch: (patch: Partial<TerminalBehavior>) => void productivity.patchBehavior(patch),
   onChange: (t: Tab) => {
     if (t.connectionId) byConnection.set(t.connectionId, t);
     if (t === active) updateStatusBar();
@@ -252,6 +286,7 @@ function activate(tab: Tab | null): void {
   for (const t of tabs) t.setActive(t === tab);
   updateStatusBar();
   updateToolbar();
+  updateColorKey();
   if (changed) extensions.terminalChanged(termTab());
   ptPanel?.syncTabs();
 }
@@ -887,6 +922,7 @@ async function runAction(action: MenuAction): Promise<void> {
     case 'prev-tab': return cycle(-1);
     case 'copy': return termTab()?.copy();
     case 'paste': return termTab()?.paste();
+    case 'paste-slowly': { const t = termTab(); return t?.sendingSlowly ? t.stopSlowSend() : t?.paste(true); }
     case 'select-all': return termTab()?.term.selectAll();
     case 'clear-scrollback': return termTab()?.term.clear();
     case 'find': return openFind();
@@ -1086,7 +1122,7 @@ async function runAction(action: MenuAction): Promise<void> {
       setLarpSpeed(speed); // takes effect at once if the screen is up
       return productivity.setLarpSpeed(speed);
     }
-    case 'extensions': return extensionsDialog((x) => extensions.load(x));
+    case 'extensions': await extensionsDialog(onExtensionInstalled); return offerLinuxLook();
     case 'search-help': {
       const [commands, info] = await Promise.all([api.helpCommands(), api.appInfo()]);
       const pick = await helpSearchDialog(commands, info.platform, extensions.helpProviders());
@@ -1103,7 +1139,7 @@ async function runAction(action: MenuAction): Promise<void> {
       const p = await api.policy();
       const rules = POLICY_KEYS.filter(({ key }) => p.policy[key]).map(({ key, label }) => key === 'allowedProtocols' ? `${label}: ${p.policy.allowedProtocols!.join(', ')}` : label);
       const managed = rules.length ? `\n\nSet by your administrator (${p.sources.join(', ')}):\n- ${rules.join('\n- ')}` : '';
-      return alertDialog(`About ${info.name}`, `${info.name} ${info.version}. A free, open-source SSH and terminal client. Released under the MIT license.\n\nSettings folder${where}: ${data.dir}${p.kiosk ? '\n\nKiosk mode is on.' : ''}${managed}`);
+      return alertDialog(`About ${info.name}`, `${info.name} ${info.version}. A free, source-available SSH and terminal client. Released under the MIT license with the Commons Clause: it may not be sold.\n\nSettings folder${where}: ${data.dir}${p.kiosk ? '\n\nKiosk mode is on.' : ''}${managed}`);
     }
   }
 }
@@ -1184,7 +1220,15 @@ void sessionsReady.then(async () => {
   if (!(await unlockPrompt())) resetUnlockSkip(true);
   // A brand-new user is offered the optional extensions (all off), then the welcome tour
   // (neither in kiosk mode, where most of it is hidden).
-  if (!kiosk && !policy.disableExtensions && shouldOfferExtensions(isFirstRun())) await firstRunExtensionsDialog((x) => extensions.load(x));
+  // A brand-new user picks light or dark first.
+  if (!kiosk && shouldAskLook(isFirstRun())) {
+    const mode = await chooseLookDialog();
+    await productivity.setAppearance({ ui: mode, scheme: mode === 'light' ? 'paper' : 'slate' });
+  }
+  if (!kiosk && !policy.disableExtensions && shouldOfferExtensions(isFirstRun())) {
+    await firstRunExtensionsDialog(onExtensionInstalled);
+    await offerLinuxLook();
+  }
   if (!kiosk && shouldOfferTour()) startWelcomeTour();
   ptPanel?.start();
   if (!productivity.restoreTabs) return;

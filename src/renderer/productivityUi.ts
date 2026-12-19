@@ -2,13 +2,13 @@
 import { larpSpeed, type LarpSpeed } from '../shared/larp';
 import { commandKeymaps, type SavedCommand } from '../shared/sessionTools';
 import type { SessionConfig, ShellInfo } from '../shared/types';
-import type { AppSettings, ButtonDef, KeywordRule } from '../shared/productivity';
-import { compileKeywords, splitArgs, unescapeSendText } from '../shared/productivity';
+import type { AppSettings, Appearance, ButtonDef, KeywordRule } from '../shared/productivity';
+import { appearanceOf, compileKeywords, splitArgs, unescapeSendText } from '../shared/productivity';
 import { alertDialog, confirmDialog, modal } from './dialogs';
 import { currentLanguage, startLocalizing } from './localize';
 import { LANGUAGES, resolveLanguage, type LanguageSetting } from '../shared/i18n';
 import { h, uid } from './dom';
-import { allSchemes, copyScheme, isBuiltinScheme, schemeById, setCustomSchemes } from '../shared/themes';
+import { allSchemes, clampBrightness, copyScheme, isBuiltinScheme, MAX_BRIGHTNESS, MIN_BRIGHTNESS, schemeById, setCustomSchemes } from '../shared/themes';
 import { schemeEditor } from './schemeEditor';
 import { describeTarget, DEFAULT_BEHAVIOR, DEFAULT_WEB_SEARCH, KEYMAP_PRESETS, webSearchLink, MAPPABLE_ACTIONS, keyCombo, type KeyMapping, type TerminalBehavior } from '../shared/terminalPrefs';
 
@@ -49,7 +49,7 @@ export class ProductivityUi {
     this.target.runScript?.(path, splitArgs(args));
   }
 
-  constructor(private readonly target: SendTarget, private readonly onKeywords: (compiled: ReturnType<typeof compileKeywords>) => void, private readonly onLayout: () => void, private readonly onAppearance: (scheme: string, ui: AppSettings['uiTheme']) => void = () => {}) {
+  constructor(private readonly target: SendTarget, private readonly onKeywords: (compiled: ReturnType<typeof compileKeywords>) => void, private readonly onLayout: () => void, private readonly onAppearance: (a: Appearance) => void = () => {}) {
     this.cmdInput = h('textarea', { rows: 1, spellcheck: 'false', placeholder: 'Type a command and press Enter to send it. Shift+Enter adds a line.' });
     this.cmdTarget = h('select', { title: 'Where commands are sent' });
     this.cmdHint = h('span', { class: 'cmd-hint' });
@@ -74,7 +74,27 @@ export class ProductivityUi {
     this.renderBar();
     this.cmd.hidden = !this.settings.showCommandWindow;
     this.onKeywords(compileKeywords(this.settings.keywords));
-    this.onAppearance(this.settings.terminalScheme, this.settings.uiTheme);
+    this.onAppearance(appearanceOf(this.settings));
+  }
+
+  get appearance(): Appearance | null {
+    return this.settings ? appearanceOf(this.settings) : null;
+  }
+
+  /** Changes part of the look (first-run choice, the Linux look offer, the color key's ×) and saves it. */
+  async setAppearance(patch: Partial<Appearance>): Promise<void> {
+    const a = { ...appearanceOf(this.settings), ...patch };
+    this.storeAppearance(a);
+    this.onAppearance(a);
+    await this.save();
+  }
+
+  private storeAppearance(a: Appearance): void {
+    this.settings.terminalScheme = a.scheme;
+    this.settings.uiTheme = a.ui;
+    this.settings.appBrightness = clampBrightness(a.appBrightness);
+    this.settings.terminalBrightness = clampBrightness(a.terminalBrightness);
+    this.settings.showColorKey = a.colorKey;
   }
 
   refreshTargets(): void {
@@ -375,9 +395,9 @@ export class ProductivityUi {
   // ---------- appearance ----------
 
   async editAppearance(): Promise<void> {
-    type Choice = { scheme: string; ui: AppSettings['uiTheme']; language: LanguageSetting };
+    type Choice = Appearance & { language: LanguageSetting };
     type Outcome = { kind: 'ok' | 'new' | 'edit' | 'delete'; choice: Choice } | null;
-    let choice: Choice = { scheme: this.settings.terminalScheme, ui: this.settings.uiTheme, language: this.settings.language ?? 'auto' };
+    let choice: Choice = { ...appearanceOf(this.settings), language: this.settings.language ?? 'auto' };
     // The scheme editor is its own dialog, so the Appearance dialog closes while it is open
     // and comes back afterwards with the same choices.
     for (;;) {
@@ -390,7 +410,23 @@ export class ProductivityUi {
           h('option', { value: 'dark', selected: choice.ui === 'dark' }, 'Dark'),
           h('option', { value: 'light', selected: choice.ui === 'light' }, 'Light'),
           h('option', { value: 'system', selected: choice.ui === 'system' }, 'Match the system'));
-        const current = (): Choice => ({ scheme, ui: ui.value as AppSettings['uiTheme'], language: language.value as LanguageSetting });
+        const slider = (value: number, label: string) => {
+          const input = h('input', { type: 'range', min: String(MIN_BRIGHTNESS), max: String(MAX_BRIGHTNESS), step: '5', value: String(value), 'aria-label': label });
+          const shown = h('span', { class: 'bright-value', 'data-no-i18n': true }, `${value}%`);
+          const reset = h('button', { type: 'button', class: 'btn small', title: 'Back to 100%' }, 'Reset');
+          reset.onclick = () => { input.value = '100'; input.dispatchEvent(new Event('input')); };
+          input.addEventListener('input', () => { shown.textContent = `${input.value}%`; preview(); });
+          return { input, row: h('div', { class: 'bright-row' }, input, shown, reset) };
+        };
+        const appBright = slider(choice.appBrightness, 'App brightness');
+        const termBright = slider(choice.terminalBrightness, 'Terminal brightness');
+        const colorKey = h('input', { type: 'checkbox' });
+        colorKey.checked = choice.colorKey;
+        const current = (): Choice => ({
+          scheme, ui: ui.value as AppSettings['uiTheme'], language: language.value as LanguageSetting,
+          appBrightness: Number(appBright.input.value), terminalBrightness: Number(termBright.input.value), colorKey: colorKey.checked,
+        });
+        const preview = () => this.onAppearance(current());
         const editBtn = h('button', { type: 'button', class: 'btn', onclick: () => done({ kind: 'edit', choice: current() }) }, 'Edit...');
         const deleteBtn = h('button', { type: 'button', class: 'btn', onclick: () => done({ kind: 'delete', choice: current() }) }, 'Delete');
         const list = h('div', { class: 'scheme-list' });
@@ -398,9 +434,10 @@ export class ProductivityUi {
           list.replaceChildren(...allSchemes().map((s) => {
             const b = h('button', { type: 'button', class: `scheme${s.id === scheme ? ' selected' : ''}`, style: `background:${s.background};color:${s.foreground}` },
               h('div', { class: 'sname', 'data-no-i18n': !isBuiltinScheme(s.id) }, s.name),
-              h('div', {}, h('span', { style: `color:${s.ansi[2]}` }, 'user@host'), ':~$ ls'),
-              h('div', { class: 'swatches' }, ...s.ansi.slice(0, 8).map((c) => h('span', { style: `background:${c}` }))));
-            b.onclick = () => { scheme = s.id; render(); this.onAppearance(scheme, ui.value as AppSettings['uiTheme']); };
+              h('div', {}, h('span', { style: `color:${s.ansi[2]}` }, 'user@host'), ':', h('span', { style: `color:${s.ansi[4]}` }, '~'), '$ ls'),
+              h('div', { class: 'swatches' }, ...s.ansi.slice(0, 8).map((c) => h('span', { style: `background:${c}` }))),
+              s.lightVersion ? h('div', { class: 'scheme-note' }, 'Follows light or dark mode') : null);
+            b.onclick = () => { scheme = s.id; render(); preview(); };
             b.ondblclick = () => done({ kind: 'edit', choice: current() });
             return b;
           }));
@@ -409,14 +446,20 @@ export class ProductivityUi {
           deleteBtn.disabled = builtin;
         };
         render();
-        ui.onchange = () => this.onAppearance(scheme, ui.value as AppSettings['uiTheme']);
-        this.onAppearance(scheme, choice.ui);
+        ui.onchange = preview;
+        colorKey.onchange = preview;
+        preview();
         return [
           h('div', { class: 'dlg-title' }, 'Appearance'),
           h('div', { class: 'dlg-body' },
-            h('div', { class: 'form-grid' }, h('label', {}, 'App theme'), ui, h('label', {}, 'Language'), language),
+            h('div', { class: 'form-grid' },
+              h('label', {}, 'App theme'), ui,
+              h('label', {}, 'App brightness'), appBright.row,
+              h('label', {}, 'Terminal brightness'), termBright.row,
+              h('label', {}, 'Language'), language),
             h('p', { class: 'muted', style: 'margin-top:12px' }, 'Terminal colors (sessions can choose their own on the Terminal page):'),
             list,
+            h('label', { class: 'inline', style: 'margin-top:8px' }, colorKey, 'Show the color key under the terminal (for schemes that have one, such as Terminal Guide)'),
             h('div', { class: 'scheme-actions' },
               h('button', { type: 'button', class: 'btn', onclick: () => done({ kind: 'new', choice: current() }) }, 'New Scheme...'),
               editBtn, deleteBtn)),
@@ -426,7 +469,7 @@ export class ProductivityUi {
         ];
       }, null);
       if (!outcome) {
-        this.onAppearance(this.settings.terminalScheme, this.settings.uiTheme); // undo the preview
+        this.onAppearance(appearanceOf(this.settings)); // undo the preview
         return;
       }
       choice = outcome.choice;
@@ -453,8 +496,7 @@ export class ProductivityUi {
       await this.save();
     }
     const result = choice;
-    this.settings.terminalScheme = result.scheme;
-    this.settings.uiTheme = result.ui;
+    this.storeAppearance(result);
     const before = resolveLanguage(this.settings.language, navigator.language);
     this.settings.language = result.language === 'auto' ? undefined : result.language;
     const after = resolveLanguage(this.settings.language, navigator.language);
@@ -462,7 +504,7 @@ export class ProductivityUi {
       if (currentLanguage() === 'en') startLocalizing(after); // English to another language works at once
       else void alertDialog('Language', 'Restart the app to finish changing the language. The menus have changed already.');
     }
-    this.onAppearance(result.scheme, result.ui);
+    this.onAppearance(appearanceOf(this.settings));
     await this.save();
   }
 
@@ -481,6 +523,7 @@ export class ProductivityUi {
       const right = sel([['paste-or-copy', 'Copy if text is selected, otherwise paste'], ['menu', 'Show a menu'], ['paste', 'Always paste']], b.rightClick);
       const middle = check(b.middleClickPaste);
       const confirmPaste = check(b.confirmMultilinePaste);
+      const longPaste = h('input', { type: 'number', min: 0, step: 100, value: b.pasteConfirmChars, class: 'paste-delay', 'aria-label': 'Characters' }) as HTMLInputElement;
       const hostPrint = check(b.hostPrinting);
       const reader = check(b.screenReader);
       const colSwitch = check(b.hostColumnSwitch);
@@ -501,7 +544,9 @@ export class ProductivityUi {
         autoLock: Number(autoLock.value),
         b: {
           altSendsMeta: alt.checked, copyOnSelect: copySel.checked, rightClick: right.value as TerminalBehavior['rightClick'],
-          middleClickPaste: middle.checked, confirmMultilinePaste: confirmPaste.checked, wordSeparators: words.value, hostPrinting: hostPrint.checked, screenReader: reader.checked,
+          middleClickPaste: middle.checked, confirmMultilinePaste: confirmPaste.checked,
+          pasteConfirmChars: Math.max(0, Math.floor(Number(longPaste.value) || 0)), pasteLineDelay: b.pasteLineDelay, pasteCharDelay: b.pasteCharDelay, pasteSlowly: b.pasteSlowly,
+          wordSeparators: words.value, hostPrinting: hostPrint.checked, screenReader: reader.checked,
           hostColumnSwitch: colSwitch.checked, webSearchUrl: webSearchLink(search.value, 'x') ? search.value.trim() : DEFAULT_WEB_SEARCH,
           bell: bell.value as TerminalBehavior['bell'], cursorStyle: cursor.value as TerminalBehavior['cursorStyle'], cursorBlink: blink.checked,
         },
@@ -513,7 +558,9 @@ export class ProductivityUi {
           ...row('Selection', copySel, 'Copy text as soon as it is selected'),
           ...row('Right click', right),
           ...row('Middle click', middle, 'Paste'),
-          ...row('Paste safety', confirmPaste, 'Ask before pasting more than one line'),
+          ...row('Paste safety', confirmPaste, 'Show the text first when pasting more than one line'),
+          h('span', {}), h('div', { class: 'inline' }, h('span', {}, 'or at least'), longPaste, h('span', {}, 'characters (0 = only for several lines)')),
+          h('span', {}), h('span', { class: 'muted small' }, 'The preview can send the text slowly, a line at a time. Right-click the terminal > Paste Slowly opens it for any paste.'),
           ...row('Screen reader', reader, 'Let screen readers (NVDA, JAWS, VoiceOver, Orca) read terminal output'),
           ...row('Host printing', hostPrint, 'Let the remote host print (opens the print dialog for each job)'),
           ...row('132 columns', colSwitch, 'Let the host switch between 80 and 132 columns; the text gets smaller if 132 don\'t fit'),
@@ -540,6 +587,14 @@ export class ProductivityUi {
     this.settings.checkUpdates = result.updates;
     this.settings.trayIcon = result.tray;
     this.settings.autoLockMinutes = result.autoLock;
+    await this.save();
+    this.onBehaviorChange();
+  }
+
+  /** Saves a few behaviour settings chosen outside Terminal Options (the paste preview's pauses). */
+  async patchBehavior(patch: Partial<TerminalBehavior>): Promise<void> {
+    if (!this.settings) return;
+    this.settings.behavior = { ...this.behavior, ...patch };
     await this.save();
     this.onBehaviorChange();
   }
