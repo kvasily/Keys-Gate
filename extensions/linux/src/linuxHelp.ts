@@ -8,7 +8,9 @@ export const LINUX_CATEGORIES = [
   'Users and groups', 'Installing software', 'Services and logs', 'Networking', 'Disks and storage',
   'Archives and copying', 'Shell and environment', 'Editors and pagers',
 ] as const;
-export type LinuxCategory = (typeof LINUX_CATEGORIES)[number];
+type BuiltInCategory = (typeof LINUX_CATEGORIES)[number];
+/** A built-in topic, or one another extension added (see addLinuxHelp). */
+export type LinuxCategory = BuiltInCategory | (string & {});
 
 export interface LinuxOption {
   /** As typed: -l, --all, -n <lines>. Several spellings are separated by ", ". */
@@ -45,7 +47,7 @@ export interface LinuxTask {
 type Opt = [flag: string, text: string];
 type Row = [cmd: string, args: string, text: string, example?: string, options?: Opt[], extra?: { admin?: boolean; keywords?: string }];
 
-function section(category: LinuxCategory, rows: Row[]): LinuxCommand[] {
+function section(category: BuiltInCategory, rows: Row[]): LinuxCommand[] {
   return rows.map(([cmd, args, text, example, options, extra]) => ({
     cmd, args, category, text, example,
     options: options?.map(([flag, t]) => ({ flag, text: t })),
@@ -646,6 +648,59 @@ export const LINUX_TASKS: LinuxTask[] = [
     keywords: 'tmux screen nohup background disconnect',
   },
 ];
+
+// ---------- help added by other extensions ----------
+
+/** Topics other extensions added, after the built-in ones. */
+const ADDED_CATEGORIES: string[] = [];
+
+/** Every topic: the built-in ones, then those other extensions added. */
+export function linuxCategories(): string[] {
+  return [...LINUX_CATEGORIES, ...ADDED_CATEGORIES];
+}
+
+/** Help another extension shares under the topic "linux.help" (the Ansible extension, for one). */
+export interface LinuxHelpPack {
+  /** The topic its commands are listed under, in English (the extension translates it). */
+  category: string;
+  commands?: { cmd: string; args?: string; text: string; example?: string; options?: { flag: string; text: string }[]; admin?: boolean; keywords?: string }[];
+  tasks?: { id: string; title: string; text: string; steps: string[]; keywords?: string }[];
+}
+
+const isStr = (v: unknown, max = 2000): v is string => typeof v === 'string' && v.length > 0 && v.length <= max;
+const optStr = (v: unknown): string | undefined => (isStr(v) ? v : undefined);
+
+/**
+ * Adds another extension's commands and tasks to the reference. The pack comes from another
+ * extension, so anything malformed is skipped, and nothing replaces a command or task already
+ * there. Returns how many entries were added.
+ */
+export function addLinuxHelp(pack: unknown): number {
+  const p = (pack ?? {}) as Record<string, unknown>;
+  if (!isStr(p.category, 60)) return 0;
+  const category = p.category;
+  let added = 0;
+  for (const raw of Array.isArray(p.commands) ? p.commands : []) {
+    const c = (raw ?? {}) as Record<string, unknown>;
+    if (!isStr(c.cmd, 60) || !isStr(c.text) || LINUX_COMMANDS.some((x) => x.cmd === c.cmd)) continue;
+    const options = (Array.isArray(c.options) ? c.options : [])
+      .map((o) => (o ?? {}) as Record<string, unknown>)
+      .filter((o) => isStr(o.flag, 80) && isStr(o.text))
+      .map((o) => ({ flag: o.flag as string, text: o.text as string }));
+    LINUX_COMMANDS.push({ cmd: c.cmd, args: optStr(c.args) ?? '', category, text: c.text, example: optStr(c.example), options: options.length ? options : undefined, admin: c.admin === true || undefined, keywords: optStr(c.keywords) });
+    added++;
+  }
+  for (const raw of Array.isArray(p.tasks) ? p.tasks : []) {
+    const t = (raw ?? {}) as Record<string, unknown>;
+    if (!isStr(t.id, 60) || !isStr(t.title, 200) || !isStr(t.text) || !Array.isArray(t.steps) || LINUX_TASKS.some((x) => x.id === t.id)) continue;
+    const steps = t.steps.filter((x): x is string => typeof x === 'string');
+    if (!steps.length) continue;
+    LINUX_TASKS.push({ id: t.id, title: t.title, text: t.text, steps, keywords: optStr(t.keywords) });
+    added++;
+  }
+  if (added && !linuxCategories().includes(category)) ADDED_CATEGORIES.push(category);
+  return added;
+}
 
 // ---------- reading a command line ----------
 

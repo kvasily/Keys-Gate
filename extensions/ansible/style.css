@@ -1,0 +1,89 @@
+/* Ansible extension. Uses the app's colors (--bg, --border, --muted, --accent, --text). */
+.ans-intro { margin: 0; line-height: 1.45; }
+.ans-row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.ans-row .btn, .ans-templates .btn { padding: 4px 10px; font-size: 12px; }
+.ans-grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 6px 10px; }
+.ans-field { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.ans-field input, .ans-field select, .ans-field > div { width: 100%; box-sizing: border-box; }
+.ans-label { font-size: 11px; color: var(--muted); }
+.ans-checks { display: flex; flex-direction: column; gap: 3px; font-size: 12.5px; }
+.ans-check { display: flex; gap: 6px; align-items: center; cursor: pointer; }
+.ans-h { margin: 10px 0 0; font-size: 13px; font-weight: 600; border-top: 1px solid var(--border); padding-top: 10px; }
+.ans-templates { display: flex; flex-direction: column; gap: 6px; align-items: stretch; }
+.ans-code, .ans-msg { margin: 0; padding: 6px 8px; background: var(--bg); border: 1px solid var(--border); border-radius: 4px;
+  font: 12px Consolas, "DejaVu Sans Mono", Menlo, monospace; white-space: pre-wrap; word-break: break-word; max-height: 40vh; overflow: auto; }
+.ans-cmd { display: block; padding: 6px 8px; border-radius: 4px; background: var(--bg); border: 1px dashed var(--border);
+  font: 12px Consolas, "DejaVu Sans Mono", Menlo, monospace; color: var(--accent, inherit); white-space: pre-wrap; word-break: break-all; }
+.ans-confirm { max-height: 45vh; box-sizing: border-box; }
+dialog:has(.ans-dialog) { width: min(720px, 90vw); max-width: 90vw; }
+.ans-dialog { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+
+/* Inventory */
+.ans-group { border: 1px solid var(--border); border-radius: 6px; padding: 8px; display: flex; flex-direction: column; gap: 4px; }
+.ans-grouphead { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.ans-grouphead .btn { margin-left: auto; padding: 2px 8px; font-size: 11.5px; }
+.ans-groupname { font-weight: 600; width: 9em; }
+.ans-hostrow { display: grid; grid-template-columns: 1.1fr 1.2fr .9fr 3.6em 1.6em; gap: 4px; align-items: center; }
+.ans-hostrow input { min-width: 0; width: 100%; box-sizing: border-box; font-size: 12px; padding: 3px 5px; }
+.ans-hosthead span { font-size: 11px; }
+.ans-x { border: none; background: none; color: var(--muted); cursor: pointer; font-size: 16px; line-height: 1; }
+.ans-x:hover { color: #ff7b72; }
+.ans-vars { width: 100%; box-sizing: border-box; font: 12px Consolas, "DejaVu Sans Mono", Menlo, monospace; }
+.ans-varsbox summary, .ans-ini summary, .ans-opts summary, .ans-tasks summary, .ans-warnings summary { cursor: pointer; font-size: 12px; color: var(--muted); }
+.ans-ini { display: flex; flex-direction: column; gap: 6px; }
+.ans-ini[open] > .ans-code { margin: 4px 0; }
+.ans-err { color: #ff7b72; }
+input.ans-bad { border-color: #ff7b72; }
+.ans-problems { margin: 0; padding-left: 18px; font-size: 12px; color: #d29922; }
+.ans-problems li.ans-bad { color: #ff7b72; }
+.ans-problems li.ans-warn { color: #d29922; }
+.ans-problems li.ans-link { cursor: pointer; }
+.ans-problems li.ans-link:hover { text-decoration: underline; }
+.ans-lineno { font-weight: 600; }
+.ans-picklist { display: flex; flex-direction: column; gap: 3px; max-height: 40vh; overflow: auto; border: 1px solid var(--border); border-radius: 4px; padding: 6px 8px; }
+.ans-pick { display: flex; gap: 6px; align-items: baseline; cursor: pointer; }
+
+/* Playbooks */
+.ans-editor { width: 100%; box-sizing: border-box; min-height: 260px; height: 38vh; resize: vertical; tab-size: 2;
+  font: 12.5px Consolas, "DejaVu Sans Mono", Menlo, monospace; background: var(--bg); color: var(--text); border: 1px solid var(--border); border-radius: 4px; padding: 6px 8px; }
+
+/* Results */
+.ans-verdict { margin: 0; font-weight: 600; }
+.ans-good { color: #3fb950; }
+.ans-bad { color: #ff7b72; }
+.ans-changed { color: #d29922; }
+.ans-recap { border-collapse: collapse; font-size: 12px; width: 100%; }
+.ans-recap th { text-align: right; font-weight: normal; color: var(--muted); padding: 2px 6px; }
+.ans-recap th:first-child, .ans-recap td:first-child { text-align: left; }
+.ans-recap td { text-align: right; padding: 2px 6px; border-top: 1px solid var(--border); font-variant-numeric: tabular-nums; }
+.ans-recap tr.ans-row-bad td:first-child { border-left: 3px solid #ff7b72; }
+.ans-recap tr.ans-row-good td:first-child { border-left: 3px solid #3fb950; }
+.ans-fail { border: 1px solid rgba(255, 123, 114, .5); border-left: 3px solid #ff7b72; border-radius: 6px; padding: 6px 8px; display: flex; flex-direction: column; gap: 4px; }
+.ans-failhead { font-weight: 600; }
+.ans-hint { margin: 0; padding: 4px 6px; border-radius: 4px; background: rgba(88, 166, 255, .1); }
+.ans-task { padding: 3px 0; border-top: 1px solid var(--border); }
+.ans-taskname { font-size: 12.5px; }
+.ans-chips { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 2px; }
+.ans-chip { font-size: 11px; padding: 1px 7px; border-radius: 10px; border: 1px solid currentColor; }
+.ans-s-ok { color: #3fb950; }
+.ans-s-changed { color: #d29922; }
+.ans-s-skipped { color: var(--muted); }
+.ans-s-failed, .ans-s-unreachable { color: #ff7b72; }
+.ans-s-ignored, .ans-s-rescued { color: #a371f7; }
+.ans-tag { font-size: 11px; padding: 1px 6px; border: 1px solid var(--border); border-radius: 4px; color: var(--muted); }
+
+/* Help */
+.ans-hrow { display: flex; flex-direction: column; gap: 4px; align-items: flex-start; }
+.ans-hrow .btn { padding: 3px 10px; font-size: 12px; }
+.ans-hrow p { margin: 0; }
+.ans-head { display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; }
+.ans-syntax { font: 13px Consolas, "DejaVu Sans Mono", Menlo, monospace; color: var(--accent, inherit); white-space: pre-wrap; }
+.ans-opts dl { display: grid; grid-template-columns: max-content 1fr; gap: 2px 12px; margin: 4px 0; font-size: 12px; }
+.ans-opts dt { font: 12px Consolas, "DejaVu Sans Mono", Menlo, monospace; color: #ffa657; }
+.ans-opts dd { margin: 0; }
+.ans-hrow .ans-code { align-self: stretch; }
+
+body.light .ans-good, body.light .ans-s-ok { color: #1a7f37; }
+body.light .ans-bad, body.light .ans-err, body.light .ans-s-failed, body.light .ans-s-unreachable, body.light .ans-problems li.ans-bad { color: #cf222e; }
+body.light .ans-changed, body.light .ans-s-changed, body.light .ans-problems { color: #9a6700; }
+body.light .ans-opts dt { color: #bc4c00; }

@@ -6,7 +6,7 @@ import { isAccelerator } from './customMenu';
 
 export const EXTENSION_FILE_EXT = 'kgext';
 /** The host API version this app offers. An extension asks for the one it was built against. */
-export const EXTENSION_API_VERSION = 3;
+export const EXTENSION_API_VERSION = 4;
 const MAX_SCRIPT = 4 * 1024 * 1024;
 
 /** Where an extension's command appears. "own" is a top-level menu named after the extension. */
@@ -162,4 +162,32 @@ export function mergeStaged(list: StagedExtension[], added: StagedExtension[]): 
     } else out.push(a);
   }
   return { list: out, dropped };
+}
+
+/**
+ * Values extensions share with each other (host.share / host.onShared), by topic. A listener gets
+ * what was shared before it started listening as well as what comes later, so the order in which
+ * extensions load does not matter.
+ */
+export class SharedTopics {
+  private readonly values = new Map<string, { value: unknown; from: string }[]>();
+  private readonly listeners = new Map<string, ((value: unknown, from: string) => void)[]>();
+
+  share(topic: string, value: unknown, from: string): void {
+    const list = this.values.get(topic) ?? [];
+    list.push({ value, from });
+    this.values.set(topic, list);
+    for (const fn of this.listeners.get(topic) ?? []) this.deliver(fn, value, from);
+  }
+
+  listen(topic: string, fn: (value: unknown, from: string) => void): void {
+    const list = this.listeners.get(topic) ?? [];
+    list.push(fn);
+    this.listeners.set(topic, list);
+    for (const v of this.values.get(topic) ?? []) this.deliver(fn, v.value, v.from);
+  }
+
+  private deliver(fn: (value: unknown, from: string) => void, value: unknown, from: string): void {
+    try { fn(value, from); } catch { /* one extension's listener must not break the one sharing */ }
+  }
 }

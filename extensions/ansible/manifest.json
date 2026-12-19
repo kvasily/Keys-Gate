@@ -1,0 +1,21 @@
+{
+  "id": "ansible",
+  "name": "Ansible Manager",
+  "menuLabel": "Ansible",
+  "version": "1.0.0",
+  "apiVersion": 4,
+  "author": "Key’s Gate project",
+  "description": "Manage Ansible from a panel beside the terminal: keep your hosts in groups (or take them from saved sessions), write and check playbooks, run them on the control node and see what happened on each host. Adds Ansible to the Linux extension's help when that is installed.",
+  "commands": [
+    { "id": "panel", "label": "Show or Hide Ansible Panel",
+      "description": "Shows or hides the Ansible panel beside the terminal: inventory, playbooks, results and help." },
+    { "id": "inventory", "label": "Ansible Inventory",
+      "description": "Opens the inventory: your hosts in groups, taken from saved sessions or typed in, and a box to run one module on them." },
+    { "id": "playbooks", "label": "Ansible Playbooks",
+      "description": "Opens the playbooks: start one from a template, check it for common mistakes, and run it in the terminal." },
+    { "id": "results", "label": "What Happened in This Ansible Run?", "terminalMenu": true,
+      "description": "Reads the Ansible output on the screen and shows each host's result, what failed and why, with a hint on what usually fixes it." },
+    { "id": "help", "label": "Ansible Help",
+      "description": "Ansible's commands and common modules explained, with examples and step-by-step tasks." }
+  ]
+}

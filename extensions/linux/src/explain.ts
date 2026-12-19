@@ -169,6 +169,37 @@ export function explainTexts(): string[] {
 
 interface Rule { re: RegExp; kind: LineKind; tone: Tone; note: string }
 
+/**
+ * Line readers other extensions share under the topic "linux.screen" (the Ansible extension reads
+ * its play output). Asked first for each output line; the first answer wins. The note is fixed
+ * English text that the sharing extension translates.
+ */
+export interface ScreenReader {
+  explainLine(line: string): { kind?: string; tone: string; note?: string } | null | undefined;
+}
+const READERS: ScreenReader[] = [];
+const KINDS: LineKind[] = ['prompt', 'error', 'warning', 'listing', 'disk', 'memory', 'service', 'network', 'log', 'heading', 'progress', 'output'];
+const TONES: Tone[] = ['good', 'bad', 'warn', 'info', 'muted', 'plain'];
+
+/** Adds a line reader from another extension. False when it is not one. */
+export function addScreenReader(r: unknown): boolean {
+  const fn = (r as ScreenReader | null)?.explainLine;
+  if (typeof fn !== 'function' || READERS.includes(r as ScreenReader)) return false;
+  READERS.push(r as ScreenReader);
+  return true;
+}
+
+function fromReaders(line: string): ExplainedLine | null {
+  for (const r of READERS) {
+    let got: ReturnType<ScreenReader['explainLine']>;
+    try { got = r.explainLine(line); } catch { continue; }
+    if (!got || !TONES.includes(got.tone as Tone)) continue;
+    const kind = KINDS.includes(got.kind as LineKind) ? (got.kind as LineKind) : 'output';
+    return { text: line, kind, tone: got.tone as Tone, note: typeof got.note === 'string' ? got.note : undefined, spans: [] };
+  }
+  return null;
+}
+
 // Checked in order; the first match wins.
 const ERRORS: Rule[] = [
   { re: /command not found|: not found$|No command '.+' found/, kind: 'error', tone: 'bad', note: NOTES.notFound },
@@ -257,6 +288,9 @@ function explainOutputLine(line: string, prev: ExplainedLine | undefined): Expla
   if (/^\(END\)$|^lines \d+-\d+\/\d+ \(END\)$/.test(t)) return plain('heading', 'info', NOTES.pagerEnd, span(line, t, 'code'));
   if (/^--More--|^:$/.test(t)) return plain('heading', 'info', NOTES.pagerMore, span(line, t, 'code'));
   if (/^>>> |^\.\.\. /.test(line)) return plain('prompt', 'info', NOTES.pythonPrompt, span(line, '>>>', 'code'));
+
+  const shared = READERS.length ? fromReaders(line) : null;
+  if (shared) return shared;
 
   const byRule = (rules: Rule[]): ExplainedLine | null => {
     for (const r of rules) {
