@@ -10,9 +10,10 @@
   ; "1" or "0" once the page was shown; empty when it was skipped.
   Var kgCheckUpdates
 
+  ; The functions are defined inside the macro because this file is included before the helpers
+  ; they use (isUpdated, the page header); the macro is expanded where the pages are declared.
   !macro customPageAfterChangeDir
-    Page custom kgUpdatesPageShow kgUpdatesPageLeave
-  !macroend
+  Page custom kgUpdatesPageShow kgUpdatesPageLeave
 
   Function kgUpdatesPageShow
     ${if} ${isUpdated}
@@ -42,6 +43,7 @@
       StrCpy $kgCheckUpdates "0"
     ${endif}
   FunctionEnd
+  !macroend
 
   !macro customInstall
     ${if} $kgCheckUpdates != ""
