@@ -644,4 +644,7 @@ export const ja: Record<string, string> = {
   "Locate Packet Tracer...": "Packet Tracer の場所を指定...",
   "Locate Packet Tracer": "Packet Tracer の場所を指定",
   "Packet Tracer’s pairing tool (meta) was not found there. Pick the Packet Tracer app or the folder it is installed in.": "そこには Packet Tracer のペアリング ツール (meta) が見つかりません。Packet Tracer アプリか、そのインストール フォルダーを選んでください。",
+  "There is a new version available, do you want to upgrade?": "新しいバージョンがあります。アップグレードしますか?",
+  "Check for updates automatically when the app starts": "アプリの起動時に更新を自動的に確認する",
+  "Nothing is downloaded without asking. Without an internet connection the check is skipped quietly. You can change this later in Tools > Terminal Options.": "確認せずにダウンロードすることはありません。インターネットに接続していないときは、何も表示せずに確認を省略します。この設定は後で [ツール] > [端末のオプション] で変更できます。",
 };

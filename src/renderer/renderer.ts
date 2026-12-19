@@ -37,6 +37,7 @@ import { unescapeSendText } from '../shared/productivity';
 import { QuickHighlight } from './quickHighlight';
 import { isFirstRun, shouldOfferTour, startWelcomeTour } from './welcomeTour';
 import { firstRunExtensionsDialog, shouldOfferExtensions } from './firstRunExtensions';
+import { firstRunUpdatesDialog, updateOfferDialog } from './updateOffer';
 import { TabLocker, explainNoTabs, watchIdle } from './tabLock';
 import { lockVault, masterPasswordDialog, resetUnlockSkip, unlockPrompt } from './vaultUi';
 
@@ -1111,6 +1112,7 @@ api.onMenu((a) => void run(a));
 api.onCustomMenu((item) => { if (!blockedByDialog()) void runCustomItem(item); });
 api.onExtensionCommand((key) => { if (!blockedByDialog()) extensions.run(key); });
 api.onExtensionUpdates((offer) => extensionUpdatesDialog(offer));
+api.onUpdateOffer((offer) => updateOfferDialog(offer));
 extensions.setErrorHandler((m) => setStatusText(m));
 api.onTransferDone((_id, s) => {
   const where = s.files[0] && /[\\/]/.test(s.files[0]) ? ` Saved in ${s.files[0].replace(/[\\/][^\\/]*$/, '')}.` : '';
@@ -1178,6 +1180,9 @@ void api.loadSettings().then(async (s) => {
 sessionsReady = Promise.all([sessions.load(), productivity.load().then(updateLocalTitle), policyReady]);
 void sessionsReady.then(async () => {
   applyToolbarVisibility((await api.loadSettings()).custom);
+  // A new user who wasn't asked by an installer chooses here (on unless turned off). The check
+  // runs in the background and stays silent offline or when there is nothing new.
+  if (!kiosk && isFirstRun() && !productivity.checkUpdatesChosen) await productivity.setCheckUpdates(await firstRunUpdatesDialog());
   if (productivity.checkUpdates) void api.checkUpdates(true);
   // Ask for the master password once at start-up, before restored tabs need it.
   if (!(await unlockPrompt())) resetUnlockSkip(true);

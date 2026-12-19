@@ -186,6 +186,8 @@ export interface KgApi {
   onExtensionCommand(cb: (key: string) => void): void;
   /** Check for Updates found newer extensions; answer with the ids to update (none for No). */
   onExtensionUpdates(cb: (offer: import('./extensions').ExtensionUpdateOffer) => Promise<string[]>): void;
+  /** A new version of the app was found; answer true to download and install it. */
+  onUpdateOffer(cb: (offer: { current: string; next: string }) => Promise<boolean>): void;
 
   open(session: SessionConfig, cols: number, rows: number): Promise<string>;
   write(id: string, data: string): void;

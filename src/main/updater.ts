@@ -1,7 +1,7 @@
 // Checking for and installing new releases from GitHub (electron-updater), only when asked or
 // when "check at start-up" is on. Loaded lazily so a missing module never stops the app.
 import { spawnSync } from 'node:child_process';
-import { app, dialog, type BrowserWindow } from 'electron';
+import { app, dialog, net, type BrowserWindow } from 'electron';
 
 type Updater = typeof import('electron-updater').autoUpdater;
 let updater: Updater | null | undefined;
@@ -14,6 +14,9 @@ function load(): Updater | null {
     updater = (require('electron-updater') as typeof import('electron-updater')).autoUpdater;
     updater.autoDownload = false;
     updater.autoInstallOnAppQuit = true;
+    // Failures are handled where checkForUpdates is awaited; without a listener an 'error' event
+    // would be thrown again (an offline start-up check must stay silent).
+    updater.on('error', () => {});
   } catch {
     updater = null;
   }
@@ -46,6 +49,20 @@ export function updateBlocker(portable: boolean): string | null {
   return null;
 }
 
+/**
+ * The choice made on the Windows installer's Updates page, or undefined when there was none (not
+ * Windows, a portable copy, or a silent update). The installer writes it for the current user.
+ */
+export function installerUpdateChoice(): boolean | undefined {
+  if (process.platform !== 'win32' || !app.isPackaged) return undefined;
+  const r = spawnSync('reg', ['query', 'HKCU\\Software\\KeysGate', '/v', 'CheckUpdates'], { encoding: 'utf8', timeout: 5000, windowsHide: true });
+  const m = r.status === 0 ? /CheckUpdates\s+REG_DWORD\s+0x([0-9a-f]+)/i.exec(r.stdout ?? '') : null;
+  return m ? parseInt(m[1], 16) !== 0 : undefined;
+}
+
+/** Asks whether to upgrade from `current` to `next`; true for Yes. */
+export type UpdateOffer = (current: string, next: string) => Promise<boolean>;
+
 /** What the extension step did: whether it offered updates, and how many it installed. */
 export interface ExtensionStepResult { offered: boolean; installed: number }
 
@@ -60,7 +77,7 @@ export type ExtensionStep = (appOffered: boolean, quiet: boolean) => Promise<Ext
  * start-up, say nothing unless there is something new. Asks before downloading and again before
  * restarting. Extensions update even where the app can't update itself (portable, macOS, source).
  */
-export async function checkForUpdates(win: BrowserWindow | null, opts: { quiet: boolean; portable: boolean; extensions?: ExtensionStep }): Promise<void> {
+export async function checkForUpdates(win: BrowserWindow | null, opts: { quiet: boolean; portable: boolean; extensions?: ExtensionStep; offer?: UpdateOffer }): Promise<void> {
   const show = (message: string, detail?: string) => (win ? dialog.showMessageBox(win, { type: 'info', message, detail }) : dialog.showMessageBox({ type: 'info', message, detail }));
   const ask = (message: string, detail: string, buttons: string[]) =>
     dialog.showMessageBox(win ?? undefined as never, { type: 'question', buttons, defaultId: 0, cancelId: 1, message, detail });
@@ -74,6 +91,8 @@ export async function checkForUpdates(win: BrowserWindow | null, opts: { quiet: 
     if (r.response === 0) { app.relaunch(); app.quit(); }
   };
   if (busy) return;
+  // The start-up check says nothing at all when there is no network.
+  if (opts.quiet && !net.isOnline()) return;
   busy = true;
   try {
     const blocker = updateBlocker(opts.portable);
@@ -101,13 +120,21 @@ export async function checkForUpdates(win: BrowserWindow | null, opts: { quiet: 
       else if (!opts.quiet && !ext.offered) await show('You have the latest version.', `Version ${app.getVersion()}.`);
       return;
     }
-    const download = await ask(`Version ${next} is available.`, `You have ${app.getVersion()}. Release notes are on the project page.`, ['Download', 'Not Now']);
-    if (download.response !== 0) {
+    const yes = opts.offer
+      ? await opts.offer(app.getVersion(), next).catch(() => false)
+      : (await ask('There is a new version available. Do you want to upgrade?', `${app.getVersion()} → ${next}`, ['Yes', 'No'])).response === 0;
+    if (!yes) {
       const ext = await extensionStep(true);
       if (ext.installed) await restartForExtensions(ext.installed);
       return;
     }
-    await u.downloadUpdate();
+    try {
+      await u.downloadUpdate();
+    } catch (err) {
+      // The user said Yes, so a failed download is reported even after a quiet check.
+      await show('Could not download the update.', (err as Error).message);
+      return;
+    }
     const ext = await extensionStep(true);
     const restart = await ask(`Version ${next} is ready.`,
       ext.installed
