@@ -16,7 +16,7 @@ export type MenuAction =
   | 'saved-logins' | 'forget-passphrases'
   | 'open-workspace' | 'save-workspace' | 'terminal-options' | 'key-mapping' | 'rename-tab'
   | 'close-tab' | 'next-tab' | 'prev-tab' | 'reconnect' | 'duplicate-tab'
-  | 'copy' | 'paste' | 'select-all' | 'clear-scrollback' | 'find'
+  | 'copy' | 'paste' | 'paste-slowly' | 'select-all' | 'clear-scrollback' | 'find'
   | 'zoom-in' | 'zoom-out' | 'zoom-reset' | 'about'
   | 'key-manager' | 'open-sftp' | 'tftp-server' | 'pt-devices' | 'pt-pair' | 'print-screen' | 'print-selection' | 'toggle-screen-reader' | 'smart-card-keys' | 'toggle-132-columns' | 'search-web' | 'ssh-agent' | 'host-keys' | 'customize'
   | 'toggle-logging' | 'open-log-folder' | 'toggle-button-bar' | 'toggle-command-window' | 'keywords' | 'add-button'

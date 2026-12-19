@@ -14,7 +14,9 @@ import { DEFAULT_BEHAVIOR, findMapping, fontForColumns, webSearchLink, type KeyM
 import { expandAnswerback, unescapeSendText } from '../shared/productivity';
 import { PrintCapture, printableText } from '../shared/printCapture';
 import type { MenuAction } from '../shared/api';
-import { confirmDialog } from './dialogs';
+import { pasteDialog } from './dialogs';
+import { tr } from './localize';
+import { needsPasteConfirm, pasteStats, sendSlowly, type SlowSendOptions } from '../shared/pasteSend';
 import { h } from './dom';
 import { KeywordHighlighter } from './keywordHighlighter';
 
@@ -80,6 +82,8 @@ export class TerminalTab {
       onAction?(action: MenuAction): void;
       /** The screen settled after output (for extensions that watch the prompt). */
       onScreen?(t: TerminalTab): void;
+      /** Remembers settings chosen in the tab, such as the paste preview's slow send pauses. */
+      onBehaviorPatch?(patch: Partial<TerminalBehavior>): void;
     },
   ) {
     this.term = new Terminal({
@@ -490,16 +494,62 @@ export class TerminalTab {
     if (text) await navigator.clipboard.writeText(text);
   }
 
-  async paste(): Promise<void> {
+  /**
+   * Pastes the clipboard. Several lines, or a long line, open the paste preview first (Terminal
+   * Options > Paste safety); `preview` always opens it, offering Send Slowly first.
+   */
+  async paste(preview = false): Promise<void> {
     if (this.locked) return;
     const text = await navigator.clipboard.readText();
     if (!text) return;
-    const lines = text.replace(/\r?\n$/, '').split(/\r?\n/).length;
-    if (lines > 1 && this.behavior.confirmMultilinePaste && this.status === 'connected') {
-      const ok = await confirmDialog('Paste', `The clipboard holds ${lines} lines. Each line may run as a command on ${this.displayTitle}. Paste anyway?`, 'Paste');
-      if (!ok) return;
+    if (this.slowSend) { this.term.write(`\r\n\x1b[33m${tr('Still sending the last paste. Press Stop to end it first.')}\x1b[0m\r\n`); return; }
+    if (this.status !== 'connected' || (!preview && !needsPasteConfirm(text, this.behavior))) { this.term.paste(text); return; }
+    const b = this.behavior;
+    const choice = await pasteDialog(text, this.displayTitle, { slow: preview || b.pasteSlowly, lineDelay: b.pasteLineDelay, charDelay: b.pasteCharDelay });
+    if (!choice || !choice.text) return;
+    if (choice.slow !== b.pasteSlowly || choice.lineDelay !== b.pasteLineDelay || choice.charDelay !== b.pasteCharDelay) {
+      this.events.onBehaviorPatch?.({ pasteSlowly: choice.slow, pasteLineDelay: choice.lineDelay, pasteCharDelay: choice.charDelay });
     }
-    this.term.paste(text);
+    this.term.focus();
+    if (choice.slow) await this.sendSlowly(choice.text, choice);
+    else this.term.paste(choice.text);
+  }
+
+  private slowSend: { cancel: boolean; el: HTMLElement } | null = null;
+
+  /** True while a slow paste is going out. */
+  get sendingSlowly(): boolean {
+    return !!this.slowSend;
+  }
+
+  /** Stops a slow paste. */
+  stopSlowSend(): void {
+    if (this.slowSend) this.slowSend.cancel = true;
+  }
+
+  /** Sends text a line (or a character) at a time, with a Stop bar over the terminal. */
+  async sendSlowly(text: string, opts: SlowSendOptions): Promise<boolean> {
+    if (this.slowSend) return false;
+    const label = h('span', {});
+    const bar = h('div', { class: 'paste-progress', role: 'status' }, label,
+      h('button', { class: 'btn small', onclick: () => this.stopSlowSend() }, 'Stop'));
+    const state = { cancel: false, el: bar };
+    this.slowSend = state;
+    this.termEl.append(bar);
+    const total = pasteStats(text).lines;
+    const show = (line: number) => { label.textContent = `${tr('Sending slowly')}: ${line} / ${total}`; };
+    show(0);
+    try {
+      return await sendSlowly(text, opts, {
+        write: (piece) => this.send(piece),
+        sleep: (ms) => new Promise((r) => window.setTimeout(r, ms)),
+        progress: (line) => show(line),
+        cancelled: () => state.cancel,
+      });
+    } finally {
+      bar.remove();
+      this.slowSend = null;
+    }
   }
 
   get displayTitle(): string {

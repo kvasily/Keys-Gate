@@ -2,6 +2,7 @@
 // Pure types and functions, shared by the main process and the UI.
 import type { MenuAction } from './api';
 import type { SessionConfig } from './types';
+import { DEFAULT_SLOW_SEND, clampDelay } from './pasteSend';
 
 // ---------- terminal behaviour ----------
 
@@ -22,6 +23,13 @@ export interface TerminalBehavior {
   cursorBlink: boolean;
   /** Ask before pasting text with more than one line. */
   confirmMultilinePaste: boolean;
+  /** Also preview a paste of at least this many characters on one line (0 turns it off). */
+  pasteConfirmChars: number;
+  /** Slow send pauses, in milliseconds, remembered from the paste preview. */
+  pasteLineDelay: number;
+  pasteCharDelay: number;
+  /** The paste preview offers Send Slowly first (last choice made there). */
+  pasteSlowly: boolean;
   /** Let the host print through ESC [ 5 i ... ESC [ 4 i (each job opens the print dialog). */
   hostPrinting: boolean;
   /** Screen reader support: output is mirrored to an accessible text area the reader follows. */
@@ -61,11 +69,20 @@ export const DEFAULT_BEHAVIOR: TerminalBehavior = {
   cursorStyle: 'block',
   cursorBlink: true,
   confirmMultilinePaste: true,
+  pasteConfirmChars: 1000,
+  pasteLineDelay: DEFAULT_SLOW_SEND.lineDelay,
+  pasteCharDelay: DEFAULT_SLOW_SEND.charDelay,
+  pasteSlowly: false,
   hostPrinting: true,
   screenReader: false,
   hostColumnSwitch: true,
   webSearchUrl: DEFAULT_WEB_SEARCH,
 };
+
+function clampChars(v: unknown, d: number): number {
+  const n = Math.floor(Number(v));
+  return Number.isFinite(n) && n >= 0 ? Math.min(n, 1_000_000) : d;
+}
 
 export function normaliseBehavior(raw: unknown): TerminalBehavior {
   const r = (raw && typeof raw === 'object' ? raw : {}) as Partial<TerminalBehavior>;
@@ -80,6 +97,10 @@ export function normaliseBehavior(raw: unknown): TerminalBehavior {
     cursorStyle: pick(r.cursorStyle, ['block', 'underline', 'bar'] as const, DEFAULT_BEHAVIOR.cursorStyle),
     cursorBlink: typeof r.cursorBlink === 'boolean' ? r.cursorBlink : DEFAULT_BEHAVIOR.cursorBlink,
     confirmMultilinePaste: typeof r.confirmMultilinePaste === 'boolean' ? r.confirmMultilinePaste : DEFAULT_BEHAVIOR.confirmMultilinePaste,
+    pasteConfirmChars: clampChars(r.pasteConfirmChars, DEFAULT_BEHAVIOR.pasteConfirmChars),
+    pasteLineDelay: clampDelay(r.pasteLineDelay, DEFAULT_BEHAVIOR.pasteLineDelay),
+    pasteCharDelay: clampDelay(r.pasteCharDelay, DEFAULT_BEHAVIOR.pasteCharDelay),
+    pasteSlowly: typeof r.pasteSlowly === 'boolean' ? r.pasteSlowly : DEFAULT_BEHAVIOR.pasteSlowly,
     hostPrinting: typeof r.hostPrinting === 'boolean' ? r.hostPrinting : DEFAULT_BEHAVIOR.hostPrinting,
     screenReader: typeof r.screenReader === 'boolean' ? r.screenReader : DEFAULT_BEHAVIOR.screenReader,
     hostColumnSwitch: typeof r.hostColumnSwitch === 'boolean' ? r.hostColumnSwitch : DEFAULT_BEHAVIOR.hostColumnSwitch,

@@ -16,6 +16,7 @@ import { algorithmEditor } from './sshAlgoUi';
 import { vaultAssist } from './vaultAssist';
 import { tr } from './localize';
 import { applyOptionHelp } from './optionHelp';
+import { MAX_PASTE_DELAY, clampDelay, pasteStats } from '../shared/pasteSend';
 import { loginLink, sshKeyLink, usernamePatch, type VaultEntryPatch } from '../shared/passwordVault';
 
 const dlg = () => document.getElementById('dialog') as HTMLDialogElement;
@@ -1127,6 +1128,63 @@ export function indFileDialog(): Promise<IndFileOptions | null> {
       h('div', { class: 'dlg-foot' },
         h('button', { class: 'btn', onclick: () => done(null) }, 'Cancel'),
         h('button', { class: 'btn primary', onclick: submit }, 'Continue')),
+    ];
+  }, null);
+}
+
+export interface PasteChoice {
+  /** The text to send, as edited in the preview. */
+  text: string;
+  slow: boolean;
+  lineDelay: number;
+  charDelay: number;
+}
+
+/**
+ * Shows pasted text before it reaches the session. The text can be edited, then pasted at once
+ * or sent slowly, a line at a time with a pause (and optionally a pause after each character).
+ */
+export function pasteDialog(text: string, target: string, prefs: { slow: boolean; lineDelay: number; charDelay: number }): Promise<PasteChoice | null> {
+  return modal<PasteChoice | null>((done) => {
+    const area = h('textarea', { class: 'paste-text', rows: 12, spellcheck: 'false', wrap: 'off', 'aria-label': 'Text to paste' }) as HTMLTextAreaElement;
+    area.value = text;
+    const lines = h('strong', {});
+    const chars = h('strong', {});
+    const count = () => {
+      const s = pasteStats(area.value);
+      lines.textContent = String(s.lines);
+      chars.textContent = String(s.chars);
+      for (const b of [pasteBtn, slowBtn]) b.disabled = !area.value;
+    };
+    const num = (v: number) => h('input', { type: 'number', min: 0, max: MAX_PASTE_DELAY, step: 10, value: v, class: 'paste-delay' }) as HTMLInputElement;
+    const lineDelay = num(prefs.lineDelay);
+    const charDelay = num(prefs.charDelay);
+    const finish = (slow: boolean) => done({
+      text: area.value, slow,
+      lineDelay: clampDelay(lineDelay.value, prefs.lineDelay),
+      charDelay: clampDelay(charDelay.value, prefs.charDelay),
+    });
+    const pasteBtn = h('button', { class: `btn ${prefs.slow ? '' : 'primary'}`, autofocus: !prefs.slow, title: 'Send all the text at once', onclick: () => finish(false) }, 'Paste') as HTMLButtonElement;
+    const slowBtn = h('button', { class: `btn ${prefs.slow ? 'primary' : ''}`, autofocus: prefs.slow, title: 'Send one line at a time with the pauses set above', onclick: () => finish(true) }, 'Send Slowly') as HTMLButtonElement;
+    area.addEventListener('input', count);
+    count();
+    return [
+      h('div', { class: 'dlg-title' }, 'Paste'),
+      h('div', { class: 'dlg-body paste-dialog' },
+        h('p', { class: 'paste-stats' },
+          h('span', {}, h('span', {}, 'Lines'), ': ', lines),
+          h('span', {}, h('span', {}, 'Characters'), ': ', chars),
+          h('span', {}, h('span', {}, 'Sends to'), ': ', h('strong', { 'data-no-i18n': '' }, target))),
+        h('p', { class: 'muted small' }, 'Each line may run as a command. Check the text, and change it here if needed.'),
+        area,
+        h('div', { class: 'paste-slow' },
+          h('span', {}, 'Send slowly'),
+          h('label', {}, 'Pause after each line (ms)'), lineDelay,
+          h('label', {}, 'Pause after each character (ms)'), charDelay),
+        h('p', { class: 'muted small' }, 'Sending slowly helps routers, switches and serial consoles that drop text pasted all at once. Press Stop on the terminal to end it early.')),
+      h('div', { class: 'dlg-foot' },
+        h('button', { class: 'btn', onclick: () => done(null) }, 'Cancel'),
+        slowBtn, pasteBtn),
     ];
   }, null);
 }
