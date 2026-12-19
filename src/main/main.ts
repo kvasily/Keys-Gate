@@ -44,7 +44,7 @@ import { SessionLogger } from './sessionLogger';
 import { ScriptRun } from './scriptRunner';
 import { sshCatalog } from './sshCatalog';
 import { LockPassword } from './lockPassword';
-import { checkForUpdates, type ExtensionStepResult } from './updater';
+import { checkForUpdates, installerUpdateChoice, type ExtensionStepResult, type UpdateOffer } from './updater';
 import { findExtensionUpdates, releaseExtensionFiles } from './extensionUpdates';
 import { chooseDataDir } from '../shared/portable';
 import { cleanMenuLabel, type HelpCommand } from '../shared/helpSearch';
@@ -655,7 +655,12 @@ function registerIpc(): void {
     const r = win ? await dialog.showOpenDialog(win, opts) : await dialog.showOpenDialog(opts);
     return r.canceled ? null : r.filePaths[0] ?? null;
   });
-  ipcMain.handle('updates:check', (e, quiet: boolean) => policy.disableUpdateCheck ? undefined : checkForUpdates(BrowserWindow.fromWebContents(e.sender), { quiet, portable: isPortable, extensions: (appOffered) => offerExtensionUpdates(BrowserWindow.fromWebContents(e.sender), appOffered) }));
+  ipcMain.handle('updates:check', (e, quiet: boolean) => policy.disableUpdateCheck ? undefined : checkForUpdates(BrowserWindow.fromWebContents(e.sender), { quiet, portable: isPortable, extensions: (appOffered) => offerExtensionUpdates(BrowserWindow.fromWebContents(e.sender), appOffered), offer: windowUpdateOffer(BrowserWindow.fromWebContents(e.sender)) }));
+  ipcMain.handle('updates:offer-reply', (_e, id: string, yes: unknown) => {
+    const done = updateOffers.get(String(id));
+    updateOffers.delete(String(id));
+    done?.(yes === true);
+  });
   ipcMain.handle('app:data-dir', () => ({ dir: app.getPath('userData'), reason: dataDirChoice?.reason ?? 'default', logs: logDir() }));
   ipcMain.handle('vault:status', () => ({ hasMaster: vault.hasMaster, locked: vault.locked, keychain: safeStorage.isEncryptionAvailable() }));
   ipcMain.handle('vault:unlock', (_e, password: string) => vault.unlock(password));
@@ -1160,7 +1165,7 @@ function buildMenu(): void {
         { label: 'Welcome Tour', click: act('welcome-tour') },
         { type: 'separator' },
         { label: 'Project Website', click: () => shell.openExternal('https://github.com/kvasily/Keys-Gate') },
-        ...(policy.disableUpdateCheck ? [] : [{ label: 'Check for Updates...', click: () => { const w = BrowserWindow.getFocusedWindow(); void checkForUpdates(w, { quiet: false, portable: isPortable, extensions: (appOffered) => offerExtensionUpdates(w, appOffered) }); } }]),
+        ...(policy.disableUpdateCheck ? [] : [{ label: 'Check for Updates...', click: () => { const w = BrowserWindow.getFocusedWindow(); void checkForUpdates(w, { quiet: false, portable: isPortable, extensions: (appOffered) => offerExtensionUpdates(w, appOffered), offer: windowUpdateOffer(w) }); } }]),
         { label: 'Open Settings Folder', click: () => void shell.openPath(app.getPath('userData')) },
         { label: `About ${APP_NAME}`, click: act('about') },
       ],
@@ -1330,6 +1335,31 @@ function addExtensionMenus(template: MenuItemConstructorOptions[]): void {
       template.splice(helpAt < 0 ? template.length : helpAt, 0, { label: pkg.manifest.menuLabel ?? pkg.manifest.name, submenu: own });
     }
   }
+}
+
+// ---------- the new-version question, asked in the window ----------
+
+/** Update questions waiting for the window's Yes or No. */
+const updateOffers = new Map<string, (yes: boolean) => void>();
+
+/** Asks in the window (No bottom left, Yes bottom right); undefined without a window, so a plain dialog asks instead. */
+function windowUpdateOffer(win: BrowserWindow | null): UpdateOffer | undefined {
+  if (!win || win.isDestroyed()) return undefined;
+  return (current, next) => new Promise<boolean>((resolve) => {
+    const id = randomUUID();
+    const closed = () => { updateOffers.delete(id); resolve(false); };
+    win.once('closed', closed);
+    updateOffers.set(id, (yes) => { win.removeListener('closed', closed); resolve(yes); });
+    win.webContents.send('updates:offer', id, { current, next });
+  });
+}
+
+/** The first start after the Windows installer: take its "check for updates" choice. */
+function applyInstallerUpdateChoice(): void {
+  const s = settings.load();
+  if (s.checkUpdates !== undefined) return;
+  const choice = installerUpdateChoice();
+  if (choice !== undefined) settings.save({ ...s, checkUpdates: choice });
 }
 
 // ---------- extension updates (offered by Check for Updates) ----------
@@ -1652,6 +1682,7 @@ app.whenReady().then(() => {
   }
   if (!primaryInstance) return;
   openStores();
+  try { applyInstallerUpdateChoice(); } catch { /* asked in the window instead */ }
   loadExtensions();
   registerIpc();
   buildMenu();

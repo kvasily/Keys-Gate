@@ -41,6 +41,7 @@ import { chooseLookDialog, shouldAskLook, linuxLookDialog, shouldOfferLinuxLook 
 import { QuickHighlight } from './quickHighlight';
 import { isFirstRun, shouldOfferTour, startWelcomeTour } from './welcomeTour';
 import { firstRunExtensionsDialog, shouldOfferExtensions } from './firstRunExtensions';
+import { firstRunUpdatesDialog, updateOfferDialog } from './updateOffer';
 import { TabLocker, explainNoTabs } from './tabLock';
 import { appLockDialog, coverEarly, firstRunAppLockDialog, isAppLocked, lockApp, whenUnlocked, lockAtStart, shouldOfferAppLock, watchIdleApp } from './appLock';
 import { lockVault, masterPasswordDialog, resetUnlockSkip, unlockPrompt } from './vaultUi';
@@ -1153,6 +1154,7 @@ api.onMenu((a) => void run(a));
 api.onCustomMenu((item) => { if (!blockedByDialog()) void runCustomItem(item); });
 api.onExtensionCommand((key) => { if (!blockedByDialog()) extensions.run(key); });
 api.onExtensionUpdates((offer) => extensionUpdatesDialog(offer));
+api.onUpdateOffer((offer) => updateOfferDialog(offer));
 extensions.setErrorHandler((m) => setStatusText(m));
 api.onTransferDone((_id, s) => {
   const where = s.files[0] && /[\\/]/.test(s.files[0]) ? ` Saved in ${s.files[0].replace(/[\\/][^\\/]*$/, '')}.` : '';
@@ -1221,7 +1223,6 @@ void api.loadSettings().then(async (s) => {
 sessionsReady = Promise.all([sessions.load(), productivity.load().then(updateLocalTitle), policyReady]);
 void sessionsReady.then(async () => {
   applyToolbarVisibility((await api.loadSettings()).custom);
-  if (productivity.checkUpdates) void api.checkUpdates(true);
   // The app lock comes first: nothing opens or connects until it is unlocked.
   await lockAtStart(productivity);
   // Ask for the master password once at start-up, before restored tabs need it.
@@ -1234,6 +1235,10 @@ void sessionsReady.then(async () => {
     await productivity.setAppearance({ ui: mode, scheme: mode === 'light' ? 'paper' : 'slate' });
   }
   if (!kiosk && shouldOfferAppLock(isFirstRun())) await firstRunAppLockDialog(productivity);
+  // A new user who wasn't asked by an installer chooses here (on unless turned off). The check
+  // runs in the background and stays silent offline or when there is nothing new.
+  if (!kiosk && isFirstRun() && !productivity.checkUpdatesChosen) await productivity.setCheckUpdates(await firstRunUpdatesDialog());
+  if (productivity.checkUpdates) void api.checkUpdates(true);
   if (!kiosk && !policy.disableExtensions && shouldOfferExtensions(isFirstRun())) {
     await firstRunExtensionsDialog(onExtensionInstalled);
     await offerLinuxLook();

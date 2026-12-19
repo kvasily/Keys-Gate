@@ -641,6 +641,11 @@ input.switch:focus-visible { outline: 2px solid var(--accent); outline-offset: 2
 input.switch:disabled { opacity: .6; cursor: default; }
 @media (prefers-reduced-motion: reduce) { input.switch, input.switch::after { transition: none; } }
 
+/* The new-version question and the first-start updates choice. */
+.update-offer { min-width: 320px; padding-top: 18px; }
+.update-offer-question { margin: 0 0 10px; font-size: 1.05em; }
+.update-offer-versions { margin: 0; font-size: 1.15em; font-variant-numeric: tabular-nums; }
+.update-first-run { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
 /* ----- brightness: the terminal and the rest of the window are dimmed or brightened apart ----- */
 #app > :not(#main), #main > :not(#workspace), #workspace > :not(#terminals):not(#color-key), #terminals > :not(.term-host),
 #dialog, .context-menu, .tour-card { filter: var(--app-filter, none); }

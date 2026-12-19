@@ -679,6 +679,9 @@ export const ja: Record<string, string> = {
   "Ask for the password when Key’s Gate starts.": "Key’s Gate の起動時にパスワードを求めます。",
   "App lock": "アプリのロック",
   "Lock Key’s Gate with a password when you step away or at startup. Open sessions stay connected. Set it up in Tools > App Lock; File > Lock Key’s Gate locks now.": "席を離れるときや起動時に Key’s Gate をパスワードでロックします。開いているセッションは接続されたままです。設定は [ツール] > [アプリのロック]、今すぐロックするには [ファイル] > [Key’s Gate をロック]。",
+  "There is a new version available, do you want to upgrade?": "新しいバージョンがあります。アップグレードしますか?",
+  "Check for updates automatically when the app starts": "アプリの起動時に更新を自動的に確認する",
+  "Nothing is downloaded without asking. Without an internet connection the check is skipped quietly. You can change this later in Tools > Terminal Options.": "確認せずにダウンロードすることはありません。インターネットに接続していないときは、何も表示せずに確認を省略します。この設定は後で [ツール] > [端末のオプション] で変更できます。",
   // ----- brightness, Terminal Guide, first-run look -----
   "Terminal Guide (new users)": "端末ガイド (初心者向け)",
   "You@computer": "ユーザー@コンピューター",

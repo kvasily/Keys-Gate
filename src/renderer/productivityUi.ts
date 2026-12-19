@@ -173,6 +173,16 @@ export class ProductivityUi {
     return !!this.settings?.checkUpdates;
   }
 
+  /** Unset until the installer or the first start asked. */
+  get checkUpdatesChosen(): boolean {
+    return this.settings?.checkUpdates !== undefined;
+  }
+
+  async setCheckUpdates(on: boolean): Promise<void> {
+    this.settings.checkUpdates = on;
+    await this.save();
+  }
+
   get restoreTabs(): boolean {
     return !!this.settings?.restoreTabs;
   }
@@ -582,7 +592,7 @@ export class ProductivityUi {
           ...row('Cursor', cursor),
           ...row('', blink, 'Blinking cursor'),
           ...row('Startup', restore, 'Reopen the tabs that were open when the app closed'),
-          ...row('', updates, 'Check for a new version when the app starts'),
+          ...row('Updates', updates, 'Check for updates automatically when the app starts'),
           ...row('Tray icon', trayIcon, 'Show saved sessions in the system tray; closing the window keeps the app there'),
           h('span', {}), h('span', { class: 'muted small' }, 'Locking the app and auto lock are in Tools > App Lock.'))),
         h('div', { class: 'dlg-foot' },

@@ -131,7 +131,7 @@ export interface AppSettings {
   commandTarget: string;
   /** Reopen the tabs that were open when the app last closed. */
   restoreTabs: boolean;
-  /** Look for a new release when the app starts (off unless turned on). */
+  /** Look for a new release when the app starts. Unset until the installer or the first start asks. */
   checkUpdates?: boolean;
   /** Interface language; "auto" (or unset) follows the system. */
   language?: import('./i18n').LanguageSetting;
