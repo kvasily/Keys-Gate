@@ -44,10 +44,14 @@ import { firstRunExtensionsDialog, shouldOfferExtensions } from './firstRunExten
 import { firstRunUpdatesDialog, updateOfferDialog } from './updateOffer';
 import { TabLocker, explainNoTabs } from './tabLock';
 import { NotesPanel } from './notesPanel';
+import { NoteTab } from './noteTab';
 import { appLockDialog, onAppLock, coverEarly, firstRunAppLockDialog, isAppLocked, lockApp, whenUnlocked, lockAtStart, shouldOfferAppLock, watchIdleApp } from './appLock';
 import { lockVault, masterPasswordDialog, resetUnlockSkip, unlockPrompt } from './vaultUi';
 
-type Tab = TerminalTab | SftpTab;
+type Tab = TerminalTab | SftpTab | NoteTab;
+/** Tabs that hold a session (not a note). */
+type SessionTab = TerminalTab | SftpTab;
+const sessionTabs = (): SessionTab[] => tabs.filter((t): t is SessionTab => !(t instanceof NoteTab));
 
 const api = window.kg;
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -57,7 +61,7 @@ const tabs: Tab[] = [];
 type Layout = 'tabs' | 'tile-v' | 'tile-h' | 'grid';
 const LAYOUT_LABELS: Record<Layout, string> = { tabs: 'Tabbed', 'tile-v': 'Side by side', 'tile-h': 'Stacked', grid: 'Grid' };
 let layout: Layout = (localStorage.getItem('layout') as Layout) || 'tabs';
-const byConnection = new Map<string, Tab>();
+const byConnection = new Map<string, SessionTab>();
 let active: Tab | null = null;
 /** The active tab if it is a terminal. */
 const termTab = (): TerminalTab | null => (active instanceof TerminalTab ? active : null);
@@ -65,7 +69,10 @@ const dock = new SideDock();
 // Set once the panel is made below; tab changes before that have nothing to update.
 let ptPanel: PacketTracerPanel | undefined;
 // Sessions are made further down; the extensions only ask for them later.
-const extensions = new ExtensionManager(termTab, dock, () => sessions.allSessions());
+/** The terminal last in front: a note's buttons send to it while the note's tab is in front. */
+let lastTerminal: TerminalTab | null = null;
+const noteTarget = (): TerminalTab | null => termTab() ?? (active instanceof NoteTab && lastTerminal && tabs.includes(lastTerminal) ? lastTerminal : null);
+const extensions = new ExtensionManager(noteTarget, dock, () => sessions.allSessions());
 let currentKeywords: { re: RegExp; color: string }[] = [];
 let savedKeywords: { re: RegExp; color: string }[] = [];
 let quickKeywords: { re: RegExp; color: string }[] = [];
@@ -221,6 +228,7 @@ async function renameTab(t: TerminalTab): Promise<void> {
 }
 
 function cloneTab(t: Tab): void {
+  if (t instanceof NoteTab) return;
   const copy = openTab(t.session, t instanceof SftpTab ? 'sftp' : 'terminal');
   if (copy instanceof TerminalTab && t instanceof TerminalTab && t.group) setTabGroup(copy, t.group);
 }
@@ -233,7 +241,7 @@ const tabEvents = {
   onClose: (t: Tab) => closeTab(t),
   onScreen: (t: TerminalTab) => { if (t === active) extensions.terminalChanged(t); },
   onBehaviorPatch: (patch: Partial<TerminalBehavior>) => void productivity.patchBehavior(patch),
-  onChange: (t: Tab) => {
+  onChange: (t: SessionTab) => {
     if (t.connectionId) byConnection.set(t.connectionId, t);
     if (t === active) updateStatusBar();
     updateToolbar();
@@ -271,6 +279,21 @@ function openTab(session: SessionConfig, kind: 'terminal' | 'sftp' = 'terminal')
   return tab;
 }
 
+/** Opens a note in a tab beside the terminals (or brings its tab to the front). */
+function openNoteTab(noteId: string, title: string): NoteTab {
+  const open = tabs.find((t): t is NoteTab => t instanceof NoteTab && t.noteId === noteId);
+  if (open) { activate(open); return open; }
+  const tab = new NoteTab(noteId, title, { onActivate: (t) => activate(t), onClose: (t) => closeTab(t) });
+  tabs.push(tab);
+  $('tabbar').append(tab.tabEl);
+  tab.mount($('terminals'));
+  wireTabDrag(tab);
+  activate(tab);
+  applyLayout();
+  $('workspace').classList.add('has-tabs');
+  return tab;
+}
+
 function applyLayout(next: Layout = layout): void {
   layout = next;
   localStorage.setItem('layout', layout);
@@ -292,6 +315,8 @@ function activate(tab: Tab | null): void {
   updateToolbar();
   updateColorKey();
   if (changed) extensions.terminalChanged(termTab());
+  if (tab instanceof TerminalTab) lastTerminal = tab;
+  if (changed && tab instanceof NoteTab) notes.noteTabActivated(tab.noteId);
   ptPanel?.syncTabs();
 }
 
@@ -302,6 +327,7 @@ function closeTab(tab: Tab): void {
   tabs.splice(i, 1);
   if (tab.connectionId) byConnection.delete(tab.connectionId);
   tab.dispose();
+  if (tab instanceof NoteTab) notes.tabClosed(tab.noteId);
   if (active === tab) activate(tabs[Math.min(i, tabs.length - 1)] ?? null);
   if (!tabs.length) $('workspace').classList.remove('has-tabs');
   applyLayout();
@@ -564,10 +590,10 @@ api.onLaunch(async (p) => {
 // ---------- active sessions ----------
 
 function activeRows(): ActiveSessionRow[] {
-  return tabs.map((t, i) => ({
+  return tabs.flatMap((t, i): ActiveSessionRow[] => (t instanceof NoteTab ? [] : [{
     id: i, title: t instanceof TerminalTab ? t.displayTitle : `${t.session.name} (SFTP)`, kind: t instanceof SftpTab ? 'sftp' : 'terminal',
     session: t.session, status: t.status, connectedAt: t.connectedAt, active: t === active,
-  }));
+  }]));
 }
 
 function actOnTabs(action: ActiveSessionAction, ids: number[]): void {
@@ -724,6 +750,9 @@ function runCustomItem(item: CustomMenuItem): void {
 const locker = new TabLocker(() => tabs, () => updateStatusBar());
 const notes = new NotesPanel({
   extensions,
+  openTab: (id, title) => openNoteTab(id, title),
+  targetTitle: () => noteTarget()?.displayTitle ?? null,
+  closeTab: (id) => { const t = tabs.find((x) => x instanceof NoteTab && x.noteId === id); if (t) closeTab(t); },
   status: (text) => setStatusText(tr(text)),
   layoutChanged: () => requestAnimationFrame(() => tabs.forEach((t) => t.refit())),
 });
@@ -791,7 +820,7 @@ function setStatusText(text: string): void {
 function updateStatusBar(): void {
   const t = active;
   $('st-message').textContent = t ? t.statusMessage || t.status : 'Ready';
-  $('st-protocol').textContent = t ? (t instanceof SftpTab ? 'SFTP' : PROTOCOL_LABELS[t.session.protocol]) : '';
+  $('st-protocol').textContent = t ? (t instanceof NoteTab ? '' : t instanceof SftpTab ? 'SFTP' : PROTOCOL_LABELS[t.session.protocol]) : '';
   $('st-layout').textContent = tabs.length > 1 && layout !== 'tabs' ? LAYOUT_LABELS[layout] : '';
   $('st-term').textContent = t instanceof TerminalTab ? t.session.terminal.terminalType : '';
   $('st-log').textContent = t instanceof TerminalTab && t.logPath ? (t.logPaused ? 'Log paused' : 'Logging') : '';
@@ -1063,7 +1092,8 @@ async function runAction(action: MenuAction): Promise<void> {
         : `No hosts found in ${r.value.path}.`);
     }
     case 'open-sftp': {
-      const s = active?.session.protocol === 'ssh2' ? active.session : sessions.selectedSession();
+      const cur = active instanceof NoteTab ? null : active;
+      const s = cur?.session.protocol === 'ssh2' ? cur.session : sessions.selectedSession();
       if (s?.protocol === 'ssh2') openSftpTab(s);
       else await alertDialog('SFTP', 'Open an SSH2 tab, or select an SSH2 session in the session manager, first.');
       return;
@@ -1187,7 +1217,7 @@ document.querySelectorAll<HTMLElement>('[data-action]').forEach((el) =>
 
 function currentWorkspaceTabs(): WorkspaceTab[] {
   const saved = new Set(sessions.allSessions().map((s) => s.id));
-  return tabs.map((t) => ({
+  return sessionTabs().map((t) => ({
     kind: t instanceof SftpTab ? 'sftp' : 'terminal',
     ...(saved.has(t.session.id) ? { sessionId: t.session.id } : { session: stripSecrets(t.session) }),
     title: t instanceof TerminalTab ? t.customTitle ?? undefined : undefined,
@@ -1219,7 +1249,7 @@ productivity.onBehaviorChange = () => {
 };
 
 window.addEventListener('beforeunload', () => {
-  localStorage.setItem('last-tabs', JSON.stringify({ layout, activeIndex: active ? tabs.indexOf(active) : 0, tabs: currentWorkspaceTabs() }));
+  localStorage.setItem('last-tabs', JSON.stringify({ layout, activeIndex: active && !(active instanceof NoteTab) ? sessionTabs().indexOf(active) : 0, tabs: currentWorkspaceTabs() }));
   tabs.forEach((t) => t.disconnect());
 });
 

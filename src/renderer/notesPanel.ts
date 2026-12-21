@@ -27,12 +27,27 @@ export interface NotesDeps {
   status(text: string): void;
   /** Called when the panel is shown or hidden, so terminals can refit. */
   layoutChanged(): void;
+  /** Opens (or brings to the front) the tab for a note; the editor goes in its body. */
+  openTab(noteId: string, title: string): NoteTabHandle;
+  /** The terminal tab a note's buttons send to (the last one in front), if any. */
+  targetTitle(): string | null;
+  /** Closes a note's tab, if open. */
+  closeTab(noteId: string): void;
+}
+
+/** What the panel needs of a note's tab. */
+export interface NoteTabHandle {
+  readonly body: HTMLElement;
+  setTitle(title: string): void;
 }
 
 export class NotesPanel {
   private tree: NotesTree = emptyNotes();
   private selectedId: string | null = null;
+  /** The note whose tab was in front last: Copy to Notes adds to it. */
   private openId: string | null = null;
+  /** Notes open in tabs. */
+  private readonly tabs = new Map<string, NoteTabHandle>();
   private readonly collapsed = new Set<string>();
   private filter = '';
   private saveTimer: ReturnType<typeof setTimeout> | undefined;
@@ -47,7 +62,6 @@ export class NotesPanel {
   private readonly splitter: HTMLElement;
   private readonly list: HTMLUListElement;
   private readonly lockAllBtn: HTMLButtonElement;
-  private readonly editor: HTMLElement;
 
   constructor(private readonly deps: NotesDeps) {
     this.splitter = h('div', { id: 'notes-splitter', title: 'Drag to resize' });
@@ -55,7 +69,6 @@ export class NotesPanel {
     filterInput.addEventListener('input', () => { this.filter = filterInput.value; this.render(); });
     this.lockAllBtn = h('button', { class: 'icon-btn', title: 'Lock every notes folder that has a password', hidden: true, onclick: () => void this.lockAll() }, icon('lock'));
     this.list = h('ul', { id: 'notes-tree', role: 'tree', tabindex: 0, 'aria-label': 'Notes' });
-    this.editor = h('div', { id: 'note-editor', hidden: true });
     this.pane = h('section', { id: 'notes-pane', 'aria-label': 'Notes' },
       h('div', { class: 'pane-header' },
         h('span', {}, 'Notes'),
@@ -64,7 +77,7 @@ export class NotesPanel {
           h('button', { class: 'icon-btn', title: 'New folder', onclick: () => void this.newFolder(this.targetFolderId()) }, icon('folderPlus')),
           this.lockAllBtn,
           h('button', { class: 'icon-btn', title: 'Hide notes (Alt+N)', onclick: () => this.hide() }, icon('disconnect')))),
-      filterInput, this.list, this.editor);
+      filterInput, this.list);
     this.aside.append(this.splitter, this.pane);
 
     this.list.addEventListener('keydown', (e) => this.onKey(e));
@@ -81,7 +94,7 @@ export class NotesPanel {
     this.wireSplitter();
     // Typing saves half a second later: don't lose the last words when the window closes.
     window.addEventListener('beforeunload', () => void this.flush());
-    deps.extensions.onNoteKindsChanged(() => { if (this.openId) this.renderEditor(); });
+    deps.extensions.onNoteKindsChanged(() => this.renderEditors());
     if (localStorage.getItem(SHOWN_KEY) === '1') this.setShown(true, false);
   }
 
@@ -166,9 +179,8 @@ export class NotesPanel {
   private replaceTree(tree: NotesTree): void {
     this.tree = tree;
     if (this.selectedId && !findNote(tree.root, this.selectedId)) this.selectedId = null;
-    if (this.openId && findNote(tree.root, this.openId)?.node.type !== 'note') this.openId = null;
     this.render();
-    this.renderEditor();
+    this.renderEditors(); // closes the tabs of notes that went away (their folder locked)
   }
 
   // ---------- tree ----------
@@ -202,9 +214,9 @@ export class NotesPanel {
   private renderNode(node: NoteNode, depth: number): HTMLLIElement {
     const isFolder = node.type === 'folder';
     const open = isFolder && !node.sealed && (!this.collapsed.has(node.id) || !!this.filter);
-    const row = h('div', { class: `node-row${node.id === this.openId ? ' open-note' : ''}`, 'data-id': node.id, draggable: 'true', style: `padding-left:${8 + depth * 14}px`, role: 'treeitem' },
+    const row = h('div', { class: 'node-row', 'data-id': node.id, draggable: 'true', style: `padding-left:${8 + depth * 14}px`, role: 'treeitem' },
       h('span', { class: 'twisty' }, isFolder ? (open ? '▾' : '▸') : ''),
-      icon(isFolder ? 'folder' : 'note', isFolder ? 'ico-folder' : 'ico-note'),
+      icon(isFolder ? 'folder' : 'note', isFolder ? 'ico-folder' : 'ico-session'),
       h('span', { class: 'label', 'data-no-i18n': true }, isFolder ? node.name : node.title));
     if (isFolder) {
       row.setAttribute('aria-expanded', String(open));
@@ -217,7 +229,11 @@ export class NotesPanel {
       }
     } else {
       const kind = splitNoteKind(node.kind);
-      if (kind) row.append(h('span', { class: 'nt-kind', title: tr('Linked to the {name} extension').replace('{name}', this.deps.extensions.extensionName(kind.extension) ?? kind.extension) }, h('span', { 'data-no-i18n': true }, this.deps.extensions.extensionName(kind.extension) ?? kind.extension)));
+      if (kind) {
+        const label = this.deps.extensions.noteKinds().find((k) => k.key === node.kind)?.kind.label;
+        row.append(h('span', { class: 'sub', title: tr('Linked to the {name} extension').replace('{name}', this.deps.extensions.extensionName(kind.extension) ?? kind.extension) },
+          label ? tr(label) : h('span', { 'data-no-i18n': true }, this.deps.extensions.extensionName(kind.extension) ?? kind.extension)));
+      }
       row.append(this.readOnlyButton(node, 'nt-ro'));
     }
 
@@ -385,7 +401,7 @@ export class NotesPanel {
     if (!name?.trim()) return;
     renameNoteNode(this.tree, id, name);
     this.render();
-    if (id === this.openId) this.renderEditor();
+    this.renderEditors(id);
     this.changed();
   }
 
@@ -402,16 +418,15 @@ export class NotesPanel {
     if (!(await confirmDialog('Delete', msg, 'Delete', true))) return;
     removeNoteNode(this.tree, id);
     if (this.selectedId === id) this.selectedId = null;
-    if (this.openId && !findNote(this.tree.root, this.openId)) this.openId = null;
     this.render();
-    this.renderEditor();
+    this.renderEditors();
     this.changed();
   }
 
   private setReadOnly(id: string, on: boolean): void {
     setNoteReadOnly(this.tree, id, on);
     this.render();
-    if (id === this.openId) this.renderEditor();
+    this.renderEditors(id);
     this.changed();
   }
 
@@ -425,7 +440,7 @@ export class NotesPanel {
     this.show(false);
     const open = this.openId ? findNote(this.tree.root, this.openId)?.node : null;
     if (open?.type === 'note' && !open.readOnly && appendToNote(this.tree, open.id, text)) {
-      this.renderEditor();
+      this.renderEditors(open.id);
       this.changed();
       this.deps.status(tr('Added to the note.'));
       return;
@@ -541,18 +556,28 @@ export class NotesPanel {
 
   // ---------- the editor ----------
 
+  /** Opens a note in its own tab beside the terminals. */
   private openNote(id: string, focus: boolean): void {
+    const hit = findNote(this.tree.root, id);
+    if (hit?.node.type !== 'note') return;
     this.openId = id;
-    this.selectedId = id;
-    this.render();
-    this.renderEditor();
-    if (focus) (this.editor.querySelector('textarea') as HTMLTextAreaElement | null)?.focus();
+    this.select(id);
+    const isNew = !this.tabs.has(id);
+    this.tabs.set(id, this.deps.openTab(id, hit.node.title));
+    if (isNew) this.renderEditors(id);
+    if (focus) requestAnimationFrame(() => (this.tabs.get(id)?.body.querySelector('textarea') as HTMLTextAreaElement | null)?.focus());
   }
 
-  private closeEditor(): void {
-    this.openId = null;
-    this.render();
-    this.renderEditor();
+  /** A note's tab came to the front. */
+  noteTabActivated(id: string): void {
+    this.openId = id;
+    if (findNote(this.tree.root, id)) this.select(id);
+  }
+
+  /** A note's tab was closed. */
+  tabClosed(id: string): void {
+    this.tabs.delete(id);
+    if (this.openId === id) this.openId = null;
   }
 
   /** What an extension sees of a note. */
@@ -567,7 +592,7 @@ export class NotesPanel {
         get readOnly() { return !!note()?.readOnly; },
         setText: (text: string) => {
           if (!setNoteText(this.tree, id, String(text))) return false;
-          if (this.openId === id) this.renderEditor();
+          this.renderEditors(id);
           this.changed();
           return true;
         },
@@ -577,15 +602,21 @@ export class NotesPanel {
     return v;
   }
 
-  private renderEditor(): void {
-    const hit = this.openId ? findNote(this.tree.root, this.openId) : null;
-    const note = hit?.node.type === 'note' ? hit.node : null;
-    this.pane.classList.toggle('editing', !!note);
-    this.editor.hidden = !note;
-    if (!note) { this.editor.replaceChildren(); return; }
+  /** Redraws the open note tabs (or one), and closes those whose note is gone. */
+  private renderEditors(only?: string): void {
+    for (const id of [...this.tabs.keys()]) {
+      if (only && id !== only) continue;
+      const hit = findNote(this.tree.root, id);
+      if (hit?.node.type !== 'note') { this.deps.closeTab(id); this.tabs.delete(id); continue; }
+      this.renderEditor(hit.node, this.tabs.get(id)!);
+    }
+  }
+
+  private renderEditor(note: Note, tab: NoteTabHandle): void {
+    tab.setTitle(note.title);
 
     const title = h('input', { type: 'text', class: 'ne-title', value: note.title, spellcheck: 'false', 'aria-label': 'Note title', 'data-no-i18n': true, readonly: !!note.readOnly });
-    title.addEventListener('change', () => { if (title.value.trim()) { renameNoteNode(this.tree, note.id, title.value); this.render(); this.changed(); } });
+    title.addEventListener('change', () => { if (title.value.trim()) { renameNoteNode(this.tree, note.id, title.value); tab.setTitle(note.title); this.render(); this.changed(); } });
     title.addEventListener('keydown', (e) => { if (e.key === 'Enter') title.blur(); });
 
     const text = h('textarea', { class: 'ne-text', spellcheck: 'false', wrap: 'off', 'aria-label': 'Note text', 'data-no-i18n': true, readonly: !!note.readOnly });
@@ -610,7 +641,7 @@ export class NotesPanel {
       const k = offered.find((x) => x.key === kindSel.value);
       if (k?.kind.template && !note.text.trim()) setNoteText(this.tree, note.id, k.kind.template);
       this.render();
-      this.renderEditor();
+      this.renderEditors(note.id);
       this.changed();
     });
 
@@ -633,16 +664,29 @@ export class NotesPanel {
       info.append(h('summary', {}, 'Extension missing'), h('div', {}, 'This note is linked to an extension that is not installed or is turned off. Install it in Tools > Extensions to get its buttons.'));
     }
 
-    this.editor.replaceChildren(
+    // Keep the place in the text when the editor is redrawn (read-only switched, kind changed).
+    const old = tab.body.querySelector<HTMLTextAreaElement>('.ne-text');
+    if (old) { const { scrollTop, selectionStart, selectionEnd } = old; requestAnimationFrame(() => { text.scrollTop = scrollTop; text.setSelectionRange(selectionStart, selectionEnd); }); }
+    tab.body.replaceChildren(
       h('div', { class: 'ne-head' },
         title,
         this.readOnlyButton(note, 'ne-ro'),
-        h('button', { class: 'icon-btn', type: 'button', title: 'Close the note', onclick: () => this.closeEditor() }, icon('disconnect'))),
-      h('div', { class: 'ne-bar' }, kindSel),
+        kindSel),
+      actions.children.length || info.childNodes.length ? h('div', { class: 'ne-tools' }, actions, current ? this.targetLine() : '', info.childNodes.length ? info : '') : '',
       note.readOnly ? h('div', { class: 'ne-ro-note small' }, icon('noEdit'), h('span', {}, 'Read-only. Click the pencil to edit.')) : '',
-      text,
-      actions.children.length ? actions : '',
-      info.childNodes.length ? info : '');
+      text);
+  }
+
+  /** Says which terminal the buttons send to; kept up to date as tabs change. */
+  private targetLine(): HTMLElement {
+    const el = h('div', { class: 'ne-target muted small' });
+    const update = () => {
+      const t = this.deps.targetTitle();
+      el.replaceChildren(...(t ? [h('span', {}, 'Sends to the terminal tab:'), ' ', h('b', { 'data-no-i18n': true }, t)] : [h('span', {}, 'Open a terminal tab first: the buttons send to the last terminal tab you used.')]));
+    };
+    update();
+    const timer = setInterval(() => { if (!el.isConnected) clearInterval(timer); else update(); }, 1000);
+    return el;
   }
 
   /** Path of folders to a note, for tests and menus. */
