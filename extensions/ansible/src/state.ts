@@ -1,6 +1,7 @@
 // What the Ansible panel keeps between runs (in the extension's storage), and small UI helpers
 // the views share.
 import type { ExtensionHost } from '../../../src/shared/extensionApi';
+import type { InventoryMode } from './controlNode';
 import { loadInventory, type Inventory } from './inventory';
 import { loadPlaybooks, type Playbook, type RunOptions } from './playbooks';
 
@@ -20,8 +21,16 @@ export interface PanelState {
   current: string;
   /** The working folder on the control node. */
   folder: string;
-  run: RunOptions & { writeInventory: boolean };
+  run: RunOptions & { inventory: string };
+  /** Where a run's hosts come from. */
+  invMode: InventoryMode;
   adhoc: AdhocState;
+  /**
+   * What the panel knows is on each control node, keyed by the session name, a NUL and a path:
+   * the folder ("dir"), the text of each file it wrote (its fingerprint), and for the key
+   * "bashrc" the folder and inventory file ~/.bashrc points Ansible at.
+   */
+  known: Record<string, string>;
   /** Ask before typing into the terminal. */
   confirm: boolean;
 }
@@ -49,8 +58,9 @@ export function loadStore(host: ExtensionHost): Store {
       askBecome: run.askBecome === true,
       askVault: run.askVault === true,
       verbosity: typeof run.verbosity === 'number' ? run.verbosity : 0,
-      writeInventory: run.writeInventory !== false,
     },
+    invMode: loadMode(host.storage.get<unknown>('invMode', null), (run as { writeInventory?: boolean }).writeInventory),
+    known: loadKnown(host.storage.get<unknown>('known', {})),
     adhoc: {
       pattern: typeof adhoc.pattern === 'string' ? adhoc.pattern : 'all',
       module: typeof adhoc.module === 'string' ? adhoc.module : 'ping',
@@ -69,10 +79,23 @@ export function loadStore(host: ExtensionHost): Store {
       host.storage.set('current', state.current);
       host.storage.set('folder', state.folder);
       host.storage.set('run', state.run);
+      host.storage.set('invMode', state.invMode);
+      host.storage.set('known', state.known);
       host.storage.set('adhoc', state.adhoc);
       host.storage.set('confirm', state.confirm);
     },
   };
+}
+
+function loadMode(v: unknown, writeInventory: boolean | undefined): InventoryMode {
+  if (v === 'write' || v === 'existing' || v === 'inline') return v;
+  return writeInventory === false ? 'existing' : 'write';
+}
+
+function loadKnown(v: unknown): Record<string, string> {
+  const out: Record<string, string> = {};
+  if (v && typeof v === 'object') for (const [k, x] of Object.entries(v)) if (typeof x === 'string') out[k] = x;
+  return out;
 }
 
 /** A button that copies text and says so. */

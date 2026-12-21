@@ -10,12 +10,12 @@ import type { ExtensionHost, TerminalView } from '../../../src/shared/extensionA
 import { viewedPanel } from '../../shared/panel';
 import { commandSyntax, linuxHelpPack, searchAnsible } from './ansibleHelp';
 import { helpView } from './helpUi';
-import { inventoryIni } from './inventory';
+import { bashrcLines, bashrcRemoveLines, envPointsAt, parseProbe, probeLine, tildeFolder, type FolderReport } from './controlNode';
 import { inventoryView } from './inventoryUi';
-import { enterFolderLine, playbookFile, writeFileLines, type Playbook } from './playbooks';
 import { playbookView } from './playbookUi';
 import { explainAnsibleLine } from './results';
 import { resultsView } from './resultsUi';
+import { adhocPlan, bashrcPointsHere, bashrcValue, knownKey, playbookPlan, writeInventoryPlan, type Plan } from './runPlan';
 import { checkBox, loadStore } from './state';
 
 export const EXTENSION_ID = 'ansible';
@@ -58,32 +58,156 @@ function activate(host: ExtensionHost): void {
   };
 
   /** Types lines into the terminal in front; `watch` follows the output in Results. */
-  const typeLines = async (lines: string[], watch: boolean) => {
+  const typeLines = async (lines: string[], watch: boolean): Promise<boolean> => {
+    const t = host.activeTerminal();
+    if (!t || !t.connected) {
+      await say('No Terminal', tr('Connect to the computer that runs Ansible (the control node) first, in a terminal tab in front. It can be a local shell or an SSH session.'));
+      return false;
+    }
+    if (!(await confirmTyping(t, lines))) return false;
+    if (watch) { results.watch(t, t.title); ui.open('results'); }
+    if (!t.send(`${lines.join('\r')}\r`)) {
+      await say('No Terminal', tr('The terminal did not take the text: it may be locked or disconnected.'));
+      return false;
+    }
+    t.focus();
+    return true;
+  };
+
+  /** The control node in front, by its session name ('' when there is no terminal). */
+  const terminalName = () => host.activeTerminal()?.title ?? '';
+
+  /** Types a plan's lines and remembers what they put on the control node. */
+  const runPlan = async (plan: Plan, watch: boolean) => {
+    if (await typeLines(plan.lines, watch)) {
+      Object.assign(st.known, plan.learn);
+      store.save();
+      refreshPlans();
+    }
+  };
+
+  /** Forgets which files are up to date on the control node in front, so they are written again. */
+  const writeAgain = () => {
+    const prefix = knownKey(terminalName(), '');
+    const keep = knownKey(terminalName(), 'bashrc');
+    for (const k of Object.keys(st.known)) if (k.startsWith(prefix) && k !== keep && st.known[k] !== 'dir') delete st.known[k];
+    store.save();
+    refreshPlans();
+  };
+
+  /** Puts the folder the terminal is in into the working folder box, after looking at what is there. */
+  const useCurrentFolder = async () => {
     const t = host.activeTerminal();
     if (!t || !t.connected) {
       await say('No Terminal', tr('Connect to the computer that runs Ansible (the control node) first, in a terminal tab in front. It can be a local shell or an SSH session.'));
       return;
     }
-    if (!(await confirmTyping(t, lines))) return;
-    if (watch) { results.watch(t, t.title); ui.open('results'); }
-    if (!t.send(`${lines.join('\r')}\r`)) await say('No Terminal', tr('The terminal did not take the text: it may be locked or disconnected.'));
-    else t.focus();
+    const line = probeLine(st.run.inventory);
+    if (!(await confirmTyping(t, [line]))) return;
+    let out = '';
+    const stop = t.onOutput((x) => { out += x; });
+    let report: FolderReport | null = null;
+    try {
+      if (!t.send(`${line}\r`)) { await say('No Terminal', tr('The terminal did not take the text: it may be locked or disconnected.')); return; }
+      for (let waited = 0; waited < 8000 && !(report = parseProbe(out)); waited += 100) await new Promise((r) => setTimeout(r, 100));
+    } finally { stop(); }
+    if (!report) {
+      await say('No Answer', tr('The terminal did not answer. It should be at a shell prompt (bash or zsh) on the control node, not in a program or on a network device.'));
+      return;
+    }
+    const rep = report;
+    const folder = tildeFolder(rep.dir, rep.home);
+    const inv = st.run.inventory;
+    const panelHasHosts = st.inv.groups.some((g) => g.hosts.length);
+    const choice = await host.modal<'existing' | 'write' | 'create' | 'use' | null>((done) => {
+      let pick: 'existing' | 'write' | 'create' | 'use' = rep.hasInventory ? 'existing' : 'create';
+      const radio = (value: typeof pick, label: string) => {
+        const r = h('input', { type: 'radio', name: 'ans-folder-choice', value });
+        r.checked = pick === value;
+        r.addEventListener('change', () => { if (r.checked) pick = value; });
+        return h('label', { class: 'ans-check' }, r, ' ', label);
+      };
+      return [
+        h('div', { class: 'dlg-title' }, 'Use This Folder?'),
+        h('div', { class: 'dlg-body ans-dialog' },
+          h('p', {}, tr('The terminal is in this folder:'), ' ', h('code', { 'data-no-i18n': true }, rep.dir)),
+          rep.files.length ? h('p', {}, tr('These are the files there:')) : h('p', { class: 'muted' }, 'The folder is empty.'),
+          rep.files.length ? h('pre', { class: 'ans-code ans-files', 'data-no-i18n': true }, rep.files.join('\n')) : null,
+          rep.ansible ? null : h('p', { class: 'ans-err' }, 'Ansible is not installed in this shell: the ansible command was not found.'),
+          rep.hasInventory
+            ? h('div', { class: 'ans-checks' },
+              h('p', { class: 'ans-good' }, tr('The inventory file is here:'), ' ', h('code', { 'data-no-i18n': true }, inv)),
+              ...(panelHasHosts ? [
+                radio('existing', tr('Use the inventory file that is there')),
+                radio('write', tr('Replace it with the inventory from this panel when I run something')),
+              ] : []))
+            : h('div', { class: 'ans-checks' },
+              h('p', { class: 'ans-changed' }, tr('Warning: the inventory file is not in this folder. Create it only if you are sure this is the folder to use.'), ' ', h('code', { 'data-no-i18n': true }, inv)),
+              radio('create', tr('Create it now from the inventory in this panel')),
+              radio('use', tr('Use the folder without creating it'))),
+        ),
+        h('div', { class: 'dlg-foot' },
+          h('button', { type: 'button', class: 'btn', onclick: () => done(null) }, 'Cancel'),
+          h('button', { type: 'button', class: 'btn primary', autofocus: true, onclick: () => done(pick) }, 'Use This Folder')),
+      ];
+    }, null);
+    if (!choice) return;
+    st.folder = folder;
+    const term = t.title;
+    st.known[knownKey(term, folder)] = 'dir';
+    const invKey = knownKey(term, `${folder.replace(/\/+$/, '')}/${inv}`);
+    delete st.known[invKey];
+    if (envPointsAt(rep.envInventory, folder, inv, rep.home)) st.known[knownKey(term, 'bashrc')] = bashrcValue(folder, inv);
+    else if (!rep.envInventory) delete st.known[knownKey(term, 'bashrc')];
+    if (choice === 'existing') st.invMode = 'existing';
+    else if (choice === 'write' || choice === 'create') st.invMode = 'write';
+    store.save();
+    inventory.render();
+    refreshPlans();
+    if (choice === 'create') await runPlan(writeInventoryPlan(st, term), false);
   };
 
-  const inventoryLines = () => writeFileLines(st.run.inventory || 'inventory.ini', inventoryIni(st.inv));
+  /** Adds (or takes out) the ~/.bashrc lines that point Ansible at the working folder's inventory file. */
+  const setBashrc = async (add: boolean) => {
+    const term = terminalName();
+    const lines = add ? bashrcLines(st.folder, st.run.inventory) : bashrcRemoveLines();
+    if (!(await typeLines(lines, false))) return;
+    if (add) st.known[knownKey(term, 'bashrc')] = bashrcValue(st.folder, st.run.inventory);
+    else delete st.known[knownKey(term, 'bashrc')];
+    store.save();
+    inventory.render();
+    refreshPlans();
+  };
 
   const inventory = inventoryView(host, ui.area('inventory'), store, {
-    writeInventory: (then) => void typeLines([enterFolderLine(st.folder), ...inventoryLines(), ...(then ? [then] : [])], false),
-    runAdhoc: (command) => void typeLines([enterFolderLine(st.folder), ...inventoryLines(), command], true),
+    terminalName,
+    adhocPlan: () => adhocPlan(st, terminalName()),
+    runAdhoc: () => void runPlan(adhocPlan(st, terminalName()), true),
+    writeInventory: () => void runPlan(writeInventoryPlan(st, terminalName()), false),
+    useCurrentFolder: () => void useCurrentFolder(),
+    setBashrc: (add) => void setBashrc(add),
+    bashrcActive: () => bashrcPointsHere(st, terminalName()),
+    writeAgain,
   });
 
   const playbooks = playbookView(host, ui.area('playbooks'), store, {
-    run: (book: Playbook, command: string, watch: boolean) => void typeLines([
-      enterFolderLine(st.folder),
-      ...(st.run.writeInventory ? inventoryLines() : []),
-      ...writeFileLines(playbookFile(book.name), book.text),
-      command,
-    ], watch),
+    plan: (book, syntax) => playbookPlan(st, terminalName(), book, syntax),
+    run: (book, syntax) => void runPlan(playbookPlan(st, terminalName(), book, syntax), !syntax),
+    writeAgain,
+  });
+
+  function refreshPlans() {
+    inventory.refreshPlan();
+    playbooks.refreshPlan();
+  }
+  // The previews depend on which control node is in front.
+  let lastTerminal = terminalName();
+  host.onTerminalUpdate((t) => {
+    const name = t?.title ?? '';
+    if (name === lastTerminal) return;
+    lastTerminal = name;
+    inventory.render();
+    refreshPlans();
   });
 
   const results = resultsView(host, ui.area('results'), {

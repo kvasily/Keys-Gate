@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { ANSIBLE_COMMANDS, ANSIBLE_MODULES, ANSIBLE_TASKS, ansibleHelpTexts, linuxHelpPack, searchAnsible } from '../extensions/ansible/src/ansibleHelp';
 import { addHosts, groupNameProblem, hostsFromSessions, inventoryIni, inventoryProblems, loadInventory, type Inventory } from '../extensions/ansible/src/inventory';
-import { TEMPLATES, adhocCommand, checkPlaybook, enterFolderLine, freeName, playbookCommand, playbookFile, shQuote, writeFileLines } from '../extensions/ansible/src/playbooks';
+import { TEMPLATES, adhocCommand, checkPlaybook, freeName, playbookCommand, playbookFile, shQuote, writeFileLines } from '../extensions/ansible/src/playbooks';
 import { HINTS, LINE_NOTES, RunReader, cleanLine, explainAnsibleLine, hintFor, hostTotals, readRun, resultTexts } from '../extensions/ansible/src/results';
 import { locales } from '../extensions/ansible/src/locales';
 import manifest from '../extensions/ansible/manifest.json';
@@ -86,7 +86,8 @@ describe('Ansible: playbooks and the lines typed into the terminal', () => {
     expect(adhocCommand({ pattern: '', module: '', inventory: '' })).toBe('ansible all -i inventory.ini -m ping');
     expect(shQuote("it's")).toBe(`'it'\\''s'`);
     expect(shQuote('~/my ansible')).toBe("~/'my ansible'");
-    expect(enterFolderLine('~/ansible')).toBe('mkdir -p ~/ansible && cd ~/ansible');
+    expect(adhocCommand({ pattern: 'all', module: 'setup', inventory: null })).toBe('ansible all -m setup');
+    expect(adhocCommand({ pattern: 'all', module: 'ping', inventory: 'web01,10.0.0.5:2222,', user: 'ops' })).toBe('ansible all -i web01,10.0.0.5:2222, -u ops -m ping');
     expect(playbookFile('Web Server.YML')).toBe('web-server.yml');
     expect(playbookFile('../../etc/passwd')).toBe('etc-passwd.yml');
     expect(freeName('ping', ['ping', 'ping-2'])).toBe('ping-3');
@@ -263,7 +264,7 @@ describe('Ansible extension: package and translations', () => {
   });
 
   it('has Japanese for the text its views show', () => {
-    const files = ['index.ts', 'inventoryUi.ts', 'playbookUi.ts', 'resultsUi.ts', 'helpUi.ts', 'inventory.ts', 'playbooks.ts', 'state.ts'];
+    const files = ['index.ts', 'inventoryUi.ts', 'playbookUi.ts', 'planUi.ts', 'runPlan.ts', 'controlNode.ts', 'resultsUi.ts', 'helpUi.ts', 'inventory.ts', 'playbooks.ts', 'state.ts'];
     const src = files.map((f) => readFileSync(join(__dirname, '../extensions/ansible/src', f), 'utf8')).join('\n');
     const shown = [...src.matchAll(/(?:\}, |title: |placeholder: |tr\(|text: |status = |field\(host, |checkBox\(host, |copyButton\(host, |return )'((?:[^'\\]|\\.)*[a-z](?:[^'\\]|\\.)*)'/g)]
       .map((m) => m[1].replace(/\\'/g, "'"))

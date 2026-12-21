@@ -6,20 +6,33 @@ import {
   addHosts, allHosts, groupNameFrom, groupNameProblem, hostNameProblem, hostsFromSessions, inventoryIni, inventoryProblems,
   type InvGroup, type InvHost,
 } from './inventory';
-import { adhocCommand } from './playbooks';
+import { modeSelect, planPreview } from './planUi';
+import type { Plan } from './runPlan';
 import { checkBox, copyButton, field, type Store } from './state';
 
 export interface InventoryActions {
-  /** Types the lines that write the inventory, then `then`, into the terminal. */
-  writeInventory(then?: string): void;
-  /** Types an ad-hoc ansible line (after writing the inventory) and watches the result. */
-  runAdhoc(command: string): void;
+  /** The session name of the terminal in front, or ''. */
+  terminalName(): string;
+  /** The lines Run in Terminal types for Run a Module. */
+  adhocPlan(): Plan;
+  /** Types those lines and watches the result. */
+  runAdhoc(): void;
+  /** Types the lines that write the inventory file, then shows how Ansible reads it. */
+  writeInventory(): void;
+  /** Looks at the folder the terminal is in and offers it as the working folder. */
+  useCurrentFolder(): void;
+  /** Adds or takes out the ~/.bashrc lines that point Ansible at the working folder. */
+  setBashrc(add: boolean): void;
+  /** ~/.bashrc on the control node in front points Ansible at the working folder. */
+  bashrcActive(): boolean;
+  /** Forgets which files are up to date on the control node in front. */
+  writeAgain(): void;
 }
 
 /** Modules offered in Run a Module, with what to put after -a as a hint. */
 const ADHOC = ANSIBLE_MODULES.filter((m) => m.name === 'ping' || m.adhoc);
 
-export function inventoryView(host: ExtensionHost, area: HTMLElement, store: Store, actions: InventoryActions): { render(): void } {
+export function inventoryView(host: ExtensionHost, area: HTMLElement, store: Store, actions: InventoryActions): { render(): void; refreshPlan(): void } {
   const { h, tr } = host;
   const st = store.state;
 
@@ -32,7 +45,22 @@ export function inventoryView(host: ExtensionHost, area: HTMLElement, store: Sto
 
   const problems = h('ul', { class: 'ans-problems' });
   const ini = h('pre', { class: 'ans-code', 'data-no-i18n': true });
-  const adhocPreview = h('code', { class: 'ans-cmd', 'data-no-i18n': true });
+  const adhocPreview = planPreview(host, () => actions.writeAgain());
+  const bashrcNote = h('div', { class: 'muted small' });
+  const bashrcBtn = h('button', { type: 'button', class: 'btn' });
+  bashrcBtn.addEventListener('click', () => actions.setBashrc(!actions.bashrcActive()));
+  const refreshPlan = () => {
+    adhocPreview.show(actions.adhocPlan());
+    const on = actions.bashrcActive();
+    bashrcBtn.textContent = tr(on ? 'Remove from .bashrc' : 'Add to .bashrc');
+    bashrcBtn.title = tr(on
+      ? 'Types the line that takes the panel\'s lines out of ~/.bashrc on the control node in front'
+      : 'Types the lines that add ANSIBLE_INVENTORY for this folder\'s inventory file to ~/.bashrc on the control node in front, so Ansible finds it from any folder and runs need no cd');
+    bashrcNote.textContent = on
+      ? tr('~/.bashrc points Ansible at this folder, so runs don\'t cd into it and give files by their full path.')
+      : '';
+    bashrcNote.hidden = !on;
+  };
   const patternSel = h('select', { 'aria-label': 'Hosts' });
 
   const refresh = () => {
@@ -46,7 +74,7 @@ export function inventoryView(host: ExtensionHost, area: HTMLElement, store: Sto
     if (!opts.includes(st.adhoc.pattern)) opts.push(st.adhoc.pattern);
     patternSel.replaceChildren(...[...new Set(opts)].map((o) => h('option', { value: o, 'data-no-i18n': o === 'all' ? undefined : true }, o === 'all' ? tr('all (every host)') : o)));
     patternSel.value = st.adhoc.pattern;
-    adhocPreview.textContent = adhocCommand({ ...st.adhoc, inventory: st.run.inventory });
+    refreshPlan();
   };
 
   const hostRow = (g: InvGroup, hst: InvHost) => {
@@ -169,15 +197,20 @@ export function inventoryView(host: ExtensionHost, area: HTMLElement, store: Sto
     const fromS = h('button', { type: 'button', class: 'btn', title: 'Adds hosts from the saved SSH sessions in the session list' }, 'Add from Saved Sessions');
     fromS.addEventListener('click', () => void fromSessions());
     const write = h('button', { type: 'button', class: 'btn', title: 'Types the lines that write this inventory file in the working folder, then shows how Ansible reads it' }, 'Write to Control Node');
-    write.addEventListener('click', () => actions.writeInventory(`ansible-inventory -i ${st.run.inventory} --graph`));
-    const runAd = h('button', { type: 'button', class: 'btn primary', title: 'Writes the inventory, then types this command in the terminal in front and shows the result' }, 'Run in Terminal');
-    runAd.addEventListener('click', () => actions.runAdhoc(adhocCommand({ ...st.adhoc, inventory: st.run.inventory })));
+    write.addEventListener('click', () => actions.writeInventory());
+    const runAd = h('button', { type: 'button', class: 'btn primary', title: 'Types exactly the lines shown above into the terminal in front and shows the result' }, 'Run in Terminal');
+    runAd.addEventListener('click', () => actions.runAdhoc());
+    const here = h('button', { type: 'button', class: 'btn', title: 'Looks at the folder the terminal in front is in (it only lists the files) and makes it the working folder' }, 'Use Current Folder');
+    here.addEventListener('click', () => actions.useCurrentFolder());
 
     area.replaceChildren(
       h('p', { class: 'muted small ans-intro' }, 'An inventory lists the hosts Ansible manages, in groups. Runs happen on the computer the terminal in front is logged in to (the control node), which needs Ansible installed. Your hosts only need SSH and Python.'),
       h('div', { class: 'ans-grid2' },
         field(host, 'Working folder on the control node', folder),
         field(host, 'Inventory file', invFile)),
+      h('div', { class: 'ans-row' }, here, bashrcBtn),
+      bashrcNote,
+      field(host, 'Hosts come from', modeSelect(host, store, refresh)),
       h('div', { class: 'ans-row' }, addG, fromS),
       ...(st.inv.groups.length ? st.inv.groups.map(groupCard) : [h('p', { class: 'muted' }, 'No groups yet. Add a group, or add hosts from your saved sessions.')]),
       problems,
@@ -191,13 +224,13 @@ export function inventoryView(host: ExtensionHost, area: HTMLElement, store: Sto
         checkBox(host, 'Run as root (-b)', st.adhoc.become, (v) => { st.adhoc.become = v; refresh(); }),
         checkBox(host, 'Ask for the sudo password (-K)', st.adhoc.askBecome, (v) => { st.adhoc.askBecome = v; refresh(); }),
         checkBox(host, 'Check only, change nothing (--check)', st.adhoc.check, (v) => { st.adhoc.check = v; refresh(); })),
-      adhocPreview,
-      h('div', { class: 'ans-row' }, runAd, copyButton(host, 'Copy Command', () => adhocCommand({ ...st.adhoc, inventory: st.run.inventory }))),
+      adhocPreview.el,
+      h('div', { class: 'ans-row' }, runAd, copyButton(host, 'Copy Command', () => actions.adhocPlan().lines.join('\n'))),
     );
     syncModule();
     refresh();
   }
 
   render();
-  return { render };
+  return { render, refreshPlan };
 }
