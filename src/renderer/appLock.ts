@@ -39,8 +39,16 @@ function rememberStart(on: boolean): void {
   try { localStorage.setItem(START_KEY, on ? '1' : ''); } catch { /* the cover just comes up a moment later */ }
 }
 
+const lockWatchers: (() => void)[] = [];
+
+/** Calls `fn` each time the app locks (for example to lock notes folders too). */
+export function onAppLock(fn: () => void): void {
+  lockWatchers.push(fn);
+}
+
 function showCover(): void {
   if (cover) return;
+  for (const fn of lockWatchers) { try { fn(); } catch { /* locking must go ahead */ } }
   (document.activeElement as HTMLElement | null)?.blur?.();
   const input = h('input', { type: 'password', autocomplete: 'off', spellcheck: 'false', 'aria-label': 'Password' });
   const label = h('label', {}, 'Password');

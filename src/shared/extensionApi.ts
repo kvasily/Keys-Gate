@@ -87,6 +87,49 @@ export interface SavedSessionInfo {
   username: string;
 }
 
+/** A note in the Notes panel, as an extension sees it. (API 5) */
+export interface NoteView {
+  /** Stays the same for the life of the note. */
+  readonly id: string;
+  /** User data: never translate it. */
+  readonly title: string;
+  /** The text now (it may have changed since the action started). */
+  readonly text: string;
+  /** Set by the user so nothing changes the note: setText refuses while it is. */
+  readonly readOnly: boolean;
+  /** Replaces the note's text. False when the note is read-only or was deleted. */
+  setText(text: string): boolean;
+}
+
+/** Something a kind of note can do, shown as a button on notes of that kind. (API 5) */
+export interface NoteAction {
+  /** Unique inside the kind. */
+  id: string;
+  /** Button label, in English; translated with the extension's catalog. */
+  label: string;
+  /** Tooltip. */
+  description?: string;
+  /** True when it changes the note's text: the button is off while the note is read-only. */
+  writesNote?: boolean;
+  run(note: NoteView): void | Promise<void>;
+}
+
+/**
+ * A kind of note the extension knows how to use, such as "Cisco IOS configuration". The user links
+ * a note to it in the Notes panel; the note then shows the kind's actions. (API 5)
+ */
+export interface NoteKind {
+  /** Unique inside the extension. Letters, digits, ".", "_" and "-". Kept with the note: don't change it. */
+  id: string;
+  /** In English; translated with the extension's catalog. */
+  label: string;
+  /** Shown under the note's buttons: what the actions do. */
+  description?: string;
+  /** Text a new note of this kind starts with. */
+  template?: string;
+  actions: NoteAction[];
+}
+
 export interface ExtensionHost {
   readonly apiVersion: number;
   /** The interface language, such as 'en' or 'ja'. */
@@ -126,6 +169,11 @@ export interface ExtensionHost {
   onShared(topic: string, fn: (value: unknown, fromExtension: string) => void): void;
   /** The saved sessions, in the order of the session list. (API 4) */
   savedSessions(): SavedSessionInfo[];
+  /**
+   * Offers a kind of note in the Notes panel (later calls with the same id replace it). Notes in a
+   * folder with a password are only seen while it is unlocked. (API 5)
+   */
+  addNoteKind(kind: NoteKind): void;
   /** Small per-extension settings kept between runs. */
   storage: { get<T>(key: string, fallback: T): T; set(key: string, value: unknown): void };
 }

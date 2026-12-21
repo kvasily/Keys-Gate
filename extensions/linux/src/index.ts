@@ -5,6 +5,7 @@
 // Built into linux.kgext by scripts/build-extensions.mjs.
 import type { ExtensionHost, TerminalView } from '../../../src/shared/extensionApi';
 import { viewedPanel } from '../../shared/panel';
+import { confirmTyping, noteMessage } from '../../shared/confirmTyping';
 import { MODE_LABELS, addScreenReader, modeAtCursor } from './explain';
 import { explainView } from './explainUi';
 import { linuxHelpView, type LinuxHelpOptions } from './helpUi';
@@ -103,6 +104,29 @@ function activate(host: ExtensionHost): void {
     update(current ?? host.activeTerminal());
   });
   update(host.activeTerminal());
+
+  // Shell notes in the app's Notes panel (apps with API 5 and later).
+  if (host.apiVersion >= 5 && typeof host.addNoteKind === 'function') {
+    host.addNoteKind({
+      id: 'shell',
+      label: 'Shell commands',
+      description: 'Run types the note\'s lines at the shell prompt in the terminal in front, after showing them. Lines starting with # are comments: the shell skips them.',
+      template: '# Commands typed at the shell prompt, one per line.\nuname -a\ndf -h\n',
+      actions: [{
+        id: 'run', label: 'Run in Terminal', description: 'Types the note\'s lines into the terminal in front, after showing them.',
+        run: async (note) => {
+          const title = host.tr('Run in Terminal');
+          const t = host.activeTerminal();
+          if (!t?.connected) { await noteMessage(host, title, host.tr('Open a terminal tab first, at a shell prompt.')); return; }
+          const lines = note.text.replace(/\r\n?/g, '\n').split('\n').map((l) => l.replace(/\s+$/, '')).filter((l) => l.trim() !== '');
+          if (!lines.length) { await noteMessage(host, title, host.tr('The note has no lines to send.')); return; }
+          if (!(await confirmTyping(host, { title, target: t.title, intro: 'These lines will be typed into', lines, ok: host.tr('Run') }))) return;
+          if (t.send(`${lines.join('\r')}\r`)) t.focus();
+          else await noteMessage(host, title, host.tr('The terminal did not take the text: it may be locked or disconnected.'));
+        },
+      }],
+    });
+  }
 }
 
 window.keysGateExtensions?.register(EXTENSION_ID, activate);

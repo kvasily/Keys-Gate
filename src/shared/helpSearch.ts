@@ -32,6 +32,8 @@ export const HELP_TOPICS: HelpTopic[] = [
     body: 'Use Quick Connect to type a host name, port and user name, or type user@host in the connect bar and press Enter. Tick "Save session" to keep it in the Session Manager.', action: 'quick-connect' },
   { id: 'sessions', title: 'Save and organize sessions', keywords: 'session manager folder tree favorites saved hosts edit',
     body: 'The Session Manager lists saved sessions in folders. Double-click a session to connect, drag it to another folder, or right-click it to change its properties, rename, duplicate or delete it.', action: 'toggle-session-manager' },
+  { id: 'notes', title: 'Keep notes beside your sessions', keywords: 'notes notepad commands snippets folder password lock read-only playbook config copy',
+    body: 'View > Notes (Alt+N) shows notes under the session list. Keep commands and configurations in folders, right-click terminal text and choose Copy to Notes, and lock a folder with its own password (it can be saved in the password vault). The pencil on a note makes it read-only. Link a note to an extension, such as Cisco IOS, to apply it to the device in front.', action: 'toggle-notes' },
   { id: 'auth', title: 'Passwords and public keys', keywords: 'authentication publickey private key password keyboard interactive passphrase login',
     body: 'Each session lists the sign-in methods to try in order. Pick a key file on the Authentication page, or create and manage keys in the Key Manager. Saved passwords are encrypted by your operating system.', action: 'key-manager' },
   { id: 'password-vault', title: 'Password vault', keywords: 'password manager kdbx database vault generator entry credentials safe clipboard',

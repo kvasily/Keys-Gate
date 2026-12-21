@@ -1,7 +1,7 @@
 // Loads installed extensions into the window and gives each the host API (shared/extensionApi.ts).
 // An extension's script is served by main from kgext://<id>/main.js and calls
 // window.keysGateExtensions.register(id, activate) once; commands from the menu arrive here.
-import type { ExtensionHost, HelpProvider, SavedSessionInfo, SidePanel, TerminalView } from '../shared/extensionApi';
+import type { ExtensionHost, HelpProvider, NoteKind, SavedSessionInfo, SidePanel, TerminalView } from '../shared/extensionApi';
 import { EXTENSION_API_VERSION, SharedTopics, extensionCommandKey, type ExtensionCommand, type InstalledExtension } from '../shared/extensions';
 import { addTranslations } from '../shared/i18n';
 import { modal } from './dialogs';
@@ -16,6 +16,14 @@ interface Loaded {
   commands: Map<string, () => void>;
   help: HelpProvider[];
   terminalWatchers: ((t: TerminalView | null) => void)[];
+  noteKinds: Map<string, NoteKind>;
+}
+
+/** A kind of note offered by a loaded extension, keyed "<extension id>/<kind id>". */
+export interface OfferedNoteKind {
+  key: string;
+  extensionName: string;
+  kind: NoteKind;
 }
 
 const views = new WeakMap<TerminalTab, TerminalView>();
@@ -47,6 +55,7 @@ export class ExtensionManager {
   private readonly loaded = new Map<string, Loaded>();
   private readonly topics = new SharedTopics();
   private onError: (message: string) => void = () => {};
+  private noteKindWatchers: (() => void)[] = [];
 
   constructor(private readonly activeTerminal: () => TerminalTab | null, private readonly dock: SideDock, private readonly sessions: () => SessionConfig[] = () => []) {
     window.keysGateExtensions = {
@@ -77,6 +86,11 @@ export class ExtensionManager {
       panel: (title) => this.panelFor(ext, title),
       share: (topic, value) => this.topics.share(String(topic), value, ext.info.manifest.id),
       onShared: (topic, fn) => this.topics.listen(String(topic), fn),
+      addNoteKind: (kind) => {
+        if (!kind || !/^[A-Za-z0-9._-]{1,40}$/.test(String(kind.id)) || !Array.isArray(kind.actions)) throw new Error('addNoteKind: the kind needs an id (letters, digits, ".", "_", "-") and a list of actions.');
+        ext.noteKinds.set(kind.id, kind);
+        for (const fn of this.noteKindWatchers) fn();
+      },
       savedSessions: () => this.sessions().map((s): SavedSessionInfo => ({ name: s.name, protocol: s.protocol, host: s.host, port: s.port, username: s.username ?? '' })),
       storage: {
         get: <T>(key: string, fallback: T): T => {
@@ -106,7 +120,7 @@ export class ExtensionManager {
   load(info: InstalledExtension): void {
     const id = info.manifest.id;
     if (this.loaded.has(id) || !info.enabled) return;
-    this.loaded.set(id, { info, commands: new Map(), help: [], terminalWatchers: [] });
+    this.loaded.set(id, { info, commands: new Map(), help: [], terminalWatchers: [], noteKinds: new Map() });
     for (const [lang, cat] of Object.entries(info.locales)) addTranslations(lang, cat);
     if (info.hasStyle) document.head.append(h('link', { rel: 'stylesheet', href: `kgext://${id}/style.css` }));
     const script = h('script', { src: `kgext://${id}/main.js` });
@@ -131,6 +145,27 @@ export class ExtensionManager {
         .forEach((c) => out.push({ label: c.label, run: () => this.run(extensionCommandKey(id, c.id)) }));
     }
     return out;
+  }
+
+  /** Kinds of note the loaded extensions offer. */
+  noteKinds(): OfferedNoteKind[] {
+    return [...this.loaded.entries()].flatMap(([id, ext]) => [...ext.noteKinds.values()].map((kind) => ({ key: `${id}/${kind.id}`, extensionName: ext.info.manifest.name, kind })));
+  }
+
+  /** Calls `fn` when an extension offers a kind of note (they load after the window). */
+  onNoteKindsChanged(fn: () => void): void {
+    this.noteKindWatchers.push(fn);
+  }
+
+  /** Name of an installed extension, for "needs the … extension". */
+  extensionName(id: string): string | undefined {
+    return this.loaded.get(id)?.info.manifest.name;
+  }
+
+  /** Reports an error from an extension's code. */
+  reportError(extensionId: string, e: unknown): void {
+    const name = this.loaded.get(extensionId)?.info.manifest.name ?? extensionId;
+    this.onError(`${name}: ${(e as Error)?.message ?? String(e)}`);
   }
 
   helpProviders(): HelpProvider[] {

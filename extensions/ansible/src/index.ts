@@ -6,13 +6,13 @@
 // the files and run Ansible, after showing them. Ansible itself is not part of the extension.
 // Also shares its help with the Linux extension (topics "linux.help" and "linux.screen").
 // Built into ansible.kgext by scripts/build-extensions.mjs.
-import type { ExtensionHost, TerminalView } from '../../../src/shared/extensionApi';
+import type { ExtensionHost, NoteView, TerminalView } from '../../../src/shared/extensionApi';
 import { viewedPanel } from '../../shared/panel';
 import { commandSyntax, linuxHelpPack, searchAnsible } from './ansibleHelp';
 import { helpView } from './helpUi';
 import { inventoryIni } from './inventory';
 import { inventoryView } from './inventoryUi';
-import { enterFolderLine, playbookFile, writeFileLines, type Playbook } from './playbooks';
+import { TEMPLATES, enterFolderLine, playbookCommand, playbookFile, syntaxCheckCommand, writeFileLines, type Playbook } from './playbooks';
 import { playbookView } from './playbookUi';
 import { explainAnsibleLine } from './results';
 import { resultsView } from './resultsUi';
@@ -101,6 +101,26 @@ function activate(host: ExtensionHost): void {
     else if (v === 'playbooks') playbooks.render();
     else if (v === 'results') results.render();
   });
+
+  // Playbooks kept in the app's Notes panel (apps with API 5 and later): the note's title names the file.
+  if (host.apiVersion >= 5 && typeof host.addNoteKind === 'function') {
+    const noteLines = (n: NoteView, command: (file: string) => string) => {
+      const file = playbookFile(n.title);
+      return [enterFolderLine(st.folder), ...(st.run.writeInventory ? inventoryLines() : []), ...writeFileLines(file, n.text), command(file)];
+    };
+    host.addNoteKind({
+      id: 'playbook',
+      label: 'Ansible playbook',
+      description: 'Run writes the note to a playbook file named after the note, in the working folder on the control node (the terminal in front), and runs it with the inventory and options set in the Ansible panel.',
+      template: TEMPLATES[0].text,
+      actions: [
+        { id: 'run', label: 'Run Playbook', description: 'Writes the playbook and runs it with ansible-playbook on the control node, following the run in the Ansible panel.',
+          run: (n) => typeLines(noteLines(n, (f) => playbookCommand(f, st.run)), true) },
+        { id: 'check', label: 'Check Syntax', description: 'Writes the playbook and runs ansible-playbook --syntax-check on it.',
+          run: (n) => typeLines(noteLines(n, (f) => syntaxCheckCommand(f, st.run.inventory)), false) },
+      ],
+    });
+  }
 
   host.onCommand('panel', () => ui.panel.toggle());
   host.onCommand('inventory', () => ui.open('inventory'));

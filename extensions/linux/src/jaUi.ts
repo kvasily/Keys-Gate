@@ -54,4 +54,14 @@ export const jaUi: Record<string, string> = {
   "Environment": "環境",
   "Python or conda environment": "Python または conda の環境",
   "What this means": "意味",
+  // notes (app API 5)
+  "Shell commands": "シェル コマンド",
+  "Run types the note's lines at the shell prompt in the terminal in front, after showing them. Lines starting with # are comments: the shell skips them.": "[端末で実行] は、メモの各行を表示してから、手前の端末のシェル プロンプトに入力します。# で始まる行はコメントで、シェルは読み飛ばします。",
+  "Run in Terminal": "端末で実行",
+  "Types the note's lines into the terminal in front, after showing them.": "メモの各行を表示してから、手前の端末に入力します。",
+  "Open a terminal tab first, at a shell prompt.": "先に端末タブを開き、シェル プロンプトを表示してください。",
+  "The note has no lines to send.": "メモに送信する行がありません。",
+  "These lines will be typed into": "次の行を入力する先:",
+  "The terminal did not take the text: it may be locked or disconnected.": "端末がテキストを受け付けませんでした。ロックされているか切断されている可能性があります。",
+  "Run": "実行",
 };

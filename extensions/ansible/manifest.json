@@ -2,7 +2,7 @@
   "id": "ansible",
   "name": "Ansible Manager",
   "menuLabel": "Ansible",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "apiVersion": 4,
   "author": "Key’s Gate project",
   "description": "Manage Ansible from a panel beside the terminal: keep your hosts in groups (or take them from saved sessions), write and check playbooks, run them on the control node and see what happened on each host. Adds Ansible to the Linux extension's help when that is installed.",

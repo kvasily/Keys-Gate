@@ -24,7 +24,7 @@ export type MenuAction =
   | 'layout-tabs' | 'layout-tile-v' | 'layout-tile-h' | 'layout-grid' | 'layout-cycle'
   | TransferAction | 'ind-file' | 'cancel-transfer' | 'send-break' | 'transfer-options' | 'toggle-hex-view'
   | 'default-session' | 'bulk-edit' | 'command-manager' | 'command-picker' | 'active-sessions' | 'focus-connect-bar'
-  | 'quick-highlight' | 'clear-highlights' | 'lock-tab' | 'lock-all' | 'lock-app' | 'app-lock' | 'master-password' | 'lock-vault' | 'password-vault' | 'pause-logging' | 'record-script' | 'register-links' | 'search-help' | 'larp-mode' | 'larp-speed-slow' | 'larp-speed-normal' | 'larp-speed-fast' | 'pgp-keys' | 'extensions' | 'welcome-tour';
+  | 'quick-highlight' | 'clear-highlights' | 'lock-tab' | 'lock-all' | 'lock-app' | 'app-lock' | 'master-password' | 'lock-vault' | 'password-vault' | 'pause-logging' | 'record-script' | 'register-links' | 'search-help' | 'larp-mode' | 'larp-speed-slow' | 'larp-speed-normal' | 'larp-speed-fast' | 'pgp-keys' | 'extensions' | 'welcome-tour' | 'toggle-notes' | 'copy-to-notes' | 'new-note';
 
 export type TransferAction =
   | 'zmodem-send' | 'xmodem-send' | 'xmodem-1k-send' | 'ymodem-send'
@@ -118,6 +118,16 @@ export interface KgApi {
   changeLockPassword(current: string | null, next: string | null): Promise<Result<void>>;
   /** waitMs: too many wrong tries; wait before the next one. */
   verifyLock(password: string): Promise<{ ok: boolean; waitMs?: number }>;
+  /** The Notes panel's notes; folders with a password that aren't unlocked come back sealed and empty. */
+  notesLoad(): Promise<import('./notes').NotesTree>;
+  notesSave(tree: import('./notes').NotesTree): Promise<Result<import('./notes').NotesTree>>;
+  /** Gives a folder a password (it stays unlocked until locked). */
+  notesProtect(tree: import('./notes').NotesTree, folderId: string, password: string): Promise<Result<import('./notes').NotesTree>>;
+  notesUnlock(tree: import('./notes').NotesTree, folderId: string, password: string): Promise<{ ok: true; tree: import('./notes').NotesTree } | { ok: false; error: string; waitMs?: number }>;
+  /** Takes a folder's password off; needs the password. */
+  notesUnprotect(tree: import('./notes').NotesTree, folderId: string, password: string): Promise<{ ok: true; tree: import('./notes').NotesTree } | { ok: false; error: string; waitMs?: number }>;
+  /** Locks one folder, or all of them when no id is given. Saves `tree` first when given. */
+  notesLock(tree: import('./notes').NotesTree | null, folderId?: string): Promise<Result<import('./notes').NotesTree>>;
   checkUpdates(quiet: boolean): Promise<void>;
   /** Prints plain text pages through the system print dialog. False if cancelled or it failed. */
   printText(title: string, pages: string[]): Promise<Result<boolean>>;

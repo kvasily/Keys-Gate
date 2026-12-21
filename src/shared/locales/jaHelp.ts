@@ -364,4 +364,7 @@ export const jaHelp: Record<string, string> = {
   "A short tour of the window: the toolbar, saved sessions, tabs, the button bar and the menus. Use Back, Next or Skip Tour.": "ウィンドウの短いツアーです。ツール バー、保存したセッション、タブ、ボタン バー、メニューを紹介します。[戻る]、[次へ]、[ツアーをスキップ] で操作します。",
   "Asks for the password before anything is shown each time Key’s Gate starts.": "Key’s Gate を起動するたびに、何かを表示する前にパスワードを求めます。",
   "Locks Key’s Gate whenever you lock the computer's screen or it goes to sleep.": "コンピューターの画面をロックしたときやスリープしたときに Key’s Gate をロックします。",
+  "Shows or hides your notes under the session list: commands, configurations and playbooks in folders. A folder can be locked with its own password.": "セッション一覧の下にメモを表示または非表示にします。コマンド、設定、プレイブックをフォルダーに分けて保存できます。フォルダーごとに専用のパスワードでロックできます。",
+  "Makes a note in the folder selected in the notes and opens it. Link it to an extension to run it on a device.": "メモで選択中のフォルダーに新しいメモを作って開きます。拡張機能にリンクすると機器で実行できます。",
+  "Adds the text selected in the terminal to the open note, or to a new note when none is open or it is read-only.": "端末で選択したテキストを開いているメモに追加します。メモが開いていないか読み取り専用のときは新しいメモに入れます。",
 };

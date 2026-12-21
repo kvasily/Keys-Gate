@@ -32,7 +32,7 @@ export const DEFAULT_CUSTOMIZATION: Customization = { menuTitle: 'Custom', items
 
 /** The toolbar buttons, by id, with the names shown in the customize dialog. */
 export const TOOLBAR_BUTTONS: [string, string][] = [
-  ['sessions', 'Session manager'], ['quick', 'Quick Connect'], ['connect', 'Connect'], ['local', 'Local shell'],
+  ['sessions', 'Session manager'], ['notes', 'Notes'], ['quick', 'Quick Connect'], ['connect', 'Connect'], ['local', 'Local shell'],
   ['connect-bar', 'Connect bar'], ['reconnect', 'Reconnect'], ['disconnect', 'Disconnect'], ['clone', 'Clone'],
   ['sftp', 'SFTP'], ['log', 'Log'], ['keys', 'Keys'], ['layout', 'Layout'], ['copy', 'Copy'], ['paste', 'Paste'],
   ['find', 'Find'], ['highlight', 'Highlight box'],
@@ -99,4 +99,5 @@ export const ACTION_CHOICES: [MenuAction, string][] = [
   ['print-screen', 'Print screen'], ['find', 'Find'], ['lock-all', 'Lock all tabs'], ['lock-app', 'Lock Key’s Gate'], ['layout-cycle', 'Next layout'],
   ['key-manager', 'Key Manager'], ['ssh-agent', 'SSH Agent'], ['host-keys', 'Trusted Host Keys'], ['active-sessions', 'Active sessions'],
   ['toggle-button-bar', 'Show or hide the button bar'], ['toggle-command-window', 'Show or hide the command window'],
+  ['toggle-notes', 'Show or hide notes'], ['copy-to-notes', 'Copy to notes'],
 ];

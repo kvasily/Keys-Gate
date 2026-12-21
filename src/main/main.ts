@@ -44,6 +44,8 @@ import { SessionLogger } from './sessionLogger';
 import { ScriptRun } from './scriptRunner';
 import { sshCatalog } from './sshCatalog';
 import { LockPassword } from './lockPassword';
+import { NotesStore } from './notesStore';
+import type { NotesTree } from '../shared/notes';
 import { checkForUpdates, installerUpdateChoice, type ExtensionStepResult, type UpdateOffer } from './updater';
 import { findExtensionUpdates, releaseExtensionFiles } from './extensionUpdates';
 import { chooseDataDir } from '../shared/portable';
@@ -207,6 +209,7 @@ function decryptSecret(enc: string): string | null {
 
 let vault: SecretVault;
 let lockPassword: LockPassword;
+let notes: NotesStore;
 let vaultPath: string;
 let pgpKeyring: PgpKeyring;
 
@@ -622,6 +625,12 @@ function registerIpc(): void {
     if (vault.hasMaster) throw new Error('Key’s Gate unlocks with your master password.');
     lockPassword.change(current, next);
   }));
+  ipcMain.handle('notes:load', () => notes.view());
+  ipcMain.handle('notes:save', (_e, tree: NotesTree) => wrap(() => notes.save(tree)));
+  ipcMain.handle('notes:protect', (_e, tree: NotesTree, folderId: string, password: string) => wrap(() => notes.protect(tree, folderId, password)));
+  ipcMain.handle('notes:unlock', (_e, tree: NotesTree, folderId: string, password: string) => notes.unlock(tree, folderId, password));
+  ipcMain.handle('notes:unprotect', (_e, tree: NotesTree, folderId: string, password: string) => notes.unprotect(tree, folderId, password));
+  ipcMain.handle('notes:lock', (_e, tree: NotesTree | null, folderId?: string) => wrap(() => notes.lock(tree, folderId)));
   ipcMain.handle('lock:verify', (_e, password: string) => lockPassword.verify(password, vault.hasMaster ? (p) => vault.verify(p) : undefined));
   ipcMain.handle('print:text', (e, title: string, pages: string[]) => wrap(() => printText(BrowserWindow.fromWebContents(e.sender), title, pages)));
   ipcMain.handle('pkcs11:list', (_e, library: string, token: string) => wrap(() => {
@@ -1020,6 +1029,8 @@ function buildMenu(): void {
       submenu: [
         { label: 'Quick Connect...', accelerator: 'Alt+Q', click: act('quick-connect') },
         { label: 'Session Manager', accelerator: 'Alt+M', click: act('toggle-session-manager') },
+        { label: 'Notes', accelerator: 'Alt+N', click: act('toggle-notes') },
+        { label: 'New Note', click: act('new-note') },
         { label: 'New Session...', click: act('new-session') },
         { label: 'New Local Shell', accelerator: 'CmdOrCtrl+Shift+L', click: act('new-local-shell') },
         { type: 'separator' },
@@ -1052,6 +1063,7 @@ function buildMenu(): void {
         { label: 'Highlight a Word...', accelerator: 'CmdOrCtrl+Shift+K', click: act('quick-highlight') },
         { label: 'Clear Quick Highlights', click: act('clear-highlights') },
         { label: 'Search the Web for Selection', accelerator: 'CmdOrCtrl+Shift+G', click: act('search-web') },
+        { label: 'Copy to Notes', click: act('copy-to-notes') },
         { type: 'separator' },
         { label: 'Clear Scrollback', click: act('clear-scrollback') },
       ],
@@ -1648,6 +1660,7 @@ function openStores(): void {
   vault = loadVault();
   pgpKeyring = new PgpKeyring(join(data, 'pgp-keyring.json'), vault);
   lockPassword = new LockPassword(join(data, 'lock.json'));
+  notes = new NotesStore(join(data, 'notes.json'));
   passphrases.setLifetime(settings.load().passphraseCacheMinutes);
 }
 

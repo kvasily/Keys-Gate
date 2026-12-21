@@ -43,7 +43,8 @@ import { isFirstRun, shouldOfferTour, startWelcomeTour } from './welcomeTour';
 import { firstRunExtensionsDialog, shouldOfferExtensions } from './firstRunExtensions';
 import { firstRunUpdatesDialog, updateOfferDialog } from './updateOffer';
 import { TabLocker, explainNoTabs } from './tabLock';
-import { appLockDialog, coverEarly, firstRunAppLockDialog, isAppLocked, lockApp, whenUnlocked, lockAtStart, shouldOfferAppLock, watchIdleApp } from './appLock';
+import { NotesPanel } from './notesPanel';
+import { appLockDialog, onAppLock, coverEarly, firstRunAppLockDialog, isAppLocked, lockApp, whenUnlocked, lockAtStart, shouldOfferAppLock, watchIdleApp } from './appLock';
 import { lockVault, masterPasswordDialog, resetUnlockSkip, unlockPrompt } from './vaultUi';
 
 type Tab = TerminalTab | SftpTab;
@@ -196,7 +197,7 @@ function groupMenu(t: TerminalTab, e: MouseEvent, groups: string[]): void {
 }
 
 function terminalMenu(t: TerminalTab, e: MouseEvent): void {
-  popupMenu(e, [
+  popupMenu(e, ([
     { label: 'Copy', disabled: !t.term.hasSelection(), run: () => void t.copy() },
     { label: 'Paste', run: () => void t.paste() },
     t.sendingSlowly
@@ -205,10 +206,11 @@ function terminalMenu(t: TerminalTab, e: MouseEvent): void {
     { label: 'Select All', run: () => t.term.selectAll() },
     'sep',
     { label: 'Search the Web', disabled: !t.term.hasSelection(), run: () => void t.searchWeb() },
+    kiosk ? null : { label: 'Copy to Notes', disabled: !t.term.hasSelection(), run: () => copyToNotes(t) },
     ...extensions.terminalMenuEntries(),
     { label: 'Find...', run: () => void run('find') },
     { label: 'Clear Scrollback', run: () => t.term.clear() },
-  ]);
+  ] as (MenuEntry | null)[]).filter((x): x is MenuEntry => x !== null));
 }
 
 async function renameTab(t: TerminalTab): Promise<void> {
@@ -720,6 +722,17 @@ function runCustomItem(item: CustomMenuItem): void {
   }
 }
 const locker = new TabLocker(() => tabs, () => updateStatusBar());
+const notes = new NotesPanel({
+  extensions,
+  status: (text) => setStatusText(tr(text)),
+  layoutChanged: () => requestAnimationFrame(() => tabs.forEach((t) => t.refit())),
+});
+onAppLock(() => void notes.lockAll());
+/** Copies the terminal's selection into the notes. */
+function copyToNotes(t: TerminalTab | null = termTab()): void {
+  if (!t || !t.term.hasSelection()) return setStatusText(tr('Select some text in a terminal first.'));
+  void notes.copyToNotes(t.selectionText(), t.displayTitle);
+}
 watchIdleApp(() => productivity.autoLockMinutes, () => void lockApp(productivity, { auto: true }));
 api.onAutoLock(() => void lockApp(productivity, { auto: true }));
 
@@ -737,6 +750,7 @@ function buildToolbar(): void {
   };
   const sep = () => tb.append(h('span', { class: 'tb-sep' }));
   btn('sessions', 'sidebar', '', 'Show or hide the session manager (Alt+M)', () => run('toggle-session-manager'));
+  btn('notes', 'note', '', 'Show or hide your notes under the sessions (Alt+N)', () => run('toggle-notes'));
   btn('quick', 'quick', 'Quick Connect', 'Connect to a host without saving it (Alt+Q)', () => run('quick-connect'));
   btn('connect', 'connect', 'Connect', 'Connect the selected session', () => run('connect-selected'));
   btn('local', 'shell', 'Local', 'Open a local shell tab (Ctrl+Shift+L)', () => run('new-local-shell'));
@@ -837,7 +851,8 @@ function wireSplitter(): void {
   const pane = $('session-manager');
   const saved = Number(localStorage.getItem('sm-width'));
   if (saved) pane.style.width = `${saved}px`;
-  if (localStorage.getItem('sm-hidden') === '1') pane.classList.add('hidden');
+  if (localStorage.getItem('sm-hidden') === '1') pane.classList.add('sessions-off');
+  notes.syncAside();
   splitter.addEventListener('mousedown', (e) => {
     e.preventDefault();
     splitter.classList.add('dragging');
@@ -899,12 +914,16 @@ async function runAction(action: MenuAction): Promise<void> {
     case 'new-session': return createSession(sessions.targetFolderId());
     case 'new-local-shell': return openLocalShell();
     case 'toggle-session-manager': {
-      const hidden = $('session-manager').classList.toggle('hidden');
+      const hidden = $('session-manager').classList.toggle('sessions-off');
       localStorage.setItem('sm-hidden', hidden ? '1' : '0');
+      notes.syncAside();
       active?.refit();
       if (!hidden) $('sm-tree').focus();
       return;
     }
+    case 'toggle-notes': return notes.toggle();
+    case 'new-note': return void notes.newNote();
+    case 'copy-to-notes': return copyToNotes();
     case 'connect-selected': {
       const s = sessions.selectedSession();
       if (s) openTab(s);
@@ -1211,6 +1230,8 @@ const policyReady = api.policy().then((p) => {
   policy = p.policy;
   kiosk = p.kiosk;
   sessions.readOnly = kiosk;
+  notes.disabled = kiosk;
+  if (kiosk) notes.hide();
   document.body.classList.toggle('kiosk', kiosk);
   if (kiosk) $('empty-state').querySelector('p')!.textContent = 'Double-click a saved session to connect.';
 });
@@ -1221,6 +1242,7 @@ void api.loadSettings().then(async (s) => {
   const { extensions: installed } = await api.listExtensions();
   for (const x of installed) extensions.load(x);
 });
+void notes.load();
 sessionsReady = Promise.all([sessions.load(), productivity.load().then(updateLocalTitle), policyReady]);
 void sessionsReady.then(async () => {
   applyToolbarVisibility((await api.loadSettings()).custom);

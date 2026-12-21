@@ -175,4 +175,10 @@ export const jaUi: Record<string, string> = {
   "Remove host": "ホストを削除",
   "Search Ansible help": "Ansible ヘルプを検索",
   "Ansible commands": "Ansible のコマンド",
+  // notes (app API 5)
+  "Ansible playbook": "Ansible プレイブック",
+  "Run writes the note to a playbook file named after the note, in the working folder on the control node (the terminal in front), and runs it with the inventory and options set in the Ansible panel.": "[プレイブックを実行] は、メモをメモ名のプレイブック ファイルとしてコントロール ノード (手前の端末) の作業フォルダーに書き込み、Ansible パネルで設定したインベントリとオプションで実行します。",
+  "Run Playbook": "プレイブックを実行",
+  "Writes the playbook and runs it with ansible-playbook on the control node, following the run in the Ansible panel.": "プレイブックを書き込み、コントロール ノードで ansible-playbook により実行します。実行の様子は Ansible パネルで追えます。",
+  "Writes the playbook and runs ansible-playbook --syntax-check on it.": "プレイブックを書き込み、ansible-playbook --syntax-check で確認します。",
 };
