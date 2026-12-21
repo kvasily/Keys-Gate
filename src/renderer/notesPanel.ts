@@ -1,0 +1,701 @@
+// The Notes panel: shown under the session list (View > Notes, Alt+N), it keeps text such as
+// commands and configurations in folders. A folder can have its own password (kept in the
+// password vault if the user likes): its notes are encrypted and hidden until it is unlocked, so
+// several people sharing the app each keep their own folder. A note can be set to read-only (the
+// pencil on its row and in the editor), and can be linked to a kind of note an extension offers;
+// it then gets that extension's buttons, such as applying it to the device in front.
+import type { NoteView } from '../shared/extensionApi';
+import {
+  NOTES_ROOT_ID, addNote, addNoteFolder, appendToNote, emptyNotes, filterNotes, findNote, moveNoteNode, notePath,
+  notesFolderLink, openProtectedFolders, removeNoteNode, renameNoteNode, setNoteKind, setNoteReadOnly, setNoteText,
+  splitNoteKind, type Note, type NoteFolder, type NoteNode, type NotesTree,
+} from '../shared/notes';
+import { confirmDialog, modal, textDialog } from './dialogs';
+import { h, icon, uid } from './dom';
+import type { ExtensionManager } from './extensionHost';
+import { tr } from './localize';
+import { vaultAssist } from './vaultAssist';
+
+const api = window.kg;
+const SHOWN_KEY = 'notes-shown';
+const SPLIT_KEY = 'notes-split';
+const SAVE_DELAY = 500;
+
+export interface NotesDeps {
+  extensions: ExtensionManager;
+  /** A short note in the status bar. */
+  status(text: string): void;
+  /** Called when the panel is shown or hidden, so terminals can refit. */
+  layoutChanged(): void;
+  /** Opens (or brings to the front) the tab for a note; the editor goes in its body. */
+  openTab(noteId: string, title: string): NoteTabHandle;
+  /** The terminal tab a note's buttons send to (the last one in front), if any. */
+  targetTitle(): string | null;
+  /** Closes a note's tab, if open. */
+  closeTab(noteId: string): void;
+}
+
+/** What the panel needs of a note's tab. */
+export interface NoteTabHandle {
+  readonly body: HTMLElement;
+  setTitle(title: string): void;
+}
+
+export class NotesPanel {
+  private tree: NotesTree = emptyNotes();
+  private selectedId: string | null = null;
+  /** The note whose tab was in front last: Copy to Notes adds to it. */
+  private openId: string | null = null;
+  /** Notes open in tabs. */
+  private readonly tabs = new Map<string, NoteTabHandle>();
+  private readonly collapsed = new Set<string>();
+  private filter = '';
+  private saveTimer: ReturnType<typeof setTimeout> | undefined;
+  private saving: Promise<void> = Promise.resolve();
+  private readonly views = new Map<string, NoteView>();
+  /** Kiosk mode: no notes at all. */
+  disabled = false;
+
+  private readonly aside = document.getElementById('session-manager') as HTMLElement;
+  private readonly menu = document.getElementById('context-menu') as HTMLDivElement;
+  private readonly pane: HTMLElement;
+  private readonly splitter: HTMLElement;
+  private readonly list: HTMLUListElement;
+  private readonly lockAllBtn: HTMLButtonElement;
+
+  constructor(private readonly deps: NotesDeps) {
+    this.splitter = h('div', { id: 'notes-splitter', title: 'Drag to resize' });
+    const filterInput = h('input', { id: 'notes-filter', type: 'search', placeholder: 'Filter notes', spellcheck: 'false' });
+    filterInput.addEventListener('input', () => { this.filter = filterInput.value; this.render(); });
+    this.lockAllBtn = h('button', { class: 'icon-btn', title: 'Lock every notes folder that has a password', hidden: true, onclick: () => void this.lockAll() }, icon('lock'));
+    this.list = h('ul', { id: 'notes-tree', role: 'tree', tabindex: 0, 'aria-label': 'Notes' });
+    this.pane = h('section', { id: 'notes-pane', 'aria-label': 'Notes' },
+      h('div', { class: 'pane-header' },
+        h('span', {}, 'Notes'),
+        h('div', { class: 'pane-actions' },
+          h('button', { class: 'icon-btn', title: 'New note', onclick: () => void this.newNote() }, icon('plus')),
+          h('button', { class: 'icon-btn', title: 'New folder', onclick: () => void this.newFolder(this.targetFolderId()) }, icon('folderPlus')),
+          this.lockAllBtn,
+          h('button', { class: 'icon-btn', title: 'Hide notes (Alt+N)', onclick: () => this.hide() }, icon('disconnect')))),
+      filterInput, this.list);
+    this.aside.append(this.splitter, this.pane);
+
+    this.list.addEventListener('keydown', (e) => this.onKey(e));
+    this.list.addEventListener('contextmenu', (e) => {
+      if (e.target === this.list) { e.preventDefault(); this.select(null); this.showMenu(e, this.tree.root); }
+    });
+    this.list.addEventListener('dragover', (e) => { if (e.target === this.list) e.preventDefault(); });
+    this.list.addEventListener('drop', (e) => {
+      if (e.target !== this.list) return;
+      e.preventDefault();
+      const id = e.dataTransfer?.getData('application/x-kg-note');
+      if (id) this.move(id, NOTES_ROOT_ID);
+    });
+    this.wireSplitter();
+    // Typing saves half a second later: don't lose the last words when the window closes.
+    window.addEventListener('beforeunload', () => void this.flush());
+    deps.extensions.onNoteKindsChanged(() => this.renderEditors());
+    if (localStorage.getItem(SHOWN_KEY) === '1') this.setShown(true, false);
+  }
+
+  async load(): Promise<void> {
+    this.tree = await api.notesLoad();
+    this.render();
+  }
+
+  get visible(): boolean {
+    return this.aside.classList.contains('with-notes');
+  }
+
+  toggle(): void {
+    this.setShown(!this.visible, true);
+  }
+
+  show(focus = true): void {
+    this.setShown(true, focus);
+  }
+
+  hide(): void {
+    this.setShown(false, false);
+  }
+
+  private setShown(on: boolean, focus: boolean): void {
+    if (on && this.disabled) return;
+    this.aside.classList.toggle('with-notes', on);
+    localStorage.setItem(SHOWN_KEY, on ? '1' : '0');
+    this.syncAside();
+    this.deps.layoutChanged();
+    if (on && focus) this.list.focus();
+  }
+
+  /** The session list and the notes share the left pane: it shows when either is on. */
+  syncAside(): void {
+    const sessionsOff = this.aside.classList.contains('sessions-off');
+    this.aside.classList.toggle('hidden', sessionsOff && !this.visible);
+  }
+
+  private wireSplitter(): void {
+    const saved = Number(localStorage.getItem(SPLIT_KEY));
+    if (saved) this.aside.style.setProperty('--sm-tree-max', `${saved}px`);
+    this.splitter.addEventListener('mousedown', (e) => {
+      e.preventDefault();
+      this.splitter.classList.add('dragging');
+      const tree = document.getElementById('sm-tree') as HTMLElement;
+      const top = tree.getBoundingClientRect().top;
+      const max = this.aside.getBoundingClientRect().bottom - top - 160;
+      const move = (ev: MouseEvent) => this.aside.style.setProperty('--sm-tree-max', `${Math.max(40, Math.min(max, ev.clientY - top))}px`);
+      const up = () => {
+        this.splitter.classList.remove('dragging');
+        localStorage.setItem(SPLIT_KEY, String(Math.round(tree.getBoundingClientRect().height)));
+        window.removeEventListener('mousemove', move);
+        window.removeEventListener('mouseup', up);
+      };
+      window.addEventListener('mousemove', move);
+      window.addEventListener('mouseup', up);
+    });
+  }
+
+  // ---------- saving ----------
+
+  private changed(): void {
+    clearTimeout(this.saveTimer);
+    this.saveTimer = setTimeout(() => void this.flush(), SAVE_DELAY);
+  }
+
+  /** Saves now if a save is waiting. */
+  async flush(): Promise<void> {
+    if (this.saveTimer === undefined) return this.saving;
+    clearTimeout(this.saveTimer);
+    this.saveTimer = undefined;
+    const snapshot = structuredClone(this.tree);
+    this.saving = this.saving.then(async () => {
+      const r = await api.notesSave(snapshot);
+      if (!r.ok) this.deps.status(`${tr('Notes were not saved:')} ${r.error}`);
+    });
+    return this.saving;
+  }
+
+  /** Takes a new tree from main (after unlocking or locking), keeping what is open where it still exists. */
+  private replaceTree(tree: NotesTree): void {
+    this.tree = tree;
+    if (this.selectedId && !findNote(tree.root, this.selectedId)) this.selectedId = null;
+    this.render();
+    this.renderEditors(); // closes the tabs of notes that went away (their folder locked)
+  }
+
+  // ---------- tree ----------
+
+  private targetFolderId(): string {
+    const hit = this.selectedId ? findNote(this.tree.root, this.selectedId) : null;
+    if (!hit) return NOTES_ROOT_ID;
+    if (hit.node.type === 'folder') return hit.node.sealed ? (hit.parent?.id ?? NOTES_ROOT_ID) : hit.node.id;
+    return hit.parent?.id ?? NOTES_ROOT_ID;
+  }
+
+  private select(id: string | null): void {
+    this.selectedId = id;
+    for (const row of this.list.querySelectorAll<HTMLElement>('.node-row')) row.classList.toggle('selected', row.dataset.id === id);
+    const row = id ? this.list.querySelector<HTMLElement>(`.node-row[data-id="${CSS.escape(id)}"]`) : null;
+    row?.scrollIntoView({ block: 'nearest' });
+  }
+
+  render(): void {
+    this.lockAllBtn.hidden = !openProtectedFolders(this.tree.root).length;
+    const root = filterNotes(this.tree.root, this.filter);
+    this.list.replaceChildren();
+    if (!root.children.length) {
+      this.list.append(h('li', { class: 'empty-tree' }, this.filter ? 'No notes match.' : 'No notes yet. Use + to add one, or right-click selected terminal text and choose Copy to Notes.'));
+      return;
+    }
+    for (const child of root.children) this.list.append(this.renderNode(child, 0));
+    this.select(this.selectedId);
+  }
+
+  private renderNode(node: NoteNode, depth: number): HTMLLIElement {
+    const isFolder = node.type === 'folder';
+    const open = isFolder && !node.sealed && (!this.collapsed.has(node.id) || !!this.filter);
+    const row = h('div', { class: 'node-row', 'data-id': node.id, draggable: 'true', style: `padding-left:${8 + depth * 14}px`, role: 'treeitem' },
+      h('span', { class: 'twisty' }, isFolder ? (open ? '▾' : '▸') : ''),
+      icon(isFolder ? 'folder' : 'note', isFolder ? 'ico-folder' : 'ico-session'),
+      h('span', { class: 'label', 'data-no-i18n': true }, isFolder ? node.name : node.title));
+    if (isFolder) {
+      row.setAttribute('aria-expanded', String(open));
+      if (node.protected) {
+        row.append(h('button', {
+          class: `icon-btn nt-lock${node.sealed ? ' sealed' : ''}`, type: 'button',
+          title: node.sealed ? 'Locked. Click to unlock this folder.' : 'Unlocked. Click to lock this folder again.',
+          onclick: (e: Event) => { e.stopPropagation(); void (node.sealed ? this.unlock(node.id) : this.lockFolder(node.id)); },
+        }, icon(node.sealed ? 'lock' : 'unlock')));
+      }
+    } else {
+      const kind = splitNoteKind(node.kind);
+      if (kind) {
+        const label = this.deps.extensions.noteKinds().find((k) => k.key === node.kind)?.kind.label;
+        row.append(h('span', { class: 'sub', title: tr('Linked to the {name} extension').replace('{name}', this.deps.extensions.extensionName(kind.extension) ?? kind.extension) },
+          label ? tr(label) : h('span', { 'data-no-i18n': true }, this.deps.extensions.extensionName(kind.extension) ?? kind.extension)));
+      }
+      row.append(this.readOnlyButton(node, 'nt-ro'));
+    }
+
+    row.addEventListener('click', (e) => {
+      this.select(node.id);
+      if (isFolder && node.sealed) void this.unlock(node.id);
+      else if (isFolder && (e.target as HTMLElement).classList.contains('twisty')) this.toggleFolder(node.id);
+      else if (!isFolder) this.openNote(node.id, false);
+    });
+    row.addEventListener('dblclick', () => (isFolder ? (node.sealed ? undefined : this.toggleFolder(node.id)) : this.openNote(node.id, true)));
+    row.addEventListener('contextmenu', (e) => { e.preventDefault(); e.stopPropagation(); this.select(node.id); this.showMenu(e, node); });
+    row.addEventListener('dragstart', (e) => { e.dataTransfer!.setData('application/x-kg-note', node.id); e.dataTransfer!.effectAllowed = 'move'; });
+    if (isFolder && !node.sealed) {
+      row.addEventListener('dragover', (e) => { e.preventDefault(); row.classList.add('drop-target'); });
+      row.addEventListener('dragleave', () => row.classList.remove('drop-target'));
+      row.addEventListener('drop', (e) => {
+        e.preventDefault();
+        row.classList.remove('drop-target');
+        const id = e.dataTransfer?.getData('application/x-kg-note');
+        if (id && id !== node.id) this.move(id, node.id);
+      });
+    }
+    const li = h('li', {}, row);
+    if (isFolder && open && node.children.length) li.append(h('ul', { role: 'group' }, ...node.children.map((c) => this.renderNode(c, depth + 1))));
+    return li;
+  }
+
+  /** The pencil that switches a note between editable and read-only. */
+  private readOnlyButton(note: Note, cls: string): HTMLButtonElement {
+    return h('button', {
+      class: `icon-btn ${cls}${note.readOnly ? ' on' : ''}`, type: 'button', 'aria-pressed': String(!!note.readOnly),
+      title: note.readOnly ? 'Read-only: nothing can change this note. Click to allow editing.' : 'Click to make this note read-only, so nothing changes it by accident.',
+      onclick: (e: Event) => { e.stopPropagation(); this.setReadOnly(note.id, !note.readOnly); },
+    }, icon(note.readOnly ? 'noEdit' : 'edit'));
+  }
+
+  private toggleFolder(id: string): void {
+    if (this.collapsed.has(id)) this.collapsed.delete(id);
+    else this.collapsed.add(id);
+    this.render();
+  }
+
+  private move(id: string, folderId: string): void {
+    try {
+      moveNoteNode(this.tree, id, folderId);
+      this.collapsed.delete(folderId);
+      this.render();
+      this.changed();
+    } catch (e) {
+      this.deps.status((e as Error).message);
+    }
+  }
+
+  private onKey(e: KeyboardEvent): void {
+    const rows = [...this.list.querySelectorAll<HTMLElement>('.node-row')];
+    const idx = rows.findIndex((r) => r.dataset.id === this.selectedId);
+    const hit = this.selectedId ? findNote(this.tree.root, this.selectedId) : null;
+    switch (e.key) {
+      case 'ArrowDown': this.select(rows[Math.min(rows.length - 1, idx + 1)]?.dataset.id ?? null); break;
+      case 'ArrowUp': this.select(rows[Math.max(0, idx - 1)]?.dataset.id ?? null); break;
+      case 'ArrowRight': if (hit?.node.type === 'folder' && this.collapsed.has(hit.node.id)) this.toggleFolder(hit.node.id); break;
+      case 'ArrowLeft': if (hit?.node.type === 'folder' && !this.collapsed.has(hit.node.id)) this.toggleFolder(hit.node.id); break;
+      case 'Enter':
+        if (hit?.node.type === 'note') this.openNote(hit.node.id, true);
+        else if (hit?.node.type === 'folder') { if (hit.node.sealed) void this.unlock(hit.node.id); else this.toggleFolder(hit.node.id); }
+        break;
+      case 'F2': if (hit) void this.rename(hit.node.id); break;
+      case 'Delete': if (hit) void this.remove(hit.node.id); break;
+      default: return;
+    }
+    e.preventDefault();
+  }
+
+  private showMenu(e: MouseEvent, node: NoteNode): void {
+    const item = (label: string, fn: () => void, cls = '') => h('button', { class: cls, onclick: () => { this.menu.hidden = true; fn(); } }, label);
+    const isRoot = node.id === NOTES_ROOT_ID;
+    let items: (HTMLElement | null)[];
+    if (node.type === 'note') {
+      const folderId = findNote(this.tree.root, node.id)?.parent?.id ?? NOTES_ROOT_ID;
+      items = [
+        item('Open', () => this.openNote(node.id, true)),
+        item(node.readOnly ? 'Allow Editing' : 'Make Read-Only', () => this.setReadOnly(node.id, !node.readOnly)),
+        item('Copy Text', () => void navigator.clipboard.writeText(node.text).then(() => this.deps.status('Note copied.'))),
+        h('hr'),
+        item('Rename...', () => void this.rename(node.id)),
+        item('Duplicate', () => this.duplicate(node)),
+        item('Delete', () => void this.remove(node.id), 'danger'),
+        h('hr'),
+        item('New Note...', () => void this.newNote(folderId)),
+      ];
+    } else if (node.sealed) {
+      items = [
+        item('Unlock...', () => void this.unlock(node.id)),
+        h('hr'),
+        item('Rename...', () => void this.rename(node.id)),
+        item('Delete', () => void this.remove(node.id), 'danger'),
+      ];
+    } else {
+      items = [
+        item('New Note...', () => void this.newNote(node.id)),
+        item('New Folder...', () => void this.newFolder(node.id)),
+        isRoot ? null : h('hr'),
+        isRoot ? null : node.protected
+          ? item('Lock Now', () => void this.lockFolder(node.id))
+          : item('Lock with a Password...', () => void this.protect(node.id)),
+        isRoot || !node.protected ? null : item('Remove Password...', () => void this.unprotect(node.id)),
+        isRoot ? null : h('hr'),
+        isRoot ? null : item('Rename...', () => void this.rename(node.id)),
+        isRoot ? null : item('Delete', () => void this.remove(node.id), 'danger'),
+      ];
+    }
+    this.menu.replaceChildren(...items.filter((x): x is HTMLElement => !!x));
+    this.menu.hidden = false;
+    const r = this.menu.getBoundingClientRect();
+    this.menu.style.left = `${Math.min(e.clientX, innerWidth - r.width - 4)}px`;
+    this.menu.style.top = `${Math.min(e.clientY, innerHeight - r.height - 4)}px`;
+  }
+
+  // ---------- notes and folders ----------
+
+  /** Makes a note in `folderId` (the selected folder by default) and opens it. */
+  async newNote(folderId = this.targetFolderId(), title?: string, text = ''): Promise<Note | null> {
+    if (this.disabled) return null;
+    const name = title ?? (await textDialog('New Note', 'Title', ''));
+    if (name === null) return null;
+    try {
+      const note = addNote(this.tree, folderId, { id: uid('n'), title: name.trim() || tr('Untitled'), text });
+      this.collapsed.delete(folderId);
+      this.show(false);
+      this.openNote(note.id, title === undefined);
+      this.changed();
+      return note;
+    } catch (e) {
+      this.deps.status((e as Error).message);
+      return null;
+    }
+  }
+
+  private async newFolder(parentId: string): Promise<void> {
+    const name = await textDialog('New Folder', 'Name', '');
+    if (!name?.trim()) return;
+    try {
+      const f = addNoteFolder(this.tree, parentId, uid('nf'), name);
+      this.collapsed.delete(parentId);
+      this.selectedId = f.id;
+      this.render();
+      this.changed();
+    } catch (e) {
+      this.deps.status((e as Error).message);
+    }
+  }
+
+  private duplicate(note: Note): void {
+    const parent = findNote(this.tree.root, note.id)?.parent?.id ?? NOTES_ROOT_ID;
+    const copy = addNote(this.tree, parent, { id: uid('n'), title: `${note.title} ${tr('(copy)')}`, text: note.text, kind: note.kind });
+    this.selectedId = copy.id;
+    this.render();
+    this.changed();
+  }
+
+  private async rename(id: string): Promise<void> {
+    const hit = findNote(this.tree.root, id);
+    if (!hit?.parent) return;
+    const name = await textDialog('Rename', 'Name', hit.node.type === 'folder' ? hit.node.name : hit.node.title);
+    if (!name?.trim()) return;
+    renameNoteNode(this.tree, id, name);
+    this.render();
+    this.renderEditors(id);
+    this.changed();
+  }
+
+  private async remove(id: string): Promise<void> {
+    const hit = findNote(this.tree.root, id);
+    if (!hit?.parent) return;
+    if (hit.node.type === 'note' && hit.node.readOnly) {
+      this.deps.status('That note is read-only. Allow editing first to delete it.');
+      return;
+    }
+    const msg = hit.node.type === 'folder'
+      ? (hit.node.sealed ? 'Delete this locked folder and every note in it, without opening it? This cannot be undone.' : 'Delete this folder and every note in it? This cannot be undone.')
+      : 'Delete this note? This cannot be undone.';
+    if (!(await confirmDialog('Delete', msg, 'Delete', true))) return;
+    removeNoteNode(this.tree, id);
+    if (this.selectedId === id) this.selectedId = null;
+    this.render();
+    this.renderEditors();
+    this.changed();
+  }
+
+  private setReadOnly(id: string, on: boolean): void {
+    setNoteReadOnly(this.tree, id, on);
+    this.render();
+    this.renderEditors(id);
+    this.changed();
+  }
+
+  /**
+   * Adds text (usually the terminal selection) to the open note, or to a new note when none is
+   * open or the open one is read-only.
+   */
+  async copyToNotes(text: string, from: string): Promise<void> {
+    if (this.disabled) return;
+    if (!text.trim()) { this.deps.status('Select some text in a terminal first.'); return; }
+    this.show(false);
+    const open = this.openId ? findNote(this.tree.root, this.openId)?.node : null;
+    if (open?.type === 'note' && !open.readOnly && appendToNote(this.tree, open.id, text)) {
+      this.renderEditors(open.id);
+      this.changed();
+      this.deps.status(tr('Added to the note.'));
+      return;
+    }
+    const when = new Date().toLocaleString(undefined, { dateStyle: 'short', timeStyle: 'short' });
+    const note = await this.newNote(this.targetFolderId(), `${from} ${when}`, text.replace(/\r\n?/g, '\n'));
+    if (note) this.deps.status(open?.type === 'note' && open.readOnly ? 'The open note is read-only, so the text went into a new note.' : 'Copied into a new note.');
+  }
+
+  // ---------- passwords ----------
+
+  /** Gives a folder a password. */
+  private async protect(folderId: string): Promise<void> {
+    const hit = findNote(this.tree.root, folderId);
+    if (hit?.node.type !== 'folder') return;
+    const folderName = hit.node.name;
+    let error = '';
+    for (;;) {
+      const pw = await modal<string | null>((done) => {
+        const a = h('input', { type: 'password', autofocus: true, autocomplete: 'new-password' });
+        const b = h('input', { type: 'password', autocomplete: 'new-password' });
+        const va = vaultAssist(a, { kind: 'new', also: [b], title: () => `Key’s Gate notes folder ${folderName}`, link: () => notesFolderLink(folderId), source: () => `${tr('Notes folder')} “${folderName}”` });
+        const ok = () => done(a.value === b.value ? a.value : '\u0000');
+        return [
+          h('div', { class: 'dlg-title' }, 'Lock Folder with a Password'),
+          h('div', { class: 'dlg-body' },
+            h('p', { class: 'muted small' }, h('span', {}, 'Folder:'), ' ', h('b', { 'data-no-i18n': true }, folderName)),
+            h('p', {}, 'The notes in this folder are encrypted with this password, and stay hidden until someone types it. Other folders are not affected.'),
+            h('form', { class: 'form-grid', onsubmit: (e: Event) => { e.preventDefault(); ok(); } },
+              h('label', {}, 'Password'), va.el, h('label', {}, 'Repeat'), b, h('button', { type: 'submit', hidden: true })),
+            h('p', { class: 'muted small' }, 'The password cannot be recovered if you forget it. Save to Vault keeps it in the password vault.'),
+            error ? h('div', { class: 'field-error' }, error) : null),
+          h('div', { class: 'dlg-foot' },
+            h('button', { class: 'btn', onclick: () => done(null) }, 'Cancel'),
+            h('button', { class: 'btn primary', onclick: ok }, 'Lock Folder')),
+        ];
+      }, null);
+      if (pw === null) return;
+      if (pw === '\u0000') { error = tr('The two passwords are different.'); continue; }
+      if (pw.length < 4) { error = tr('Use at least 4 characters.'); continue; }
+      await this.flush();
+      const r = await api.notesProtect(this.tree, folderId, pw);
+      if (!r.ok) { error = r.error; continue; }
+      this.replaceTree(r.value);
+      this.deps.status('The folder has a password now. It stays unlocked until you lock it or quit.');
+      return;
+    }
+  }
+
+  /** Asks for a folder's password. */
+  private askPassword(folderId: string, title: string, button: string, error: string): Promise<string | null> {
+    const hit = findNote(this.tree.root, folderId);
+    const folderName = hit?.node.type === 'folder' ? hit.node.name : '';
+    return modal<string | null>((done) => {
+      const input = h('input', { type: 'password', autofocus: true, autocomplete: 'off' });
+      const va = vaultAssist(input, { kind: 'existing', title: () => `Key’s Gate notes folder ${folderName}`, link: () => notesFolderLink(folderId), source: () => `${tr('Notes folder')} “${folderName}”` });
+      return [
+        h('div', { class: 'dlg-title' }, title),
+        h('div', { class: 'dlg-body' },
+          h('p', { class: 'muted small' }, h('span', {}, 'Folder:'), ' ', h('b', { 'data-no-i18n': true }, folderName)),
+          h('form', { class: 'form-grid', onsubmit: (e: Event) => { e.preventDefault(); done(input.value); } },
+            h('label', {}, 'Password'), va.el, h('button', { type: 'submit', hidden: true })),
+          error ? h('div', { class: 'field-error' }, error) : null),
+        h('div', { class: 'dlg-foot' },
+          h('button', { class: 'btn', onclick: () => done(null) }, 'Cancel'),
+          h('button', { class: 'btn primary', onclick: () => done(input.value) }, button)),
+      ];
+    }, null);
+  }
+
+  async unlock(folderId: string): Promise<boolean> {
+    let error = '';
+    for (;;) {
+      const pw = await this.askPassword(folderId, 'Unlock Folder', 'Unlock', error);
+      if (pw === null) return false;
+      await this.flush();
+      const r = await api.notesUnlock(this.tree, folderId, pw);
+      if (r.ok) {
+        this.collapsed.delete(folderId);
+        this.replaceTree(r.tree);
+        return true;
+      }
+      error = r.waitMs ? tr('Too many wrong tries. Wait {n} seconds.').replace('{n}', String(Math.ceil(r.waitMs / 1000))) : tr(r.error);
+    }
+  }
+
+  private async unprotect(folderId: string): Promise<void> {
+    let error = '';
+    for (;;) {
+      const pw = await this.askPassword(folderId, 'Remove the Folder Password', 'Remove Password', error);
+      if (pw === null) return;
+      await this.flush();
+      const r = await api.notesUnprotect(this.tree, folderId, pw);
+      if (r.ok) { this.replaceTree(r.tree); this.deps.status('The folder no longer has a password.'); return; }
+      error = r.waitMs ? tr('Too many wrong tries. Wait {n} seconds.').replace('{n}', String(Math.ceil(r.waitMs / 1000))) : tr(r.error);
+    }
+  }
+
+  private async lockFolder(folderId: string): Promise<void> {
+    await this.flush();
+    const r = await api.notesLock(this.tree, folderId);
+    if (r.ok) this.replaceTree(r.value);
+    else this.deps.status(r.error);
+  }
+
+  /** Locks every folder with a password (also when the app locks). */
+  async lockAll(): Promise<void> {
+    if (!openProtectedFolders(this.tree.root).length) return;
+    await this.flush();
+    const r = await api.notesLock(this.tree);
+    if (r.ok) this.replaceTree(r.value);
+  }
+
+  // ---------- the editor ----------
+
+  /** Opens a note in its own tab beside the terminals. */
+  private openNote(id: string, focus: boolean): void {
+    const hit = findNote(this.tree.root, id);
+    if (hit?.node.type !== 'note') return;
+    this.openId = id;
+    this.select(id);
+    const isNew = !this.tabs.has(id);
+    this.tabs.set(id, this.deps.openTab(id, hit.node.title));
+    if (isNew) this.renderEditors(id);
+    if (focus) requestAnimationFrame(() => (this.tabs.get(id)?.body.querySelector('textarea') as HTMLTextAreaElement | null)?.focus());
+  }
+
+  /** A note's tab came to the front. */
+  noteTabActivated(id: string): void {
+    this.openId = id;
+    if (findNote(this.tree.root, id)) this.select(id);
+  }
+
+  /** A note's tab was closed. */
+  tabClosed(id: string): void {
+    this.tabs.delete(id);
+    if (this.openId === id) this.openId = null;
+  }
+
+  /** What an extension sees of a note. */
+  private viewOf(id: string): NoteView {
+    let v = this.views.get(id);
+    if (!v) {
+      const note = () => { const n = findNote(this.tree.root, id)?.node; return n?.type === 'note' ? n : null; };
+      v = {
+        id,
+        get title() { return note()?.title ?? ''; },
+        get text() { return note()?.text ?? ''; },
+        get readOnly() { return !!note()?.readOnly; },
+        setText: (text: string) => {
+          if (!setNoteText(this.tree, id, String(text))) return false;
+          this.renderEditors(id);
+          this.changed();
+          return true;
+        },
+      };
+      this.views.set(id, v);
+    }
+    return v;
+  }
+
+  /** Redraws the open note tabs (or one), and closes those whose note is gone. */
+  private renderEditors(only?: string): void {
+    for (const id of [...this.tabs.keys()]) {
+      if (only && id !== only) continue;
+      const hit = findNote(this.tree.root, id);
+      if (hit?.node.type !== 'note') { this.deps.closeTab(id); this.tabs.delete(id); continue; }
+      this.renderEditor(hit.node, this.tabs.get(id)!);
+    }
+  }
+
+  private renderEditor(note: Note, tab: NoteTabHandle): void {
+    tab.setTitle(note.title);
+
+    const title = h('input', { type: 'text', class: 'ne-title', value: note.title, spellcheck: 'false', 'aria-label': 'Note title', 'data-no-i18n': true, readonly: !!note.readOnly });
+    title.addEventListener('change', () => { if (title.value.trim()) { renameNoteNode(this.tree, note.id, title.value); tab.setTitle(note.title); this.render(); this.changed(); } });
+    title.addEventListener('keydown', (e) => { if (e.key === 'Enter') title.blur(); });
+
+    const text = h('textarea', { class: 'ne-text', spellcheck: 'false', wrap: 'off', 'aria-label': 'Note text', 'data-no-i18n': true, readonly: !!note.readOnly });
+    text.value = note.text;
+    text.addEventListener('input', () => { if (setNoteText(this.tree, note.id, text.value)) this.changed(); });
+    text.addEventListener('keydown', (e) => {
+      // Tab types a tab (configs and playbooks are indented); Esc leaves the box.
+      if (e.key === 'Tab' && !e.ctrlKey && !note.readOnly) { e.preventDefault(); text.setRangeText('  ', text.selectionStart, text.selectionEnd, 'end'); text.dispatchEvent(new Event('input')); }
+    });
+
+    // The kind: plain, or one an extension offers.
+    const offered = this.deps.extensions.noteKinds();
+    const kindSel = h('select', { class: 'ne-kind', 'aria-label': 'Kind of note', title: 'Link this note to an extension to get its buttons, such as running it on the device in front', disabled: !!note.readOnly },
+      h('option', { value: '' }, 'Plain note'),
+      ...offered.map((k) => h('option', { value: k.key }, `${tr(k.kind.label)} (${k.extensionName})`)));
+    const kind = splitNoteKind(note.kind);
+    const current = offered.find((k) => k.key === note.kind);
+    if (note.kind && !current) kindSel.append(h('option', { value: note.kind }, tr('{name} (not installed)').replace('{name}', this.deps.extensions.extensionName(kind?.extension ?? '') ?? kind?.extension ?? note.kind)));
+    kindSel.value = note.kind ?? '';
+    kindSel.addEventListener('change', () => {
+      setNoteKind(this.tree, note.id, kindSel.value || undefined);
+      const k = offered.find((x) => x.key === kindSel.value);
+      if (k?.kind.template && !note.text.trim()) setNoteText(this.tree, note.id, k.kind.template);
+      this.render();
+      this.renderEditors(note.id);
+      this.changed();
+    });
+
+    const actions = h('div', { class: 'ne-actions' });
+    // What the buttons do, folded like the other help (the buttons have tooltips too).
+    const info = h('details', { class: 'ne-info muted small' });
+    if (current) {
+      for (const a of current.kind.actions) {
+        const off = a.writesNote && note.readOnly;
+        const b = h('button', { type: 'button', class: 'btn', title: off ? tr('The note is read-only.') : (a.description ?? ''), disabled: off }, a.label);
+        b.addEventListener('click', () => void (async () => {
+          b.disabled = true;
+          try { await a.run(this.viewOf(note.id)); } catch (e) { this.deps.extensions.reportError(kind?.extension ?? '', e); } finally { b.disabled = !!(a.writesNote && this.viewOf(note.id).readOnly); }
+        })());
+        actions.append(b);
+      }
+      if (current.kind.description) info.append(h('summary', {}, 'What these buttons do'), h('div', {}, current.kind.description));
+    } else if (note.kind) {
+      info.open = true;
+      info.append(h('summary', {}, 'Extension missing'), h('div', {}, 'This note is linked to an extension that is not installed or is turned off. Install it in Tools > Extensions to get its buttons.'));
+    }
+
+    // Keep the place in the text when the editor is redrawn (read-only switched, kind changed).
+    const old = tab.body.querySelector<HTMLTextAreaElement>('.ne-text');
+    if (old) { const { scrollTop, selectionStart, selectionEnd } = old; requestAnimationFrame(() => { text.scrollTop = scrollTop; text.setSelectionRange(selectionStart, selectionEnd); }); }
+    tab.body.replaceChildren(
+      h('div', { class: 'ne-head' },
+        title,
+        this.readOnlyButton(note, 'ne-ro'),
+        kindSel),
+      actions.children.length || info.childNodes.length ? h('div', { class: 'ne-tools' }, actions, current ? this.targetLine() : '', info.childNodes.length ? info : '') : '',
+      note.readOnly ? h('div', { class: 'ne-ro-note small' }, icon('noEdit'), h('span', {}, 'Read-only. Click the pencil to edit.')) : '',
+      text);
+  }
+
+  /** Says which terminal the buttons send to; kept up to date as tabs change. */
+  private targetLine(): HTMLElement {
+    const el = h('div', { class: 'ne-target muted small' });
+    const update = () => {
+      const t = this.deps.targetTitle();
+      el.replaceChildren(...(t ? [h('span', {}, 'Sends to the terminal tab:'), ' ', h('b', { 'data-no-i18n': true }, t)] : [h('span', {}, 'Open a terminal tab first: the buttons send to the last terminal tab you used.')]));
+    };
+    update();
+    const timer = setInterval(() => { if (!el.isConnected) clearInterval(timer); else update(); }, 1000);
+    return el;
+  }
+
+  /** Path of folders to a note, for tests and menus. */
+  folderPath(id: string): string[] {
+    return notePath(this.tree.root, id);
+  }
+
+  /** The tree as it is now (for the extension host and tests). */
+  snapshot(): NoteFolder {
+    return structuredClone(this.tree.root);
+  }
+}

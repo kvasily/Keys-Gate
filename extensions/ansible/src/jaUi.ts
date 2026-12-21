@@ -208,4 +208,10 @@ export const jaUi: Record<string, string> = {
   "Ad hoc lists the hosts on the command line, so nothing is written to the inventory file. Groups and group variables are left out then, and the command runs on the hosts picked.": "アドホックではホストをコマンド ラインに並べるので、インベントリ ファイルには何も書き込みません。その場合グループとグループ変数は使われず、選んだホストでコマンドを実行します。",
   "There are no hosts to list: add some in the Inventory view.": "並べるホストがありません: インベントリ ビューで追加してください。",
   "The hosts have different SSH users, and the command line can give only one: write the inventory file instead.": "ホストごとに SSH ユーザーが違いますが、コマンド ラインでは 1 つしか指定できません: 代わりにインベントリ ファイルを書き込んでください。",
+  // notes (app API 5)
+  "Ansible playbook": "Ansible プレイブック",
+  "Run writes the note to a playbook file named after the note on the control node (the terminal in front) and runs it with the inventory and options set in the Ansible panel, showing the lines first.": "[プレイブックを実行] は、メモをメモ名のプレイブック ファイルとしてコントロール ノード (手前の端末) に書き込み、Ansible パネルで設定したインベントリとオプションで実行します。入力する行は先に表示されます。",
+  "Run Playbook": "プレイブックを実行",
+  "Writes the playbook and runs it with ansible-playbook on the control node, following the run in the Ansible panel.": "プレイブックを書き込み、コントロール ノードで ansible-playbook により実行します。実行の様子は Ansible パネルで追えます。",
+  "Writes the playbook and runs ansible-playbook --syntax-check on it.": "プレイブックを書き込み、ansible-playbook --syntax-check で確認します。",
 };

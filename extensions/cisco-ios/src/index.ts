@@ -9,6 +9,7 @@ import { explainView } from './explainUi';
 import { iosHelpView, type DeviceCommands, type IosHelpHandle, type IosHelpOptions } from './helpUi';
 import { deviceScanner } from './deviceScanUi';
 import { runConfigView } from './runConfigUi';
+import { registerCiscoNotes } from './notesUi';
 import { IOS_COMMANDS, iosModeLabel, iosSyntax, parseIosLine, planIosLookup, searchIos } from './iosHelp';
 
 export const EXTENSION_ID = 'cisco-ios';
@@ -111,6 +112,9 @@ function activate(host: ExtensionHost): void {
     update(current ?? host.activeTerminal());
   });
   update(host.activeTerminal());
+
+  // Notes linked to this extension (apps with API 5 and later).
+  if (host.apiVersion >= 5 && typeof host.addNoteKind === 'function') registerCiscoNotes(host);
 }
 
 window.keysGateExtensions?.register(EXTENSION_ID, activate);

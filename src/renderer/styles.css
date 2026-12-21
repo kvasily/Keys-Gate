@@ -76,6 +76,48 @@ a { color: var(--accent); }
 .node-row .ico-session { color: var(--accent); }
 .empty-tree { color: var(--muted); padding: 12px; line-height: 1.5; }
 
+/* Notes: under the session list (View > Notes). The list keeps its own height, up to the splitter's limit, so
+   the notes start right below the last session; the notes take the rest. */
+#notes-pane, #notes-splitter { display: none; }
+#session-manager.with-notes #notes-pane { display: flex; flex-direction: column; flex: 1 1 0; min-height: 150px; border-top: 1px solid var(--border); }
+#session-manager.with-notes #notes-splitter { display: block; height: 4px; flex: none; cursor: row-resize; background: var(--border); }
+#notes-splitter:hover, #notes-splitter.dragging { background: var(--accent) !important; }
+#session-manager.with-notes #sm-tree { flex: 0 1 auto; min-height: 36px; max-height: var(--sm-tree-max, 45%); }
+#session-manager.sessions-off #sm-header, #session-manager.sessions-off #sm-filter, #session-manager.sessions-off #sm-tree, #session-manager.sessions-off #notes-splitter { display: none !important; }
+#session-manager.sessions-off #notes-pane { border-top: none; }
+#notes-filter { margin: 0 8px 6px; padding: 5px 8px; background: var(--bg); border: 1px solid var(--border); border-radius: 4px; color: var(--text); }
+#notes-filter:focus { outline: 1px solid var(--accent); }
+#notes-tree { list-style: none; margin: 0; padding: 0 0 6px; overflow: auto; flex: 1; outline: none; min-height: 40px; }
+#notes-tree ul { list-style: none; margin: 0; padding: 0; }
+.node-row .icon-btn { width: 20px; height: 20px; flex: none; }
+.node-row .icon-btn svg { width: 13px; height: 13px; }
+.node-row .nt-ro, .node-row .nt-lock { margin-left: auto; }
+.node-row .sub + .nt-ro { margin-left: auto; }
+#notes-tree .node-row .label { flex-shrink: 0; max-width: 65%; }
+#notes-tree .node-row .sub { min-width: 0; }
+#notes-tree .node-row .twisty { flex: none; }
+.node-row .nt-ro:not(.on) { visibility: hidden; }
+.node-row:hover .nt-ro, .node-row.selected .nt-ro { visibility: visible; }
+.nt-ro.on, .ne-ro.on { color: var(--warn); }
+.nt-lock { color: var(--ok); }
+.nt-lock.sealed { color: var(--warn); }
+.note-page { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 8px; padding: 10px 14px 12px; }
+.tab .tab-note-ico, .pane-title .tab-note-ico { width: 13px; height: 13px; flex: none; stroke: var(--accent); fill: none; stroke-width: 1.6; }
+.ne-head { display: flex; align-items: center; gap: 6px; }
+.ne-title { flex: 1; min-width: 120px; max-width: 420px; padding: 5px 8px; background: var(--bg); border: 1px solid var(--border); border-radius: 4px; color: var(--text); font-weight: 600; font-size: 14px; }
+.ne-kind { min-width: 0; max-width: 320px; }
+.ne-text { flex: 1; min-height: 120px; resize: none; padding: 8px 10px; background: var(--bg); color: var(--text); border: 1px solid var(--border); border-radius: 4px; font-family: var(--mono, ui-monospace, Consolas, monospace); font-size: 13px; line-height: 1.45; tab-size: 2; }
+.ne-text:focus, .ne-title:focus { outline: 1px solid var(--accent); }
+.ne-text[readonly] { opacity: 0.85; border-style: dashed; }
+.ne-ro-note { display: flex; align-items: center; gap: 6px; color: var(--warn); }
+.ne-ro-note svg { width: 13px; height: 13px; stroke: currentColor; fill: none; stroke-width: 1.6; }
+.ne-tools { display: flex; flex-direction: column; gap: 4px; }
+.ne-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.ne-info { line-height: 1.4; max-width: 900px; }
+.ne-info summary { cursor: pointer; }
+.ne-info div { margin-top: 4px; }
+.ne-info { line-height: 1.4; }
+
 #splitter, #dock-splitter { width: 4px; cursor: col-resize; background: var(--border); flex: none; }
 #splitter:hover, #splitter.dragging, #dock-splitter:hover, #dock-splitter.dragging { background: var(--accent); }
 #dock-splitter[hidden], #side-dock[hidden] { display: none; }

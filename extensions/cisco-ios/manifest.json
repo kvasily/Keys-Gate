@@ -2,7 +2,7 @@
   "id": "cisco-ios",
   "name": "Cisco IOS",
   "menuLabel": "Cisco IOS",
-  "version": "1.4.1",
+  "version": "1.5.0",
   "apiVersion": 3,
   "author": "Key’s Gate project",
   "description": "Help for configuring Cisco IOS routers and switches: what the screen shows and which mode you are in, the command at the cursor, a command reference with step-by-step tasks, and an overview of the running configuration.",

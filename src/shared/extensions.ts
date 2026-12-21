@@ -6,7 +6,7 @@ import { isAccelerator } from './customMenu';
 
 export const EXTENSION_FILE_EXT = 'kgext';
 /** The host API version this app offers. An extension asks for the one it was built against. */
-export const EXTENSION_API_VERSION = 4;
+export const EXTENSION_API_VERSION = 5;
 const MAX_SCRIPT = 4 * 1024 * 1024;
 
 /** Where an extension's command appears. "own" is a top-level menu named after the extension. */
