@@ -133,6 +133,8 @@ export interface AppSettings {
   restoreTabs: boolean;
   /** Look for a new release when the app starts. Unset until the installer or the first start asks. */
   checkUpdates?: boolean;
+  /** Offer newer versions of installed extensions when the app checks for updates by itself (on unless turned off). Check for Updates always lists them. */
+  offerExtensionUpdates?: boolean;
   /** Interface language; "auto" (or unset) follows the system. */
   language?: import('./i18n').LanguageSetting;
   /** Show an icon in the system tray with saved sessions; the app keeps running there when the window closes. */

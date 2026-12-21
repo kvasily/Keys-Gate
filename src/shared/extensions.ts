@@ -131,6 +131,8 @@ export function parseExtension(text: string): { ok: true; pkg: ExtensionPackage 
 export interface ExtensionUpdateOffer {
   /** A new version of the app was offered in the same check. */
   appOffered: boolean;
+  /** Found by the check at start-up rather than Check for Updates, so the question can offer to stop asking. */
+  automatic?: boolean;
   updates: { id: string; name: string; installed: string; available: string }[];
   /** Extensions (by name) whose newer version needs a newer app. */
   needApp: string[];

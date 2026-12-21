@@ -29,6 +29,11 @@ function targetOptions(groups: string[], current: string): HTMLOptionElement[] {
   return values.map(([v, l]) => h('option', { value: v, selected: v === current }, l));
 }
 
+/** The command window is this many lines tall until its top edge is dragged. */
+const COMMAND_WINDOW_LINES = 5;
+const MIN_COMMAND_HEIGHT = 30;
+const COMMAND_HEIGHT_KEY = 'command-window-height';
+
 export class ProductivityUi {
   private settings!: AppSettings;
   private readonly bar = document.getElementById('buttonbar') as HTMLDivElement;
@@ -50,10 +55,12 @@ export class ProductivityUi {
   }
 
   constructor(private readonly target: SendTarget, private readonly onKeywords: (compiled: ReturnType<typeof compileKeywords>) => void, private readonly onLayout: () => void, private readonly onAppearance: (a: Appearance) => void = () => {}) {
-    this.cmdInput = h('textarea', { rows: 1, spellcheck: 'false', placeholder: 'Type a command and press Enter to send it. Shift+Enter adds a line.' });
+    this.cmdInput = h('textarea', { rows: COMMAND_WINDOW_LINES, spellcheck: 'false', placeholder: 'Type a command and press Enter to send it. Shift+Enter adds a line.' });
     this.cmdTarget = h('select', { title: 'Where commands are sent' });
     this.cmdHint = h('span', { class: 'cmd-hint' });
+    const grip = h('div', { class: 'cmd-grip', title: 'Drag to make the command window taller or shorter. Double-click for 5 lines.' });
     this.cmd.append(
+      grip,
       h('div', { class: 'cmd-head' },
         h('strong', {}, 'Command Window'),
         h('label', { class: 'inline' }, 'Send to', this.cmdTarget),
@@ -65,6 +72,42 @@ export class ProductivityUi {
     this.cmdTarget.addEventListener('mousedown', () => this.refreshTargets());
     this.cmdTarget.addEventListener('focus', () => this.refreshTargets());
     this.cmdInput.addEventListener('keydown', (e) => this.onCmdKey(e));
+    this.setupCommandResize(grip);
+  }
+
+  /** The command window's text box is resized by dragging the window's top edge (saved per computer). */
+  private setupCommandResize(grip: HTMLElement): void {
+    const saved = Number(localStorage.getItem(COMMAND_HEIGHT_KEY));
+    if (saved > 0) this.cmdInput.style.height = `${saved}px`;
+    let frame = 0;
+    const relayout = () => { if (!frame) frame = requestAnimationFrame(() => { frame = 0; this.onLayout(); }); };
+    grip.addEventListener('mousedown', (e) => {
+      if (e.button !== 0) return;
+      e.preventDefault();
+      grip.classList.add('dragging');
+      const startY = e.clientY;
+      const startH = this.cmdInput.offsetHeight;
+      const move = (ev: MouseEvent) => {
+        // Dragging up (smaller clientY) makes the box taller.
+        const max = Math.max(MIN_COMMAND_HEIGHT, window.innerHeight * 0.6);
+        this.cmdInput.style.height = `${Math.round(Math.max(MIN_COMMAND_HEIGHT, Math.min(max, startH + startY - ev.clientY)))}px`;
+        relayout();
+      };
+      const up = () => {
+        grip.classList.remove('dragging');
+        localStorage.setItem(COMMAND_HEIGHT_KEY, String(this.cmdInput.offsetHeight));
+        window.removeEventListener('mousemove', move);
+        window.removeEventListener('mouseup', up);
+        this.onLayout();
+      };
+      window.addEventListener('mousemove', move);
+      window.addEventListener('mouseup', up);
+    });
+    grip.addEventListener('dblclick', () => {
+      this.cmdInput.style.height = '';
+      localStorage.removeItem(COMMAND_HEIGHT_KEY);
+      this.onLayout();
+    });
   }
 
   async load(): Promise<void> {
@@ -180,6 +223,16 @@ export class ProductivityUi {
 
   async setCheckUpdates(on: boolean): Promise<void> {
     this.settings.checkUpdates = on;
+    await this.save();
+  }
+
+  /** Offer extension updates found at start-up (on unless turned off). */
+  get offerExtensionUpdates(): boolean {
+    return this.settings?.offerExtensionUpdates !== false;
+  }
+
+  async setOfferExtensionUpdates(on: boolean): Promise<void> {
+    this.settings.offerExtensionUpdates = on;
     await this.save();
   }
 
@@ -537,7 +590,7 @@ export class ProductivityUi {
 
   async editTerminalOptions(): Promise<void> {
     const b = { ...this.behavior };
-    const result = await modal<{ b: TerminalBehavior; restore: boolean; updates: boolean; tray: boolean } | null>((done) => {
+    const result = await modal<{ b: TerminalBehavior; restore: boolean; updates: boolean; extUpdates: boolean; tray: boolean } | null>((done) => {
       const check = (v: boolean) => h('input', { type: 'checkbox', checked: v });
       const sel = <T extends string>(pairs: [T, string][], v: T) => h('select', {}, ...pairs.map(([k, l]) => h('option', { value: k, selected: k === v }, l)));
       const alt = check(b.altSendsMeta);
@@ -556,11 +609,13 @@ export class ProductivityUi {
       const blink = check(b.cursorBlink);
       const restore = check(this.restoreTabs);
       const updates = check(this.checkUpdates);
+      const extUpdates = check(this.offerExtensionUpdates);
       const trayIcon = check(!!this.settings?.trayIcon);
       const row = (label: string, field: HTMLElement, note?: string) => [h('label', {}, label), note ? h('div', { class: 'inline' }, field, h('span', {}, note)) : field];
       const ok = () => done({
         restore: restore.checked,
         updates: updates.checked,
+        extUpdates: extUpdates.checked,
         tray: trayIcon.checked,
         b: {
           altSendsMeta: alt.checked, copyOnSelect: copySel.checked, rightClick: right.value as TerminalBehavior['rightClick'],
@@ -593,6 +648,8 @@ export class ProductivityUi {
           ...row('', blink, 'Blinking cursor'),
           ...row('Startup', restore, 'Reopen the tabs that were open when the app closed'),
           ...row('Updates', updates, 'Check for updates automatically when the app starts'),
+          ...row('', extUpdates, 'Ask me when new versions of my extensions are published'),
+          h('span', {}), h('span', { class: 'muted small' }, 'When this is off, Help > Check for Updates still lists them.'),
           ...row('Tray icon', trayIcon, 'Show saved sessions in the system tray; closing the window keeps the app there'),
           h('span', {}), h('span', { class: 'muted small' }, 'Locking the app and auto lock are in Tools > App Lock.'))),
         h('div', { class: 'dlg-foot' },
@@ -604,6 +661,7 @@ export class ProductivityUi {
     this.settings.behavior = result.b;
     this.settings.restoreTabs = result.restore;
     this.settings.checkUpdates = result.updates;
+    this.settings.offerExtensionUpdates = result.extUpdates;
     this.settings.trayIcon = result.tray;
     await this.save();
     this.onBehaviorChange();
