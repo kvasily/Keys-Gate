@@ -2,15 +2,21 @@
 // common YAML mistakes as you type, and run on the control node with the options picked here.
 import type { ExtensionHost } from '../../../src/shared/extensionApi';
 import { allHosts } from './inventory';
-import { TEMPLATES, checkPlaybook, freeName, playbookCommand, playbookFile, syntaxCheckCommand, type Playbook } from './playbooks';
+import { TEMPLATES, checkPlaybook, freeName, playbookFile, type Playbook } from './playbooks';
+import { modeSelect, planPreview } from './planUi';
+import type { Plan } from './runPlan';
 import { checkBox, copyButton, field, type Store } from './state';
 
 export interface PlaybookActions {
-  /** Writes the inventory (if asked) and the playbook, then types `command` and watches it. */
-  run(book: Playbook, command: string, watch: boolean): void;
+  /** The lines Run in Terminal (or Check Syntax) types for this playbook. */
+  plan(book: Playbook, syntaxOnly: boolean): Plan;
+  /** Types them; a run (not a syntax check) is followed in Results. */
+  run(book: Playbook, syntaxOnly: boolean): void;
+  /** Forgets which files are up to date on the control node in front. */
+  writeAgain(): void;
 }
 
-export function playbookView(host: ExtensionHost, area: HTMLElement, store: Store, actions: PlaybookActions): { render(): void; setLimit(limit: string): void } {
+export function playbookView(host: ExtensionHost, area: HTMLElement, store: Store, actions: PlaybookActions): { render(): void; refreshPlan(): void; setLimit(limit: string): void } {
   const { h, tr } = host;
   const st = store.state;
   let saveTimer: ReturnType<typeof setTimeout> | undefined;
@@ -33,7 +39,8 @@ export function playbookView(host: ExtensionHost, area: HTMLElement, store: Stor
     return sel;
   };
 
-  const command = (b: Playbook) => playbookCommand(playbookFile(b.name), st.run);
+  const preview = planPreview(host, () => actions.writeAgain());
+  const refreshPlan = () => { const b = book(); if (b) preview.show(actions.plan(b, false)); };
 
   function render() {
     const b = book();
@@ -79,7 +86,6 @@ export function playbookView(host: ExtensionHost, area: HTMLElement, store: Stor
     const editor = h('textarea', { class: 'ans-editor', spellcheck: 'false', wrap: 'off', 'data-no-i18n': true, 'aria-label': 'Playbook' });
     editor.value = b.text;
     const problems = h('ul', { class: 'ans-problems' });
-    const preview = h('code', { class: 'ans-cmd', 'data-no-i18n': true });
     const showProblems = () => {
       const list = checkPlaybook(editor.value);
       problems.replaceChildren(...list.map((p) => {
@@ -97,10 +103,11 @@ export function playbookView(host: ExtensionHost, area: HTMLElement, store: Stor
       }));
       problems.hidden = !list.length;
     };
-    const showCommand = () => { preview.textContent = command(b); };
+    const showCommand = refreshPlan;
     editor.addEventListener('input', () => {
       b.text = editor.value;
       showProblems();
+      showCommand();
       clearTimeout(saveTimer);
       saveTimer = setTimeout(() => store.save(), 400);
     });
@@ -126,10 +133,10 @@ export function playbookView(host: ExtensionHost, area: HTMLElement, store: Stor
     verb.value = String(st.run.verbosity ?? 0);
     verb.addEventListener('change', () => { st.run.verbosity = Number(verb.value); changed(); });
 
-    const run = h('button', { type: 'button', class: 'btn primary', title: 'Writes the inventory and this playbook in the working folder on the control node, runs it in the terminal in front and shows the result' }, 'Run in Terminal');
-    run.addEventListener('click', () => { store.save(); actions.run(b, command(b), true); });
-    const syntax = h('button', { type: 'button', class: 'btn', title: 'Writes the playbook and asks Ansible to check it for mistakes without running it' }, 'Check Syntax');
-    syntax.addEventListener('click', () => { store.save(); actions.run(b, syntaxCheckCommand(playbookFile(b.name), st.run.inventory), false); });
+    const run = h('button', { type: 'button', class: 'btn primary', title: 'Types exactly the lines shown above into the terminal in front and shows the result' }, 'Run in Terminal');
+    run.addEventListener('click', () => { store.save(); actions.run(b, false); });
+    const syntax = h('button', { type: 'button', class: 'btn', title: 'Writes the playbook if needed and asks Ansible to check it for mistakes without running it' }, 'Check Syntax');
+    syntax.addEventListener('click', () => { store.save(); actions.run(b, true); });
 
     area.replaceChildren(
       h('div', { class: 'ans-row' }, pick, newSel(), rename, del),
@@ -145,13 +152,13 @@ export function playbookView(host: ExtensionHost, area: HTMLElement, store: Stor
         checkBox(host, 'Check only, change nothing (--check)', !!st.run.check, (v) => { st.run.check = v; changed(); }, 'Shows what would change. Untick it to make the changes.'),
         checkBox(host, 'Show what changes in files (--diff)', !!st.run.diff, (v) => { st.run.diff = v; changed(); }),
         checkBox(host, 'Ask for the sudo password (-K)', !!st.run.askBecome, (v) => { st.run.askBecome = v; changed(); }, 'For playbooks with become: true when sudo asks for a password'),
-        checkBox(host, 'Ask for the vault password', !!st.run.askVault, (v) => { st.run.askVault = v; changed(); }),
-        checkBox(host, 'Write the inventory first', st.run.writeInventory, (v) => { st.run.writeInventory = v; changed(); }, 'Writes the inventory from the Inventory view to the inventory file before running. Untick it to use one already on the control node.')),
+        checkBox(host, 'Ask for the vault password', !!st.run.askVault, (v) => { st.run.askVault = v; changed(); })),
+      field(host, 'Hosts come from', modeSelect(host, store, showCommand)),
       h('div', { class: 'ans-grid2' },
         field(host, 'Detail', verb),
         field(host, 'Extra variables (-e)', text(st.run.extraVars ?? '', 'version=1.2', (v) => { st.run.extraVars = v; }))),
-      preview,
-      h('div', { class: 'ans-row' }, run, syntax, copyButton(host, 'Copy Command', () => command(b)), copyButton(host, 'Copy Playbook', () => b.text)),
+      preview.el,
+      h('div', { class: 'ans-row' }, run, syntax, copyButton(host, 'Copy Command', () => actions.plan(b, false).lines.join('\n')), copyButton(host, 'Copy Playbook', () => b.text)),
     );
     showProblems();
     showCommand();
@@ -160,6 +167,7 @@ export function playbookView(host: ExtensionHost, area: HTMLElement, store: Stor
   render();
   return {
     render,
+    refreshPlan,
     setLimit(v: string) { st.run.limit = v; store.save(); render(); },
   };
 }

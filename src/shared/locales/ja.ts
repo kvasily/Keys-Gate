@@ -682,6 +682,11 @@ export const ja: Record<string, string> = {
   "There is a new version available, do you want to upgrade?": "新しいバージョンがあります。アップグレードしますか?",
   "Check for updates automatically when the app starts": "アプリの起動時に更新を自動的に確認する",
   "Nothing is downloaded without asking. Without an internet connection the check is skipped quietly. You can change this later in Tools > Terminal Options.": "確認せずにダウンロードすることはありません。インターネットに接続していないときは、何も表示せずに確認を省略します。この設定は後で [ツール] > [端末のオプション] で変更できます。",
+  // ----- extension update offers, command window size -----
+  "Ask me when new versions of my extensions are published": "拡張機能の新しいバージョンが公開されたら確認する",
+  "When this is off, Help > Check for Updates still lists them.": "オフにしても、[ヘルプ] > [更新の確認] では一覧に表示されます。",
+  "Don't ask about extension updates when the app starts": "アプリの起動時に拡張機能の更新を確認しない",
+  "Drag to make the command window taller or shorter. Double-click for 5 lines.": "ドラッグしてコマンド ウィンドウの高さを変えます。ダブルクリックで 5 行に戻ります。",
   // ----- brightness, Terminal Guide, first-run look -----
   "Terminal Guide (new users)": "端末ガイド (初心者向け)",
   "You@computer": "ユーザー@コンピューター",

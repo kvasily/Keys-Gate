@@ -1173,7 +1173,7 @@ async function runAction(action: MenuAction): Promise<void> {
 api.onMenu((a) => void run(a));
 api.onCustomMenu((item) => { if (!blockedByDialog()) void runCustomItem(item); });
 api.onExtensionCommand((key) => { if (!blockedByDialog()) extensions.run(key); });
-api.onExtensionUpdates((offer) => extensionUpdatesDialog(offer));
+api.onExtensionUpdates((offer) => extensionUpdatesDialog(offer, () => void productivity.setOfferExtensionUpdates(false)));
 api.onUpdateOffer((offer) => updateOfferDialog(offer));
 extensions.setErrorHandler((m) => setStatusText(m));
 api.onTransferDone((_id, s) => {

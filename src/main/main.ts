@@ -664,7 +664,7 @@ function registerIpc(): void {
     const r = win ? await dialog.showOpenDialog(win, opts) : await dialog.showOpenDialog(opts);
     return r.canceled ? null : r.filePaths[0] ?? null;
   });
-  ipcMain.handle('updates:check', (e, quiet: boolean) => policy.disableUpdateCheck ? undefined : checkForUpdates(BrowserWindow.fromWebContents(e.sender), { quiet, portable: isPortable, extensions: (appOffered) => offerExtensionUpdates(BrowserWindow.fromWebContents(e.sender), appOffered), offer: windowUpdateOffer(BrowserWindow.fromWebContents(e.sender)) }));
+  ipcMain.handle('updates:check', (e, quiet: boolean) => policy.disableUpdateCheck ? undefined : checkForUpdates(BrowserWindow.fromWebContents(e.sender), { quiet, portable: isPortable, extensions: (appOffered, q) => offerExtensionUpdates(BrowserWindow.fromWebContents(e.sender), appOffered, q), offer: windowUpdateOffer(BrowserWindow.fromWebContents(e.sender)) }));
   ipcMain.handle('updates:offer-reply', (_e, id: string, yes: unknown) => {
     const done = updateOffers.get(String(id));
     updateOffers.delete(String(id));
@@ -1177,7 +1177,7 @@ function buildMenu(): void {
         { label: 'Welcome Tour', click: act('welcome-tour') },
         { type: 'separator' },
         { label: 'Project Website', click: () => shell.openExternal('https://github.com/kvasily/Keys-Gate') },
-        ...(policy.disableUpdateCheck ? [] : [{ label: 'Check for Updates...', click: () => { const w = BrowserWindow.getFocusedWindow(); void checkForUpdates(w, { quiet: false, portable: isPortable, extensions: (appOffered) => offerExtensionUpdates(w, appOffered), offer: windowUpdateOffer(w) }); } }]),
+        ...(policy.disableUpdateCheck ? [] : [{ label: 'Check for Updates...', click: () => { const w = BrowserWindow.getFocusedWindow(); void checkForUpdates(w, { quiet: false, portable: isPortable, extensions: (appOffered, q) => offerExtensionUpdates(w, appOffered, q), offer: windowUpdateOffer(w) }); } }]),
         { label: 'Open Settings Folder', click: () => void shell.openPath(app.getPath('userData')) },
         { label: `About ${APP_NAME}`, click: act('about') },
       ],
@@ -1387,11 +1387,14 @@ async function fetchText(url: string, accept?: string): Promise<string> {
 
 /**
  * Looks for newer versions of installed extensions in the latest release; if there are any, the
- * window asks which to update. Installs those (they load after a restart).
+ * window asks which to update. Installs those (they load after a restart). automatic: the check
+ * at start-up, which the user can turn off in Terminal Options or from the question itself.
  */
-async function offerExtensionUpdates(win: BrowserWindow | null, appOffered: boolean): Promise<ExtensionStepResult> {
+async function offerExtensionUpdates(win: BrowserWindow | null, appOffered: boolean, automatic: boolean): Promise<ExtensionStepResult> {
   const none = { offered: false, installed: 0 };
   if (policy.disableExtensions || !win || win.isDestroyed()) return none;
+  // The user can turn off the offer at start-up; Check for Updates still lists them.
+  if (automatic && settings.load().offerExtensionUpdates === false) return none;
   const check = await findExtensionUpdates(extensionStore.list(), fetchText, { owner: 'kvasily', repo: 'Keys-Gate' });
   if (!check.updates.length) return none;
   const id = randomUUID();
@@ -1401,6 +1404,7 @@ async function offerExtensionUpdates(win: BrowserWindow | null, appOffered: bool
     extensionOffers.set(id, (ids) => { win.removeListener('closed', closed); resolve(ids); });
     const offer: ExtensionUpdateOffer = {
       appOffered,
+      automatic,
       updates: check.updates.map(({ id: extId, name, installed, available }) => ({ id: extId, name, installed, available })),
       needApp: check.needApp,
     };

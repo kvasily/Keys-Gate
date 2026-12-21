@@ -254,7 +254,9 @@ export function extensionsDialog(onLoad: (ext: InstalledExtension) => void): Pro
  * Check for Updates found newer versions of installed extensions: asks whether to update them,
  * all of them or only the ones ticked. Resolves to the ids to update (none for No).
  */
-export function extensionUpdatesDialog(offer: ExtensionUpdateOffer): Promise<string[]> {
+export function extensionUpdatesDialog(offer: ExtensionUpdateOffer, onStopAsking?: () => void): Promise<string[]> {
+  // Ticked: no more questions at start-up (Tools > Terminal Options > Updates turns them back on).
+  const stop = h('input', { type: 'checkbox' });
   return modal<string[]>((done) => {
     const boxes = offer.updates.map((u) => {
       const box = h('input', { type: 'checkbox', checked: true });
@@ -285,8 +287,14 @@ export function extensionUpdatesDialog(offer: ExtensionUpdateOffer): Promise<str
         offer.needApp.length
           ? h('p', { class: 'muted small' }, `${tr('These need the new version of the app and are offered after it is installed:')} `, h('span', { 'data-no-i18n': true }, offer.needApp.join(', ')))
           : null,
-        h('p', { class: 'muted small' }, 'Updated extensions start the next time the app starts.')),
+        h('p', { class: 'muted small' }, 'Updated extensions start the next time the app starts.'),
+        offer.automatic && onStopAsking
+          ? h('label', { class: 'inline ext-stop-asking' }, stop, ' Don\'t ask about extension updates when the app starts')
+          : null),
       h('div', { class: 'dlg-foot' }, h('button', { class: 'btn', onclick: () => done([]) }, 'No'), yes),
     ];
-  }, []);
+  }, []).then((ids) => {
+    if (stop.checked) onStopAsking?.();
+    return ids;
+  });
 }
