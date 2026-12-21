@@ -266,13 +266,18 @@ dialog:has(.fwd-table) { max-width: 760px; }
 .bb-add:hover { color: var(--text); border-color: var(--muted); }
 
 /* Command window */
-#command-window { display: flex; flex-direction: column; background: var(--panel); border-top: 1px solid var(--border); padding: 4px 8px 8px; }
+#command-window { position: relative; display: flex; flex-direction: column; background: var(--panel); border-top: 1px solid var(--border); padding: 4px 8px 8px; }
+/* The top edge is a grip: drag it up or down to resize. It overlaps the border so it is easy to catch. */
+.cmd-grip { position: absolute; left: 0; right: 0; top: -4px; height: 8px; cursor: row-resize; z-index: 2; }
+.cmd-grip::after { content: ''; position: absolute; left: 50%; top: 2px; width: 36px; height: 3px; margin-left: -18px; border-radius: 2px; background: var(--border); }
+.cmd-grip:hover::after, .cmd-grip.dragging::after { background: var(--accent); }
+.cmd-grip:hover, .cmd-grip.dragging { background: linear-gradient(to bottom, transparent 3px, var(--accent) 3px, var(--accent) 5px, transparent 5px); }
 #command-window[hidden] { display: none; }
 .cmd-head { display: flex; align-items: center; gap: 14px; font-size: 12px; color: var(--muted); margin-bottom: 4px; }
 .cmd-head strong { font-size: 11px; text-transform: uppercase; letter-spacing: 0.06em; }
 .cmd-head label { gap: 6px; }
 .cmd-hint { flex: 1; color: var(--muted); }
-#command-window textarea { width: 100%; min-height: 30px; max-height: 120px; resize: vertical; padding: 6px 8px; background: var(--bg); color: var(--text); border: 1px solid var(--border); border-radius: 4px; font: 13px Consolas, Menlo, monospace; }
+#command-window textarea { box-sizing: border-box; width: 100%; min-height: 30px; height: calc(5 * 18px + 14px); resize: none; padding: 6px 8px; background: var(--bg); color: var(--text); border: 1px solid var(--border); border-radius: 4px; font: 13px/18px Consolas, Menlo, monospace; }
 #command-window textarea:focus { outline: 1px solid var(--accent); }
 
 /* Logging badge */
