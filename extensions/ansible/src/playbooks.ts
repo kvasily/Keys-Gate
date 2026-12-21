@@ -189,8 +189,13 @@ export function shQuote(s: string): string {
 }
 
 export interface RunOptions {
-  /** The inventory file, relative to the working folder. */
-  inventory: string;
+  /**
+   * The inventory for -i: a file, or hosts separated by commas. Empty means inventory.ini; null
+   * leaves -i out, for when $ANSIBLE_INVENTORY names it.
+   */
+  inventory: string | null;
+  /** -u: the SSH user, for hosts given on the command line. */
+  user?: string;
   limit?: string;
   tags?: string;
   check?: boolean;
@@ -205,7 +210,8 @@ export interface RunOptions {
 }
 
 function common(o: RunOptions): string[] {
-  const a: string[] = ['-i', shQuote(o.inventory || 'inventory.ini')];
+  const a: string[] = o.inventory === null ? [] : ['-i', shQuote(o.inventory || 'inventory.ini')];
+  if (o.user?.trim()) a.push('-u', shQuote(o.user.trim()));
   if (o.limit?.trim()) a.push('--limit', shQuote(o.limit.trim()));
   if (o.extraVars?.trim()) a.push('-e', shQuote(o.extraVars.trim()));
   if (o.check) a.push('--check');
@@ -225,8 +231,8 @@ export function playbookCommand(file: string, o: RunOptions): string {
 }
 
 /** The ansible-playbook line that only checks the playbook for mistakes. */
-export function syntaxCheckCommand(file: string, inventory: string): string {
-  return ['ansible-playbook', '-i', shQuote(inventory || 'inventory.ini'), shQuote(file), '--syntax-check'].join(' ');
+export function syntaxCheckCommand(file: string, inventory: string | null): string {
+  return ['ansible-playbook', ...(inventory === null ? [] : ['-i', shQuote(inventory || 'inventory.ini')]), shQuote(file), '--syntax-check'].join(' ');
 }
 
 export interface AdhocOptions extends RunOptions {
@@ -245,8 +251,15 @@ export function adhocCommand(o: AdhocOptions): string {
   return a.join(' ');
 }
 
+/** A number from the text, so the same file is always written with the same lines (the preview shows them). */
+function textSeed(text: string): number {
+  let n = 0;
+  for (let i = 0; i < text.length; i++) n = (n * 31 + text.charCodeAt(i)) % 46656;
+  return n;
+}
+
 /** A here-document end word that does not occur in the text. */
-export function heredocWord(text: string, seed = Date.now()): string {
+export function heredocWord(text: string, seed = textSeed(text)): string {
   let n = seed % 46656;
   for (;;) {
     const w = `KG_END_${n.toString(36)}`;
@@ -271,12 +284,6 @@ export function writeFileLines(file: string, content: string, seed?: number): st
   }
   const word = heredocWord(text, seed);
   return [`cat > ${shQuote(file)} <<'${word}'`, ...text.replace(/\n$/, '').split(/\r?\n/), word];
-}
-
-/** The lines that make the working folder and go into it. */
-export function enterFolderLine(folder: string): string {
-  const f = shQuote(folder.trim() || '~/ansible');
-  return `mkdir -p ${f} && cd ${f}`;
 }
 
 /** Reads stored playbooks back, dropping anything malformed. */

@@ -87,3 +87,9 @@ body.light .ans-good, body.light .ans-s-ok { color: #1a7f37; }
 body.light .ans-bad, body.light .ans-err, body.light .ans-s-failed, body.light .ans-s-unreachable, body.light .ans-problems li.ans-bad { color: #cf222e; }
 body.light .ans-changed, body.light .ans-s-changed, body.light .ans-problems { color: #9a6700; }
 body.light .ans-opts dt { color: #bc4c00; }
+
+/* Run preview and the folder check */
+.ans-planbox { display: flex; flex-direction: column; gap: 4px; }
+.ans-plan { max-height: 30vh; overflow: auto; }
+.ans-planbox .ans-row .btn.ans-small, .btn.ans-small { padding: 1px 8px; font-size: 11.5px; }
+.ans-files { max-height: 25vh; }
