@@ -1,7 +1,7 @@
 // Renderer entry: wires the toolbar, session manager, tabs, status bar and prompts together.
 import type { MenuAction } from '../shared/api';
 import { DEFAULT_PORTS, PROTOCOL_LABELS, newSession, type KeyInfo, type SessionConfig, type ShellInfo } from '../shared/types';
-import { alertDialog, chooseDialog, dialogOpen, confirmDialog, credentialDialog, hostKeyDialog, indFileDialog, sessionDialog, textDialog, type SessionDialogDeps, type CredentialContext } from './dialogs';
+import { alertDialog, chooseDialog, dialogOpen, openDialog, confirmDialog, credentialDialog, hostKeyDialog, indFileDialog, sessionDialog, textDialog, type SessionDialogDeps, type CredentialContext } from './dialogs';
 import { savedLoginsDialog } from './loginsUi';
 import { passwordVaultDialog } from './passwordVaultUi';
 import { h, icon, uid } from './dom';
@@ -879,7 +879,7 @@ const notes = new NotesPanel({
   status: (text) => setStatusText(tr(text)),
   layoutChanged: () => requestAnimationFrame(() => tabs.forEach((t) => t.refit())),
 });
-onAppLock(() => void notes.lockAll());
+onAppLock(() => notes.appLocked());
 /** Copies the terminal's selection into the notes. */
 function copyToNotes(t: TerminalTab | null = termTab()): void {
   if (!t || !t.term.hasSelection()) return setStatusText(tr('Select some text in a terminal first.'));
@@ -902,7 +902,7 @@ function buildToolbar(): void {
   };
   const sep = () => tb.append(h('span', { class: 'tb-sep' }));
   btn('sessions', 'sidebar', '', 'Show or hide the session manager (Alt+M)', () => run('toggle-session-manager'));
-  btn('notes', 'note', '', 'Show or hide your notes under the sessions (Alt+N)', () => run('toggle-notes'));
+  btn('notes', 'note', '', 'Show or hide your notes (Alt+N)', () => run('toggle-notes'));
   btn('quick', 'quick', 'Quick Connect', 'Connect to a host without saving it (Alt+Q)', () => run('quick-connect'));
   btn('connect', 'connect', 'Connect', 'Connect the selected session', () => run('connect-selected'));
   btn('local', 'shell', 'Local', 'Open a local shell tab (Ctrl+Shift+L)', () => run('new-local-shell'));
@@ -1037,7 +1037,7 @@ function blockedByDialog(): boolean {
   if (!dialogOpen()) return false;
   setStatusText('Close the open window first.');
   // A short shake points at the window that is in the way.
-  const d = document.getElementById('dialog');
+  const d = openDialog();
   d?.classList.remove('dlg-nudge');
   void d?.offsetWidth;
   d?.classList.add('dlg-nudge');
@@ -1047,6 +1047,7 @@ function blockedByDialog(): boolean {
 async function run(action: MenuAction): Promise<void> {
   if (isAppLocked()) return; // nothing works until the app is unlocked
   if (kiosk && !KIOSK_ACTIONS.has(action)) return setStatusText('That is not available in kiosk mode.');
+  if (notes.windowAction(action)) return;
   if (dialogOpen()) {
     const f = WITH_DIALOG_OPEN[action];
     if (f) return void f();
@@ -1075,6 +1076,7 @@ async function runAction(action: MenuAction): Promise<void> {
     }
     case 'toggle-notes': return notes.toggle();
     case 'new-note': return void notes.newNote();
+    case 'notes-sharing': return notes.toggleShared();
     case 'copy-to-notes': return copyToNotes();
     case 'connect-selected': {
       const s = sessions.selectedSession();
@@ -1407,6 +1409,7 @@ void sessionsReady.then(async () => {
   await lockAtStart(productivity);
   // Ask for the master password once at start-up, before restored tabs need it.
   if (!(await unlockPrompt())) resetUnlockSkip(true);
+  notes.start();
   // A brand-new user is offered the optional extensions (all off), then the welcome tour
   // (neither in kiosk mode, where most of it is hidden).
   // A brand-new user picks light or dark first.

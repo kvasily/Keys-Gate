@@ -43,6 +43,9 @@ const PATHS: Record<string, string> = {
   lock: 'M6 11h12v9H6zM8.5 11V8a3.5 3.5 0 0 1 7 0v3',
   unlock: 'M6 11h12v9H6zM8.5 11V8a3.5 3.5 0 0 1 6.7-1.4',
   note: 'M6 3h9l4 4v14H6zM14 3v5h5M9 13h7M9 17h5',
+  eye: 'M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12zM12 9a3 3 0 1 1 0 6 3 3 0 0 1 0-6z',
+  eyeOff: 'M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12zM12 9a3 3 0 1 1 0 6 3 3 0 0 1 0-6zM4 4l16 16',
+  pin: 'M9 4h6l-1 6 3 3H7l3-3zM12 13v7',
   noEdit: 'M4 20h4L19 9l-4-4L4 16zM3 3l18 18',
 };
 

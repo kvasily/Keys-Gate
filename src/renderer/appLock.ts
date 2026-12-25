@@ -133,14 +133,20 @@ export async function lockApp(store: AppLockStore, opts: { auto?: boolean } = {}
   showCover();
 }
 
+let lastUse = Date.now();
+
+/** Counts keyboard and mouse use in `w` as using the app. */
+export function trackActivity(w: Window): void {
+  const touch = () => { lastUse = Date.now(); };
+  for (const ev of ['keydown', 'mousedown', 'wheel', 'mousemove']) w.addEventListener(ev, touch, { capture: true, passive: true });
+}
+
 /** Locks after `minutes` without keyboard or mouse use. */
 export function watchIdleApp(minutes: () => number, lock: () => void): void {
-  let last = Date.now();
-  const touch = () => { last = Date.now(); };
-  for (const ev of ['keydown', 'mousedown', 'wheel', 'mousemove']) window.addEventListener(ev, touch, { capture: true, passive: true });
+  trackActivity(window);
   setInterval(() => {
     const m = minutes();
-    if (m > 0 && !cover && Date.now() - last > m * 60000) { touch(); lock(); }
+    if (m > 0 && !cover && Date.now() - lastUse > m * 60000) { lastUse = Date.now(); lock(); }
   }, 15000);
 }
 

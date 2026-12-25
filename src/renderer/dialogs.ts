@@ -24,7 +24,24 @@ let queue: Promise<unknown> = Promise.resolve();
 
 /** True while a dialog is on screen. A second dialog would wait until it closes. */
 export function dialogOpen(): boolean {
-  return !!dlg()?.open;
+  return !!openDialog();
+}
+
+/** The dialog on screen, in the main or the notes window. */
+export function openDialog(): HTMLDialogElement | null {
+  return [dlg(), ...privateHosts].find((d) => d?.open) ?? null;
+}
+
+/** Dialogs of the notes window, while something it started may ask for one. */
+const privateHosts: HTMLDialogElement[] = [];
+
+/**
+ * Runs `fn` with every dialog asked for meanwhile shown in `host`, the notes window's own dialog:
+ * it may hold text of a note, which must not appear in the main window.
+ */
+export async function withDialogsIn<T>(host: HTMLDialogElement, fn: () => Promise<T>): Promise<T> {
+  privateHosts.push(host);
+  try { return await fn(); } finally { privateHosts.splice(privateHosts.lastIndexOf(host), 1); }
 }
 
 let gate: () => Promise<void> = () => Promise.resolve();
@@ -36,9 +53,12 @@ export function setDialogGate(fn: () => Promise<void>): void {
 
 /** Shows a dialog; `build` wires up the content and calls `done` with the result. */
 export function modal<T>(build: (done: (v: T) => void) => HTMLElement[], cancelValue: T): Promise<T> {
+  const host = privateHosts[privateHosts.length - 1];
   const run = () => gate().then(() =>
     new Promise<T>((resolve) => {
-      const d = dlg();
+      const d = host ?? dlg();
+      // The notes window closed while this waited: its text must not show anywhere else.
+      if (!d.ownerDocument.defaultView || !d.isConnected) { resolve(cancelValue); return; }
       let settled = false;
       const done = (v: T) => {
         if (settled) return;

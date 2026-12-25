@@ -76,7 +76,7 @@ a { color: var(--accent); }
 .node-row .ico-session { color: var(--accent); }
 .empty-tree { color: var(--muted); padding: 12px; line-height: 1.5; }
 
-/* Notes: under the session list (View > Notes). The list keeps its own height, up to the splitter's limit, so
+/* Notes: under the session list, when screen sharing may see them. The list keeps its own height, up to the splitter's limit, so
    the notes start right below the last session; the notes take the rest. */
 #notes-pane, #notes-splitter { display: none; }
 #session-manager.with-notes #notes-pane { display: flex; flex-direction: column; flex: 1 1 0; min-height: 150px; border-top: 1px solid var(--border); }
@@ -750,3 +750,29 @@ dialog:has(.paste-dialog) { width: min(760px, 92vw); max-width: 760px; }
 input.paste-delay { width: 80px; }
 .paste-progress { position: absolute; left: 50%; bottom: 12px; transform: translateX(-50%); z-index: 6; display: flex; align-items: center; gap: 10px; padding: 6px 8px 6px 12px; background: var(--panel, var(--bg)); color: var(--text); border: 1px solid var(--accent); border-radius: 6px; box-shadow: 0 2px 10px rgba(0, 0, 0, .35); font-size: 12px; }
 .paste-progress .btn.small { padding: 3px 8px; font-size: 12px; }
+
+/* ----- the notes window: notes kept out of screen sharing (notesWindow.ts) ----- */
+.nw-root { display: flex; flex-direction: column; height: 100%; filter: var(--app-filter, none); }
+.nw-root .note-host { filter: none; } /* the whole window has one brightness */
+.nw-main { flex: 1; min-height: 0; display: flex; }
+.nw-side { width: 230px; flex: none; display: flex; flex-direction: column; min-height: 0; background: var(--panel); border-right: 1px solid var(--border); }
+.nw-side #notes-pane { display: flex; flex-direction: column; flex: 1; min-height: 0; }
+.nw-side .nt-share { display: none; } /* the switch is in the footer here */
+.nw-work { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.nw-tabs { display: flex; background: var(--panel); border-bottom: 1px solid var(--border); overflow-x: auto; min-height: 32px; flex: none; }
+.nw-tabs:empty { display: none; }
+.nw-pages { flex: 1; position: relative; min-height: 0; }
+.nw-empty { position: absolute; inset: 0; display: grid; place-items: center; }
+.nw-message { padding: 4px 14px; border-top: 1px solid var(--border); }
+.nw-foot { display: flex; align-items: center; gap: 8px; padding: 6px 10px; background: var(--panel); border-top: 1px solid var(--border); font-size: 12px; }
+.nw-hiding { flex: 1; min-width: 0; color: var(--muted); }
+.nw-hiding-ico svg { display: block; width: 16px; height: 16px; stroke: var(--ok); fill: none; stroke-width: 1.6; }
+.nw-foot.warn .nw-hiding { color: var(--warn); }
+.nw-foot.warn .nw-hiding-ico svg { stroke: var(--warn); }
+.nw-foot .btn { flex: none; }
+.nw-pin.on { color: var(--accent); }
+.nw-tip { position: fixed; inset: auto; margin: 0; max-width: 320px; padding: 4px 8px; background: var(--panel-2); color: var(--text); border: 1px solid var(--border); border-radius: 4px; font-size: 12px; pointer-events: none; }
+/* A list drawn by the system would be a window of its own, which screen sharing sees. */
+body.notes-window select, body.notes-window ::picker(select) { appearance: base-select; }
+body.notes-window ::picker(select) { background: var(--panel); color: var(--text); border: 1px solid var(--border); border-radius: 4px; }
+body.notes-window select option:hover, body.notes-window select option:focus { background: var(--accent-dim); }

@@ -99,5 +99,5 @@ export const ACTION_CHOICES: [MenuAction, string][] = [
   ['print-screen', 'Print screen'], ['find', 'Find'], ['lock-all', 'Lock all tabs'], ['lock-app', 'Lock Key’s Gate'], ['layout-cycle', 'Next layout'],
   ['key-manager', 'Key Manager'], ['ssh-agent', 'SSH Agent'], ['host-keys', 'Trusted Host Keys'], ['active-sessions', 'Active sessions'],
   ['toggle-button-bar', 'Show or hide the button bar'], ['toggle-command-window', 'Show or hide the command window'],
-  ['toggle-notes', 'Show or hide notes'], ['copy-to-notes', 'Copy to notes'],
+  ['toggle-notes', 'Show or hide notes'], ['copy-to-notes', 'Copy to notes'], ['notes-sharing', 'Show or hide notes in screen sharing'],
 ];

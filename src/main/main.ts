@@ -1,4 +1,4 @@
-import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, net, powerMonitor, protocol, safeStorage, shell, type MenuItemConstructorOptions, type WebContents } from 'electron';
+import { app, autoUpdater, BrowserWindow, clipboard, dialog, ipcMain, Menu, net, powerMonitor, protocol, safeStorage, shell, type MenuItemConstructorOptions, type WebContents } from 'electron';
 import { randomUUID } from 'node:crypto';
 import { existsSync, mkdirSync, readdirSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs';
 import { basename, dirname, isAbsolute, join, resolve } from 'node:path';
@@ -45,6 +45,7 @@ import { ScriptRun } from './scriptRunner';
 import { sshCatalog } from './sshCatalog';
 import { LockPassword } from './lockPassword';
 import { NotesStore } from './notesStore';
+import { attachNotesWindow, focusedAppWindow, mainWindow, notesWindowFocused, notesWindowOptions, registerNotesWindowIpc, setQuitting } from './notesWindow';
 import type { NotesTree } from '../shared/notes';
 import { checkForUpdates, installerUpdateChoice, type ExtensionStepResult, type UpdateOffer } from './updater';
 import { findExtensionUpdates, releaseExtensionFiles } from './extensionUpdates';
@@ -1012,10 +1013,17 @@ async function startTransfer(owner: WebContents, id: string, action: TransferAct
   return true;
 }
 
+/** Menu commands that act on the notes window while it has the focus. */
+const NOTES_WINDOW_ACTIONS = new Set<MenuAction>(['toggle-notes', 'new-note', 'notes-sharing', 'copy', 'paste', 'select-all', 'close-tab', 'lock-app']);
+
 function buildMenu(): void {
   const actions = new WeakMap<object, MenuAction>();
   const act = (action: MenuAction) => {
-    const fn = () => BrowserWindow.getFocusedWindow()?.webContents.send('menu', action);
+    const fn = () => {
+      // Commands that aren't about notes happen in the main window, so go there from the notes window.
+      if (notesWindowFocused() && !NOTES_WINDOW_ACTIONS.has(action)) mainWindow()?.focus();
+      focusedAppWindow()?.webContents.send('menu', action);
+    };
     actions.set(fn, action);
     return fn;
   };
@@ -1031,6 +1039,7 @@ function buildMenu(): void {
         { label: 'Session Manager', accelerator: 'Alt+M', click: act('toggle-session-manager') },
         { label: 'Notes', accelerator: 'Alt+N', click: act('toggle-notes') },
         { label: 'New Note', click: act('new-note') },
+        { label: 'Show or Hide Notes in Screen Sharing', click: act('notes-sharing') },
         { label: 'New Session...', click: act('new-session') },
         { label: 'New Local Shell', accelerator: 'CmdOrCtrl+Shift+L', click: act('new-local-shell') },
         { type: 'separator' },
@@ -1177,7 +1186,7 @@ function buildMenu(): void {
         { label: 'Welcome Tour', click: act('welcome-tour') },
         { type: 'separator' },
         { label: 'Project Website', click: () => shell.openExternal('https://github.com/kvasily/Keys-Gate') },
-        ...(policy.disableUpdateCheck ? [] : [{ label: 'Check for Updates...', click: () => { const w = BrowserWindow.getFocusedWindow(); void checkForUpdates(w, { quiet: false, portable: isPortable, extensions: (appOffered, q) => offerExtensionUpdates(w, appOffered, q), offer: windowUpdateOffer(w) }); } }]),
+        ...(policy.disableUpdateCheck ? [] : [{ label: 'Check for Updates...', click: () => { const w = focusedAppWindow(); void checkForUpdates(w, { quiet: false, portable: isPortable, extensions: (appOffered, q) => offerExtensionUpdates(w, appOffered, q), offer: windowUpdateOffer(w) }); } }]),
         { label: 'Open Settings Folder', click: () => void shell.openPath(app.getPath('userData')) },
         { label: `About ${APP_NAME}`, click: act('about') },
       ],
@@ -1203,7 +1212,7 @@ function buildMenu(): void {
     const item = (i: CustomMenuItem): MenuItemConstructorOptions => (i.kind === 'separator' ? { type: 'separator' } : {
       label: i.label,
       accelerator: i.accelerator,
-      click: i.kind === 'action' ? act(i.value as MenuAction) : () => BrowserWindow.getFocusedWindow()?.webContents.send('custom-menu', i),
+      click: i.kind === 'action' ? act(i.value as MenuAction) : () => focusedAppWindow()?.webContents.send('custom-menu', i),
     });
     template.splice(template.length - 2, 0, { label: custom.menuTitle, submenu: customItems.map(item) });
   }
@@ -1334,7 +1343,7 @@ function addExtensionMenus(template: MenuItemConstructorOptions[]): void {
       const item: MenuItemConstructorOptions = {
         label: c.label, accelerator: accel,
         toolTip: c.description ? translate(lang, c.description) : undefined,
-        click: () => BrowserWindow.getFocusedWindow()?.webContents.send('ext-command', key),
+        click: () => focusedAppWindow()?.webContents.send('ext-command', key),
       };
       const target = c.menu && c.menu !== 'own' ? targets[c.menu] : undefined;
       if (target) {
@@ -1503,7 +1512,7 @@ function collectHelpCommands(items: MenuItemConstructorOptions[], path: string[]
       const accelerator = typeof i.accelerator === 'string' ? i.accelerator : undefined;
       helpCommands.push({
         command: { id: String(helpCommands.length), label, path, accelerator, description: i.toolTip },
-        run: () => (click as (...a: unknown[]) => void)(undefined, BrowserWindow.getFocusedWindow() ?? undefined, {}),
+        run: () => (click as (...a: unknown[]) => void)(undefined, focusedAppWindow() ?? undefined, {}),
       });
     }
   }
@@ -1537,7 +1546,10 @@ function createWindow(): void {
     },
   });
   const wc = win.webContents;
-  wc.setWindowOpenHandler(({ url }) => {
+  attachNotesWindow(win);
+  wc.setWindowOpenHandler(({ url, frameName }) => {
+    const notesOptions = notesWindowOptions(frameName, url, APP_NAME);
+    if (notesOptions) return { action: 'allow', overrideBrowserWindowOptions: notesOptions };
     if (/^https?:\/\//.test(url)) void shell.openExternal(url);
     return { action: 'deny' };
   });
@@ -1573,8 +1585,8 @@ const isPortable = dataDirChoice?.reason === 'portable';
 // ---------- tray ----------
 
 function showWindow(): BrowserWindow {
-  let win = BrowserWindow.getAllWindows()[0];
-  if (!win) { createWindow(); win = BrowserWindow.getAllWindows()[0]; }
+  if (!mainWindow()) createWindow();
+  const win = mainWindow()!;
   if (win.isMinimized()) win.restore();
   win.show();
   win.focus();
@@ -1612,7 +1624,7 @@ function launchArgv(argv: string[]): string[] {
 
 function deliverLaunch(payload: LaunchPayload): void {
   if (!payload.requests.length && !payload.errors.length) return;
-  const win = BrowserWindow.getAllWindows()[0];
+  const win = mainWindow();
   if (!win || win.webContents.isLoading()) { pendingLaunch = payload; return; }
   if (win.isMinimized()) win.restore();
   win.focus();
@@ -1702,13 +1714,16 @@ app.whenReady().then(() => {
   try { applyInstallerUpdateChoice(); } catch { /* asked in the window instead */ }
   loadExtensions();
   registerIpc();
+  registerNotesWindowIpc();
   buildMenu();
   createWindow();
   refreshTray();
   launchFromArgv(process.argv, 'command-line');
-  app.on('activate', () => BrowserWindow.getAllWindows().length === 0 && createWindow());
+  app.on('activate', () => { if (!mainWindow()) createWindow(); });
 });
 
+app.on('before-quit', setQuitting);
+autoUpdater.on('before-quit-for-update', setQuitting); // macOS closes the windows first when it installs an update
 app.on('will-quit', () => disposePasswordVault());
 
 app.on('window-all-closed', () => {
