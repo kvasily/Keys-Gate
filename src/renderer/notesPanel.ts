@@ -1,24 +1,30 @@
-// The Notes panel: shown under the session list (View > Notes, Alt+N), it keeps text such as
+// The Notes panel (File > Notes, Alt+N): it keeps text such as
 // commands and configurations in folders. A folder can have its own password (kept in the
 // password vault if the user likes): its notes are encrypted and hidden until it is unlocked, so
 // several people sharing the app each keep their own folder. A note can be set to read-only (the
 // pencil on its row and in the editor), and can be linked to a kind of note an extension offers;
 // it then gets that extension's buttons, such as applying it to the device in front.
+// Unless the user lets screen sharing see the notes, the list and the open notes are in a window of
+// their own that screen captures leave out (notesWindow.ts), and the main window shows nothing of them.
 import type { NoteView } from '../shared/extensionApi';
 import {
   NOTES_ROOT_ID, addNote, addNoteFolder, appendToNote, emptyNotes, filterNotes, findNote, moveNoteNode, notePath,
   notesFolderLink, openProtectedFolders, removeNoteNode, renameNoteNode, setNoteKind, setNoteReadOnly, setNoteText,
   splitNoteKind, type Note, type NoteFolder, type NoteNode, type NotesTree,
 } from '../shared/notes';
-import { confirmDialog, modal, textDialog } from './dialogs';
+import { whenUnlocked } from './appLock';
+import { confirmDialog, modal, textDialog, withDialogsIn } from './dialogs';
 import { h, icon, uid } from './dom';
 import type { ExtensionManager } from './extensionHost';
 import { tr } from './localize';
+import { NotesWindow } from './notesWindow';
 import { vaultAssist } from './vaultAssist';
 
 const api = window.kg;
 const SHOWN_KEY = 'notes-shown';
 const SPLIT_KEY = 'notes-split';
+/** Set when screen sharing may see the notes: they are then part of the main window. */
+const SHARED_KEY = 'notes-in-screen-sharing';
 const SAVE_DELAY = 500;
 
 export interface NotesDeps {
@@ -55,19 +61,29 @@ export class NotesPanel {
   private readonly views = new Map<string, NoteView>();
   /** Kiosk mode: no notes at all. */
   disabled = false;
+  private shared = localStorage.getItem(SHARED_KEY) === '1';
+  private readonly window = new NotesWindow({
+    onTabActivated: (id) => this.noteTabActivated(id),
+    onTabClosed: (id) => this.tabClosed(id),
+    onShare: () => this.setShared(true),
+  });
+  /** Notes that were open when the notes window closed; they open again with it. */
+  private parked: string[] = [];
 
   private readonly aside = document.getElementById('session-manager') as HTMLElement;
-  private readonly menu = document.getElementById('context-menu') as HTMLDivElement;
+  private readonly mainMenu = document.getElementById('context-menu') as HTMLElement;
   private readonly pane: HTMLElement;
   private readonly splitter: HTMLElement;
   private readonly list: HTMLUListElement;
   private readonly lockAllBtn: HTMLButtonElement;
+  private readonly shareBtn: HTMLButtonElement;
 
   constructor(private readonly deps: NotesDeps) {
     this.splitter = h('div', { id: 'notes-splitter', title: 'Drag to resize' });
     const filterInput = h('input', { id: 'notes-filter', type: 'search', placeholder: 'Filter notes', spellcheck: 'false' });
     filterInput.addEventListener('input', () => { this.filter = filterInput.value; this.render(); });
     this.lockAllBtn = h('button', { class: 'icon-btn', title: 'Lock every notes folder that has a password', hidden: true, onclick: () => void this.lockAll() }, icon('lock'));
+    this.shareBtn = h('button', { class: 'icon-btn nt-share', title: 'Screen sharing can see your notes. Click to hide them from it.', onclick: () => this.setShared(false) }, icon('eye'));
     this.list = h('ul', { id: 'notes-tree', role: 'tree', tabindex: 0, 'aria-label': 'Notes' });
     this.pane = h('section', { id: 'notes-pane', 'aria-label': 'Notes' },
       h('div', { class: 'pane-header' },
@@ -75,7 +91,7 @@ export class NotesPanel {
         h('div', { class: 'pane-actions' },
           h('button', { class: 'icon-btn', title: 'New note', onclick: () => void this.newNote() }, icon('plus')),
           h('button', { class: 'icon-btn', title: 'New folder', onclick: () => void this.newFolder(this.targetFolderId()) }, icon('folderPlus')),
-          this.lockAllBtn,
+          this.lockAllBtn, this.shareBtn,
           h('button', { class: 'icon-btn', title: 'Hide notes (Alt+N)', onclick: () => this.hide() }, icon('disconnect')))),
       filterInput, this.list);
     this.aside.append(this.splitter, this.pane);
@@ -95,7 +111,13 @@ export class NotesPanel {
     // Typing saves half a second later: don't lose the last words when the window closes.
     window.addEventListener('beforeunload', () => void this.flush());
     deps.extensions.onNoteKindsChanged(() => this.renderEditors());
-    if (localStorage.getItem(SHOWN_KEY) === '1') this.setShown(true, false);
+    window.kg.onNotesWindowClose(() => this.hide());
+    if (this.shared && localStorage.getItem(SHOWN_KEY) === '1') this.setShown(true, false);
+  }
+
+  /** Once the app is unlocked at start: opens the notes window if it was open last time. */
+  start(): void {
+    if (!this.shared && localStorage.getItem(SHOWN_KEY) === '1') this.setShown(true, false);
   }
 
   async load(): Promise<void> {
@@ -104,7 +126,7 @@ export class NotesPanel {
   }
 
   get visible(): boolean {
-    return this.aside.classList.contains('with-notes');
+    return this.shared ? this.aside.classList.contains('with-notes') : this.window.isOpen;
   }
 
   toggle(): void {
@@ -121,8 +143,13 @@ export class NotesPanel {
 
   private setShown(on: boolean, focus: boolean): void {
     if (on && this.disabled) return;
-    this.aside.classList.toggle('with-notes', on);
     localStorage.setItem(SHOWN_KEY, on ? '1' : '0');
+    if (!this.shared) {
+      if (on) this.openWindow(focus);
+      else this.closeWindow();
+      return;
+    }
+    this.aside.classList.toggle('with-notes', on);
     this.syncAside();
     this.deps.layoutChanged();
     if (on && focus) this.list.focus();
@@ -131,7 +158,90 @@ export class NotesPanel {
   /** The session list and the notes share the left pane: it shows when either is on. */
   syncAside(): void {
     const sessionsOff = this.aside.classList.contains('sessions-off');
-    this.aside.classList.toggle('hidden', sessionsOff && !this.visible);
+    this.aside.classList.toggle('hidden', sessionsOff && !this.aside.classList.contains('with-notes'));
+  }
+
+  // ---------- screen sharing ----------
+
+  /** Whether screen sharing may see the notes: moves them into the main window, or out of it. */
+  setShared(on: boolean): void {
+    if (on === this.shared || this.disabled) return;
+    const wasVisible = this.visible;
+    const front = this.openId;
+    const open = this.shared ? [...this.tabs.keys()] : [];
+    if (this.shared) {
+      if (wasVisible) { this.aside.classList.remove('with-notes'); this.syncAside(); this.deps.layoutChanged(); }
+      for (const id of open) this.deps.closeTab(id);
+    } else {
+      this.closeWindow();
+      open.push(...this.parked);
+      this.parked = [];
+    }
+    this.shared = on;
+    localStorage.setItem(SHARED_KEY, on ? '1' : '0');
+    if (!wasVisible && !open.length) { this.status(on ? 'Screen sharing can see your notes now.' : 'Notes are hidden from screen sharing now.'); return; }
+    this.setShown(true, !on);
+    this.reopen(open, front);
+    if (on) setTimeout(() => this.status('Screen sharing can see your notes now.'), 100); // after the tabs have drawn their status
+  }
+
+  toggleShared(): void {
+    this.setShared(!this.shared);
+  }
+
+  private reopen(ids: string[], front: string | null): void {
+    for (const id of ids) if (id !== front) this.openNote(id, false);
+    if (front && ids.includes(front)) this.openNote(front, false);
+  }
+
+  private openWindow(focus: boolean): void {
+    if (this.window.isOpen) { this.window.open(this.pane, focus); return; }
+    if (!this.window.open(this.pane, focus)) { this.deps.status('The notes window could not be opened.'); return; }
+    const ids = this.parked;
+    this.parked = [];
+    this.reopen(ids, this.openId);
+  }
+
+  private closeWindow(): void {
+    if (!this.window.isOpen) return;
+    (this.window.document?.activeElement as HTMLElement | null)?.blur?.(); // a title being typed is taken on blur
+    this.parked = [...this.tabs.keys()];
+    this.tabs.clear();
+    this.aside.append(this.pane); // not shown there without the with-notes class
+    for (const el of this.pane.querySelectorAll('[data-tip]')) { el.setAttribute('title', el.getAttribute('data-tip')!); el.removeAttribute('data-tip'); }
+    this.window.close();
+  }
+
+  /** The app locks: the notes window must not stay on screen beside the lock. */
+  appLocked(): void {
+    void this.lockAll();
+    if (!this.window.isOpen) return;
+    this.closeWindow();
+    // The lock is put up right after this call; wait for it to come off again.
+    setTimeout(() => void whenUnlocked().then(() => this.start()), 0);
+  }
+
+  /** Menu commands meant for the notes window while it has the focus. True when it took the command. */
+  windowAction(action: string): boolean {
+    const doc = this.window.document;
+    if (!doc || !this.window.focused) return false;
+    switch (action) {
+      case 'copy': doc.execCommand('copy'); return true;
+      case 'paste': doc.execCommand('paste'); return true;
+      case 'select-all': doc.execCommand('selectAll'); return true;
+      case 'close-tab': if (!this.window.dialog.open) this.window.closeActiveTab(); return true;
+      default: return false;
+    }
+  }
+
+  private status(text: string): void {
+    if (this.window.isOpen) this.window.status(tr(text));
+    else this.deps.status(text);
+  }
+
+  /** Runs `fn` with its dialogs in the notes window when the notes are there. */
+  private asking<T>(fn: () => Promise<T>): Promise<T> {
+    return this.window.isOpen ? withDialogsIn(this.window.dialog, fn) : fn();
   }
 
   private wireSplitter(): void {
@@ -170,7 +280,7 @@ export class NotesPanel {
     const snapshot = structuredClone(this.tree);
     this.saving = this.saving.then(async () => {
       const r = await api.notesSave(snapshot);
-      if (!r.ok) this.deps.status(`${tr('Notes were not saved:')} ${r.error}`);
+      if (!r.ok) this.status(`${tr('Notes were not saved:')} ${r.error}`);
     });
     return this.saving;
   }
@@ -283,7 +393,7 @@ export class NotesPanel {
       this.render();
       this.changed();
     } catch (e) {
-      this.deps.status((e as Error).message);
+      this.status((e as Error).message);
     }
   }
 
@@ -308,7 +418,9 @@ export class NotesPanel {
   }
 
   private showMenu(e: MouseEvent, node: NoteNode): void {
-    const item = (label: string, fn: () => void, cls = '') => h('button', { class: cls, onclick: () => { this.menu.hidden = true; fn(); } }, label);
+    const menu = this.window.isOpen ? this.window.menu : this.mainMenu;
+    const view = menu.ownerDocument.documentElement;
+    const item = (label: string, fn: () => void, cls = '') => h('button', { class: cls, onclick: () => { menu.hidden = true; fn(); } }, label);
     const isRoot = node.id === NOTES_ROOT_ID;
     let items: (HTMLElement | null)[];
     if (node.type === 'note') {
@@ -316,7 +428,7 @@ export class NotesPanel {
       items = [
         item('Open', () => this.openNote(node.id, true)),
         item(node.readOnly ? 'Allow Editing' : 'Make Read-Only', () => this.setReadOnly(node.id, !node.readOnly)),
-        item('Copy Text', () => void navigator.clipboard.writeText(node.text).then(() => this.deps.status('Note copied.'))),
+        item('Copy Text', () => void navigator.clipboard.writeText(node.text).then(() => this.status('Note copied.'))),
         h('hr'),
         item('Rename...', () => void this.rename(node.id)),
         item('Duplicate', () => this.duplicate(node)),
@@ -345,11 +457,11 @@ export class NotesPanel {
         isRoot ? null : item('Delete', () => void this.remove(node.id), 'danger'),
       ];
     }
-    this.menu.replaceChildren(...items.filter((x): x is HTMLElement => !!x));
-    this.menu.hidden = false;
-    const r = this.menu.getBoundingClientRect();
-    this.menu.style.left = `${Math.min(e.clientX, innerWidth - r.width - 4)}px`;
-    this.menu.style.top = `${Math.min(e.clientY, innerHeight - r.height - 4)}px`;
+    menu.replaceChildren(...items.filter((x): x is HTMLElement => !!x));
+    menu.hidden = false;
+    const r = menu.getBoundingClientRect();
+    menu.style.left = `${Math.min(e.clientX, view.clientWidth - r.width - 4)}px`;
+    menu.style.top = `${Math.min(e.clientY, view.clientHeight - r.height - 4)}px`;
   }
 
   // ---------- notes and folders ----------
@@ -357,23 +469,25 @@ export class NotesPanel {
   /** Makes a note in `folderId` (the selected folder by default) and opens it. */
   async newNote(folderId = this.targetFolderId(), title?: string, text = ''): Promise<Note | null> {
     if (this.disabled) return null;
-    const name = title ?? (await textDialog('New Note', 'Title', ''));
+    if (title === undefined && !this.shared) this.show(); // its window is where the title is asked
+    const name = title ?? (await this.asking(() => textDialog('New Note', 'Title', '')));
     if (name === null) return null;
     try {
       const note = addNote(this.tree, folderId, { id: uid('n'), title: name.trim() || tr('Untitled'), text });
       this.collapsed.delete(folderId);
       this.show(false);
+      this.render();
       this.openNote(note.id, title === undefined);
       this.changed();
       return note;
     } catch (e) {
-      this.deps.status((e as Error).message);
+      this.status((e as Error).message);
       return null;
     }
   }
 
   private async newFolder(parentId: string): Promise<void> {
-    const name = await textDialog('New Folder', 'Name', '');
+    const name = await this.asking(() => textDialog('New Folder', 'Name', ''));
     if (!name?.trim()) return;
     try {
       const f = addNoteFolder(this.tree, parentId, uid('nf'), name);
@@ -382,7 +496,7 @@ export class NotesPanel {
       this.render();
       this.changed();
     } catch (e) {
-      this.deps.status((e as Error).message);
+      this.status((e as Error).message);
     }
   }
 
@@ -397,7 +511,7 @@ export class NotesPanel {
   private async rename(id: string): Promise<void> {
     const hit = findNote(this.tree.root, id);
     if (!hit?.parent) return;
-    const name = await textDialog('Rename', 'Name', hit.node.type === 'folder' ? hit.node.name : hit.node.title);
+    const name = await this.asking(() => textDialog('Rename', 'Name', hit.node.type === 'folder' ? hit.node.name : hit.node.title));
     if (!name?.trim()) return;
     renameNoteNode(this.tree, id, name);
     this.render();
@@ -409,13 +523,13 @@ export class NotesPanel {
     const hit = findNote(this.tree.root, id);
     if (!hit?.parent) return;
     if (hit.node.type === 'note' && hit.node.readOnly) {
-      this.deps.status('That note is read-only. Allow editing first to delete it.');
+      this.status('That note is read-only. Allow editing first to delete it.');
       return;
     }
     const msg = hit.node.type === 'folder'
       ? (hit.node.sealed ? 'Delete this locked folder and every note in it, without opening it? This cannot be undone.' : 'Delete this folder and every note in it? This cannot be undone.')
       : 'Delete this note? This cannot be undone.';
-    if (!(await confirmDialog('Delete', msg, 'Delete', true))) return;
+    if (!(await this.asking(() => confirmDialog('Delete', msg, 'Delete', true)))) return;
     removeNoteNode(this.tree, id);
     if (this.selectedId === id) this.selectedId = null;
     this.render();
@@ -436,18 +550,18 @@ export class NotesPanel {
    */
   async copyToNotes(text: string, from: string): Promise<void> {
     if (this.disabled) return;
-    if (!text.trim()) { this.deps.status('Select some text in a terminal first.'); return; }
+    if (!text.trim()) { this.status('Select some text in a terminal first.'); return; }
     this.show(false);
     const open = this.openId ? findNote(this.tree.root, this.openId)?.node : null;
     if (open?.type === 'note' && !open.readOnly && appendToNote(this.tree, open.id, text)) {
       this.renderEditors(open.id);
       this.changed();
-      this.deps.status(tr('Added to the note.'));
+      this.status(tr('Added to the note.'));
       return;
     }
     const when = new Date().toLocaleString(undefined, { dateStyle: 'short', timeStyle: 'short' });
     const note = await this.newNote(this.targetFolderId(), `${from} ${when}`, text.replace(/\r\n?/g, '\n'));
-    if (note) this.deps.status(open?.type === 'note' && open.readOnly ? 'The open note is read-only, so the text went into a new note.' : 'Copied into a new note.');
+    if (note) this.status(open?.type === 'note' && open.readOnly ? 'The open note is read-only, so the text went into a new note.' : 'Copied into a new note.');
   }
 
   // ---------- passwords ----------
@@ -459,7 +573,7 @@ export class NotesPanel {
     const folderName = hit.node.name;
     let error = '';
     for (;;) {
-      const pw = await modal<string | null>((done) => {
+      const pw = await this.asking(() => modal<string | null>((done) => {
         const a = h('input', { type: 'password', autofocus: true, autocomplete: 'new-password' });
         const b = h('input', { type: 'password', autocomplete: 'new-password' });
         const va = vaultAssist(a, { kind: 'new', also: [b], title: () => `Key’s Gate notes folder ${folderName}`, link: () => notesFolderLink(folderId), source: () => `${tr('Notes folder')} “${folderName}”` });
@@ -477,7 +591,7 @@ export class NotesPanel {
             h('button', { class: 'btn', onclick: () => done(null) }, 'Cancel'),
             h('button', { class: 'btn primary', onclick: ok }, 'Lock Folder')),
         ];
-      }, null);
+      }, null));
       if (pw === null) return;
       if (pw === '\u0000') { error = tr('The two passwords are different.'); continue; }
       if (pw.length < 4) { error = tr('Use at least 4 characters.'); continue; }
@@ -485,7 +599,7 @@ export class NotesPanel {
       const r = await api.notesProtect(this.tree, folderId, pw);
       if (!r.ok) { error = r.error; continue; }
       this.replaceTree(r.value);
-      this.deps.status('The folder has a password now. It stays unlocked until you lock it or quit.');
+      this.status('The folder has a password now. It stays unlocked until you lock it or quit.');
       return;
     }
   }
@@ -494,7 +608,7 @@ export class NotesPanel {
   private askPassword(folderId: string, title: string, button: string, error: string): Promise<string | null> {
     const hit = findNote(this.tree.root, folderId);
     const folderName = hit?.node.type === 'folder' ? hit.node.name : '';
-    return modal<string | null>((done) => {
+    return this.asking(() => modal<string | null>((done) => {
       const input = h('input', { type: 'password', autofocus: true, autocomplete: 'off' });
       const va = vaultAssist(input, { kind: 'existing', title: () => `Key’s Gate notes folder ${folderName}`, link: () => notesFolderLink(folderId), source: () => `${tr('Notes folder')} “${folderName}”` });
       return [
@@ -508,7 +622,7 @@ export class NotesPanel {
           h('button', { class: 'btn', onclick: () => done(null) }, 'Cancel'),
           h('button', { class: 'btn primary', onclick: () => done(input.value) }, button)),
       ];
-    }, null);
+    }, null));
   }
 
   async unlock(folderId: string): Promise<boolean> {
@@ -534,7 +648,7 @@ export class NotesPanel {
       if (pw === null) return;
       await this.flush();
       const r = await api.notesUnprotect(this.tree, folderId, pw);
-      if (r.ok) { this.replaceTree(r.tree); this.deps.status('The folder no longer has a password.'); return; }
+      if (r.ok) { this.replaceTree(r.tree); this.status('The folder no longer has a password.'); return; }
       error = r.waitMs ? tr('Too many wrong tries. Wait {n} seconds.').replace('{n}', String(Math.ceil(r.waitMs / 1000))) : tr(r.error);
     }
   }
@@ -543,7 +657,7 @@ export class NotesPanel {
     await this.flush();
     const r = await api.notesLock(this.tree, folderId);
     if (r.ok) this.replaceTree(r.value);
-    else this.deps.status(r.error);
+    else this.status(r.error);
   }
 
   /** Locks every folder with a password (also when the app locks). */
@@ -563,9 +677,15 @@ export class NotesPanel {
     this.openId = id;
     this.select(id);
     const isNew = !this.tabs.has(id);
-    this.tabs.set(id, this.deps.openTab(id, hit.node.title));
+    if (!this.shared) this.window.open(this.pane, false);
+    this.tabs.set(id, this.shared ? this.deps.openTab(id, hit.node.title) : this.window.openTab(id, hit.node.title));
     if (isNew) this.renderEditors(id);
-    if (focus) requestAnimationFrame(() => (this.tabs.get(id)?.body.querySelector('textarea') as HTMLTextAreaElement | null)?.focus());
+    if (focus) this.nextFrame(() => (this.tabs.get(id)?.body.querySelector('textarea') as HTMLTextAreaElement | null)?.focus());
+  }
+
+  /** In the window the notes are in: a covered main window may not draw for a while. */
+  private nextFrame(fn: () => void): void {
+    (this.window.document?.defaultView ?? window).requestAnimationFrame(fn);
   }
 
   /** A note's tab came to the front. */
@@ -607,7 +727,7 @@ export class NotesPanel {
     for (const id of [...this.tabs.keys()]) {
       if (only && id !== only) continue;
       const hit = findNote(this.tree.root, id);
-      if (hit?.node.type !== 'note') { this.deps.closeTab(id); this.tabs.delete(id); continue; }
+      if (hit?.node.type !== 'note') { if (this.shared) this.deps.closeTab(id); else this.window.closeTab(id); this.tabs.delete(id); continue; }
       this.renderEditor(hit.node, this.tabs.get(id)!);
     }
   }
@@ -654,7 +774,7 @@ export class NotesPanel {
         const b = h('button', { type: 'button', class: 'btn', title: off ? tr('The note is read-only.') : (a.description ?? ''), disabled: off }, a.label);
         b.addEventListener('click', () => void (async () => {
           b.disabled = true;
-          try { await a.run(this.viewOf(note.id)); } catch (e) { this.deps.extensions.reportError(kind?.extension ?? '', e); } finally { b.disabled = !!(a.writesNote && this.viewOf(note.id).readOnly); }
+          try { await this.asking(async () => a.run(this.viewOf(note.id))); } catch (e) { this.deps.extensions.reportError(kind?.extension ?? '', e); } finally { b.disabled = !!(a.writesNote && this.viewOf(note.id).readOnly); }
         })());
         actions.append(b);
       }
@@ -666,7 +786,7 @@ export class NotesPanel {
 
     // Keep the place in the text when the editor is redrawn (read-only switched, kind changed).
     const old = tab.body.querySelector<HTMLTextAreaElement>('.ne-text');
-    if (old) { const { scrollTop, selectionStart, selectionEnd } = old; requestAnimationFrame(() => { text.scrollTop = scrollTop; text.setSelectionRange(selectionStart, selectionEnd); }); }
+    if (old) { const { scrollTop, selectionStart, selectionEnd } = old; this.nextFrame(() => { text.scrollTop = scrollTop; text.setSelectionRange(selectionStart, selectionEnd); }); }
     tab.body.replaceChildren(
       h('div', { class: 'ne-head' },
         title,

@@ -5,6 +5,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { utils, type ParsedKey } from 'ssh2';
+import { focusedAppWindow, mainWindow } from './notesWindow';
 import { BuiltinAgent, type AgentKeyEntry } from './builtinAgent';
 import type { KnownHostsStore } from './knownHostsStore';
 import { formatOpenSshKnownHosts, parseOpenSshKnownHosts } from '../shared/knownHosts';
@@ -36,7 +37,7 @@ export function openKeyFile(text: Buffer, passphrase?: string): ParsedKey | null
 
 export function registerAgentIpc(agent: BuiltinAgent, deps: AgentDeps): void {
   agent.confirmUse = async (entry, purpose) => {
-    const win = BrowserWindow.getFocusedWindow() ?? BrowserWindow.getAllWindows()[0];
+    const win = focusedAppWindow() ?? mainWindow();
     const message = purpose === 'forwarded'
       ? 'A server is asking to use one of your keys through agent forwarding.'
       : 'A login is asking to use one of your keys.';

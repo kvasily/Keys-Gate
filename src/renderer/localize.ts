@@ -11,7 +11,7 @@ const ATTRS = ['title', 'placeholder', 'aria-label'];
 const SKIP_ATTRS = '.xterm, .term-body, .hex-view, [data-no-i18n], .node-row .label, .tab .title, .pane-title';
 
 let lang: Language = 'en';
-let observer: MutationObserver | null = null;
+let started = false;
 
 export function currentLanguage(): Language {
   return lang;
@@ -49,9 +49,16 @@ export function startLocalizing(language: Language, root: HTMLElement = document
   lang = language;
   document.documentElement.lang = language;
   if (language === 'en') return;
+  if (started) { localizeElement(root); return; }
+  started = true;
+  localizeRoot(root);
+}
+
+/** Translates `root` now and as it changes (the notes window has a page of its own). Returns a function that stops. */
+export function localizeRoot(root: HTMLElement): () => void {
+  if (lang === 'en') return () => {};
   localizeElement(root);
-  if (observer) return;
-  observer = new MutationObserver((records) => {
+  const observer = new MutationObserver((records) => {
     for (const r of records) {
       if (r.type === 'childList') r.addedNodes.forEach(localizeNode);
       else if (r.type === 'characterData') localizeNode(r.target);
@@ -62,4 +69,5 @@ export function startLocalizing(language: Language, root: HTMLElement = document
     }
   });
   observer.observe(root, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ATTRS });
+  return () => observer.disconnect();
 }
