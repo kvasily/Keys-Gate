@@ -148,6 +148,11 @@ a { color: var(--accent); }
 .tab .close { border: none; background: none; color: var(--muted); width: 20px; height: 20px; border-radius: 3px; cursor: pointer; flex: none; }
 .tab .close:hover { background: var(--panel-2); color: var(--text); }
 .tab.dragging { opacity: 0.5; }
+.tab.in-split { border-bottom: 2px solid var(--accent); }
+#tabbar.drop-target { outline: 2px dashed var(--accent); outline-offset: -2px; }
+.term-host.dragging { opacity: 0.6; }
+#drop-hint { position: absolute; z-index: 5; pointer-events: none; background: var(--accent); opacity: 0.3; border-radius: 4px; }
+#drop-hint[hidden] { display: none; }
 
 #terminals { flex: 1; position: relative; min-height: 0; }
 .term-host { position: absolute; inset: 0; display: none; flex-direction: column; background: var(--bg); }
@@ -159,13 +164,16 @@ a { color: var(--accent); }
 .pane-title .dot.connected { background: var(--ok); }
 .pane-title .dot.error { background: var(--danger); }
 .pane-title .sub { opacity: 0.7; overflow: hidden; text-overflow: ellipsis; }
+.pane-title { cursor: grab; user-select: none; }
+.pane-close { margin-left: auto; border: none; background: none; color: var(--muted); width: 20px; height: 20px; border-radius: 3px; cursor: pointer; flex: none; }
+.pane-close:hover { background: var(--panel-2); color: var(--text); }
 
-/* Tiled layouts: every session visible at once */
+/* Tiled layouts: the tabs of the split visible at once */
 #terminals.tiled { display: grid; gap: 3px; background: var(--border); }
 #terminals.tile-v { grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); }
 #terminals.tile-h { grid-auto-flow: row; grid-auto-rows: minmax(0, 1fr); grid-template-columns: minmax(0, 1fr); }
 #terminals.tile-grid { grid-auto-rows: minmax(0, 1fr); }
-#terminals.tiled .term-host { position: relative; inset: auto; display: flex; min-width: 0; min-height: 0; }
+#terminals.tiled .term-host.in-split { position: relative; inset: auto; display: flex; min-width: 0; min-height: 0; }
 #terminals.tiled .pane-title { display: flex; }
 #terminals.tiled .term-host.active .pane-title { color: var(--text); box-shadow: inset 0 -2px 0 var(--accent); }
 #empty-state { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; color: var(--muted); pointer-events: none; }

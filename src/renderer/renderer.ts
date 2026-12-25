@@ -16,6 +16,7 @@ import { PacketTracerPanel } from './packetTracerPanel';
 import type { PtDevice, PtRename } from '../shared/packetTracer';
 import { startOptionHelp } from './optionHelp';
 import { resolveLanguage } from '../shared/i18n';
+import { SplitView, dropSide, type Layout, type Side } from '../shared/splitView';
 import { groupColor, resolveTargets, stripSecrets, workspaceSession, type TerminalBehavior, type WorkspaceTab } from '../shared/terminalPrefs';
 import { workspaceDialog } from './workspaceUi';
 import { activeSessionsDialog, bulkEditDialog, commandManagerDialog, commandPicker, formatDuration, type ActiveSessionAction, type ActiveSessionRow } from './sessionToolsUi';
@@ -58,9 +59,9 @@ const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as 
 
 const tabs: Tab[] = [];
 
-type Layout = 'tabs' | 'tile-v' | 'tile-h' | 'grid';
 const LAYOUT_LABELS: Record<Layout, string> = { tabs: 'Tabbed', 'tile-v': 'Side by side', 'tile-h': 'Stacked', grid: 'Grid' };
-let layout: Layout = (localStorage.getItem('layout') as Layout) || 'tabs';
+/** The tabs shown together. New tabs open on their own, never in the split. */
+const split = new SplitView<Tab>();
 const byConnection = new Map<string, SessionTab>();
 let active: Tab | null = null;
 /** The active tab if it is a terminal. */
@@ -85,10 +86,10 @@ function applyKeywords(): void {
 const productivity = new ProductivityUi(
   {
     send(text, target) {
-      const tiled = layout !== 'tabs' && tabs.length > 1;
+      const tiled = split.shown(active);
       const terms = tabs.filter((t): t is TerminalTab => t instanceof TerminalTab);
       const ids = resolveTargets(terms.map((t, i) => ({
-        id: String(i), connected: t.status === 'connected', active: t === active, visible: tiled || t === active, group: t.group ?? undefined,
+        id: String(i), connected: t.status === 'connected', active: t === active, visible: tiled ? split.has(t) : t === active, group: t.group ?? undefined,
       })), target);
       let n = 0;
       for (const id of ids) if (terms[Number(id)].send(text)) n++;
@@ -189,6 +190,9 @@ function tabMenu(t: TerminalTab, e: MouseEvent): void {
     { label: down ? 'Reconnect' : 'Disconnect', run: () => (down ? void t.connect() : t.disconnect()) },
     { label: 'Clone Session', run: () => cloneTab(t) },
     'sep',
+    split.has(t)
+      ? { label: 'Move to Its Own Tab', run: () => moveToOwnTab(t) }
+      : { label: 'Show Below the Current Tab', disabled: !active || active === t, run: () => { if (active) dropIntoSplit(t, active, split.shown(active) && split.layout !== 'tile-h' ? 'right' : 'bottom'); } },
     { label: 'Close Other Tabs', disabled: tabs.length < 2, run: () => tabs.filter((x) => x !== t).forEach(closeTab) },
     { label: 'Close Tab', danger: true, run: () => closeTab(t) },
   ]);
@@ -266,13 +270,13 @@ function openTab(session: SessionConfig, kind: 'terminal' | 'sftp' = 'terminal')
   $('tabbar').append(tab.tabEl);
   tab.mount($('terminals'));
   wireTabDrag(tab);
+  wirePane(tab);
   if (tab instanceof TerminalTab) {
     tab.keywords.setRules(currentKeywords);
     tab.applyScheme(defaultScheme);
     tab.applyBehavior(productivity.behavior, productivity.effectiveKeymap);
   }
   activate(tab);
-  applyLayout();
   $('workspace').classList.add('has-tabs');
   // Wait one frame so the terminal is sized before the server learns its dimensions.
   requestAnimationFrame(() => { tab.refit(); void tab.connect(); });
@@ -288,30 +292,70 @@ function openNoteTab(noteId: string, title: string): NoteTab {
   $('tabbar').append(tab.tabEl);
   tab.mount($('terminals'));
   wireTabDrag(tab);
+  wirePane(tab);
   activate(tab);
-  applyLayout();
   $('workspace').classList.add('has-tabs');
   return tab;
 }
 
-function applyLayout(next: Layout = layout): void {
-  layout = next;
-  localStorage.setItem('layout', layout);
+/** Shows all open tabs together in this layout, or one at a time ('tabs'). */
+function applyLayout(next: Layout): void {
+  split.set(next, tabs);
+  renderSplit();
+  if (next !== 'tabs' && split.layout === 'tabs') setStatusText('Open another tab first: a split screen needs two.');
+}
+
+/** Puts the split (or only the active tab) on screen. Panes are placed with CSS order, so focus and scrolling stay as they are. */
+function renderSplit(): void {
   const el = $('terminals');
-  const tiled = layout !== 'tabs' && tabs.length > 1;
-  el.className = tiled ? `tiled ${layout === 'grid' ? 'tile-grid' : layout}` : '';
-  el.style.gridTemplateColumns = tiled && layout === 'grid' ? `repeat(${Math.ceil(Math.sqrt(tabs.length))}, minmax(0, 1fr))` : '';
-  // In tiled mode pane order follows tab order.
-  for (const t of tabs) el.append(t.host);
+  const tiled = split.shown(active);
+  const count = tabs.filter((t) => split.has(t)).length;
+  el.className = tiled ? `tiled ${split.layout === 'grid' ? 'tile-grid' : split.layout}` : '';
+  el.style.gridTemplateColumns = tiled && split.layout === 'grid' ? `repeat(${Math.ceil(Math.sqrt(count))}, minmax(0, 1fr))` : '';
+  tabs.forEach((t, i) => {
+    t.host.style.order = String(i); // panes follow the order of the tabs
+    t.host.classList.toggle('in-split', split.has(t));
+    t.tabEl.classList.toggle('in-split', split.has(t));
+  });
   requestAnimationFrame(() => tabs.forEach((t) => t.refit()));
   updateStatusBar();
+}
+
+/** The split's tab nearest to this one, other than itself. */
+function splitNeighbor(tab: Tab): Tab | null {
+  const i = tabs.indexOf(tab);
+  return tabs.filter((t) => t !== tab && split.has(t)).sort((a, b) => Math.abs(tabs.indexOf(a) - i) - Math.abs(tabs.indexOf(b) - i))[0] ?? null;
+}
+
+/** Closes a tab's window in the split. Its session keeps running in a tab of its own, behind the split. */
+function moveToOwnTab(tab: Tab): void {
+  if (!split.has(tab)) return;
+  const next = splitNeighbor(tab);
+  split.remove(tab);
+  if (active === tab) activate(next);
+  renderSplit();
+  const note = tr('{name} is still open in its own tab.').replace('{name}', () => tab.tabEl.querySelector('.title')?.textContent ?? '');
+  setTimeout(() => setStatusText(note), 100); // the terminals left are resized first, which redraws the status bar
+}
+
+/** Shows a tab beside another one: joins the split that is on screen, or starts one with the two. */
+function dropIntoSplit(tab: Tab, target: Tab, side: Side): void {
+  if (tab === target) return;
+  if (split.shown(active) && split.has(target)) split.add(tab);
+  else split.set(side === 'left' || side === 'right' ? 'tile-v' : 'tile-h', [target, tab]);
+  const after = side === 'right' || side === 'bottom';
+  tabs.splice(tabs.indexOf(tab), 1);
+  tabs.splice(tabs.indexOf(target) + (after ? 1 : 0), 0, tab);
+  target.tabEl.parentElement!.insertBefore(tab.tabEl, after ? target.tabEl.nextSibling : target.tabEl);
+  activate(tab);
+  renderSplit();
 }
 
 function activate(tab: Tab | null): void {
   const changed = active !== tab;
   active = tab;
   for (const t of tabs) t.setActive(t === tab);
-  updateStatusBar();
+  renderSplit();
   updateToolbar();
   updateColorKey();
   if (changed) extensions.terminalChanged(termTab());
@@ -324,13 +368,16 @@ function closeTab(tab: Tab): void {
   if (tab.locked) { void locker.unlock().then((ok) => ok && closeTab(tab)); return; }
   const i = tabs.indexOf(tab);
   if (i < 0) return;
+  // Closing a tab of the split leaves the rest of the split in front.
+  const neighbor = split.has(tab) ? splitNeighbor(tab) : null;
+  split.remove(tab);
   tabs.splice(i, 1);
   if (tab.connectionId) byConnection.delete(tab.connectionId);
   tab.dispose();
   if (tab instanceof NoteTab) notes.tabClosed(tab.noteId);
-  if (active === tab) activate(tabs[Math.min(i, tabs.length - 1)] ?? null);
+  if (active === tab) activate(neighbor ?? tabs[Math.min(i, tabs.length - 1)] ?? null);
   if (!tabs.length) $('workspace').classList.remove('has-tabs');
-  applyLayout();
+  renderSplit();
   ptPanel?.syncTabs();
 }
 
@@ -341,10 +388,87 @@ function cycle(delta: number): void {
 }
 
 let dragged: Tab | null = null;
+/** The drag started on a window's title in the split, not on a tab. */
+let draggedPane = false;
+function endDrag(): void {
+  if (!dragged) return; // a drop ended it already
+  dragged.tabEl.classList.remove('dragging');
+  dragged.host.classList.remove('dragging');
+  dragged = null;
+  draggedPane = false;
+  $('tabbar').classList.remove('drop-target');
+  $('drop-hint').hidden = true;
+  renderSplit();
+}
+
+/** The title bar over a window in the split: drag it to the tabs to hide the window, or onto another window to move it. */
+function wirePane(tab: Tab): void {
+  const bar = tab.host.querySelector<HTMLElement>('.pane-title')!;
+  const label = tr('Close this window and keep the session in its own tab');
+  bar.append(h('button', { class: 'pane-close', title: label, 'aria-label': label, onclick: (e: Event) => { e.stopPropagation(); moveToOwnTab(tab); } }, '×'));
+  bar.draggable = true;
+  bar.title = tr('Drag to the tabs to hide this window, or onto another window to move it');
+  bar.addEventListener('dragstart', () => {
+    dragged = tab;
+    draggedPane = true;
+    tab.host.classList.add('dragging');
+    $('tabbar').classList.add('drop-target');
+  });
+  bar.addEventListener('dragend', endDrag);
+}
+
+function wireSplitDrops(): void {
+  const bar = $('tabbar');
+  bar.addEventListener('dragover', (e) => { if (dragged) e.preventDefault(); });
+  bar.addEventListener('drop', (e) => {
+    if (!dragged) return;
+    e.preventDefault();
+    const tab = draggedPane ? dragged : null;
+    endDrag();
+    if (tab) moveToOwnTab(tab);
+  });
+
+  const area = $('terminals');
+  const hint = $('drop-hint');
+  const place = (e: DragEvent): { target: Tab; side: Side } | null => {
+    const tiled = split.shown(active);
+    const target = tiled ? tabs.find((t) => split.has(t) && t.host.contains(e.target as Node)) : active;
+    if (!target || target === dragged) return null;
+    return { target, side: dropSide(target.host.getBoundingClientRect(), e.clientX, e.clientY, tiled ? split.layout : 'tabs') };
+  };
+  // Captured, so that a terminal, a file list or a note under the pointer doesn't take the drag as its own.
+  area.addEventListener('dragover', (e) => {
+    if (!dragged) return;
+    e.stopPropagation();
+    const at = place(e);
+    hint.hidden = !at;
+    if (!at) return;
+    e.preventDefault();
+    const outer = area.getBoundingClientRect();
+    const r = at.target.host.getBoundingClientRect();
+    const wide = at.side === 'top' || at.side === 'bottom';
+    hint.style.left = `${r.left - outer.left + (at.side === 'right' ? r.width / 2 : 0)}px`;
+    hint.style.top = `${r.top - outer.top + (at.side === 'bottom' ? r.height / 2 : 0)}px`;
+    hint.style.width = `${wide ? r.width : r.width / 2}px`;
+    hint.style.height = `${wide ? r.height / 2 : r.height}px`;
+  }, true);
+  area.addEventListener('dragleave', (e) => { if (!area.contains(e.relatedTarget as Node | null)) hint.hidden = true; });
+  area.addEventListener('drop', (e) => {
+    if (!dragged) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const at = place(e);
+    const tab = dragged;
+    endDrag();
+    if (at) dropIntoSplit(tab, at.target, at.side);
+  }, true);
+}
+wireSplitDrops();
+
 function wireTabDrag(tab: Tab): void {
   const el = tab.tabEl;
   el.addEventListener('dragstart', () => { dragged = tab; el.classList.add('dragging'); });
-  el.addEventListener('dragend', () => { dragged = null; el.classList.remove('dragging'); });
+  el.addEventListener('dragend', endDrag);
   el.addEventListener('dragover', (e) => {
     if (!dragged || dragged === tab) return;
     e.preventDefault();
@@ -354,7 +478,6 @@ function wireTabDrag(tab: Tab): void {
     tabs.splice(tabs.indexOf(dragged), 1);
     tabs.splice(tabs.indexOf(tab) + (after ? 1 : 0), 0, dragged);
   });
-  el.addEventListener('drop', () => applyLayout());
 }
 
 // ---------- connection events ----------
@@ -821,7 +944,7 @@ function updateStatusBar(): void {
   const t = active;
   $('st-message').textContent = t ? t.statusMessage || t.status : 'Ready';
   $('st-protocol').textContent = t ? (t instanceof NoteTab ? '' : t instanceof SftpTab ? 'SFTP' : PROTOCOL_LABELS[t.session.protocol]) : '';
-  $('st-layout').textContent = tabs.length > 1 && layout !== 'tabs' ? LAYOUT_LABELS[layout] : '';
+  $('st-layout').textContent = split.shown(active) ? LAYOUT_LABELS[split.layout] : '';
   $('st-term').textContent = t instanceof TerminalTab ? t.session.terminal.terminalType : '';
   $('st-log').textContent = t instanceof TerminalTab && t.logPath ? (t.logPaused ? 'Log paused' : 'Logging') : '';
   $('st-log').title = t instanceof TerminalTab && t.logPath ? t.logPath : '';
@@ -966,7 +1089,7 @@ async function runAction(action: MenuAction): Promise<void> {
     case 'key-mapping': return productivity.editKeymap();
     case 'save-workspace':
     case 'open-workspace': {
-      const r = await workspaceDialog(action === 'save-workspace' ? 'save' : 'open', currentWorkspaceTabs(), layout);
+      const r = await workspaceDialog(action === 'save-workspace' ? 'save' : 'open', currentWorkspaceTabs(), split.layout);
       if (r) openWorkspaceTabs(r.tabs, r.layout as Layout, r.activeIndex);
       return;
     }
@@ -1168,7 +1291,7 @@ async function runAction(action: MenuAction): Promise<void> {
     case 'layout-grid': return applyLayout('grid');
     case 'layout-cycle': {
       const order: Layout[] = ['tabs', 'tile-v', 'tile-h', 'grid'];
-      return applyLayout(order[(order.indexOf(layout) + 1) % order.length]);
+      return applyLayout(order[(order.indexOf(split.shown(active) ? split.layout : 'tabs') + 1) % order.length]);
     }
     case 'larp-mode': return startLarpMode(productivity.larpSpeed, (sp) => void productivity.setLarpSpeed(sp));
     case 'larp-speed-slow':
@@ -1222,12 +1345,14 @@ function currentWorkspaceTabs(): WorkspaceTab[] {
     ...(saved.has(t.session.id) ? { sessionId: t.session.id } : { session: stripSecrets(t.session) }),
     title: t instanceof TerminalTab ? t.customTitle ?? undefined : undefined,
     group: t instanceof TerminalTab ? t.group ?? undefined : undefined,
+    tiled: split.layout === 'tabs' ? undefined : split.has(t),
   }));
 }
 
 function openWorkspaceTabs(list: WorkspaceTab[], nextLayout: Layout, activeIndex: number): number {
   const saved = sessions.allSessions();
   const opened: Tab[] = [];
+  const tiled: Tab[] = [];
   for (const w of list) {
     const s = workspaceSession(w, saved);
     if (!s) continue;
@@ -1237,10 +1362,12 @@ function openWorkspaceTabs(list: WorkspaceTab[], nextLayout: Layout, activeIndex
       if (w.group) setTabGroup(t, w.group);
     }
     opened.push(t);
+    if (w.tiled !== false) tiled.push(t); // workspaces from before 1.0.39 tile every tab
   }
-  if (LAYOUT_LABELS[nextLayout]) applyLayout(nextLayout);
+  if (nextLayout !== 'tabs' && LAYOUT_LABELS[nextLayout]) split.set(nextLayout, tiled);
   const focus = opened[activeIndex] ?? opened[0];
   if (focus) activate(focus);
+  renderSplit();
   return opened.length;
 }
 
@@ -1249,7 +1376,7 @@ productivity.onBehaviorChange = () => {
 };
 
 window.addEventListener('beforeunload', () => {
-  localStorage.setItem('last-tabs', JSON.stringify({ layout, activeIndex: active && !(active instanceof NoteTab) ? sessionTabs().indexOf(active) : 0, tabs: currentWorkspaceTabs() }));
+  localStorage.setItem('last-tabs', JSON.stringify({ layout: split.layout, activeIndex: active && !(active instanceof NoteTab) ? sessionTabs().indexOf(active) : 0, tabs: currentWorkspaceTabs() }));
   tabs.forEach((t) => t.disconnect());
 });
 

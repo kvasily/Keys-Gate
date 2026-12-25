@@ -236,6 +236,8 @@ export interface WorkspaceTab {
   session?: SessionConfig;
   title?: string;
   group?: string;
+  /** false: the tab was open beside a split screen, not in it. */
+  tiled?: boolean;
 }
 
 export interface Workspace {

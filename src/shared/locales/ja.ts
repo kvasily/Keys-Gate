@@ -221,8 +221,13 @@ export const ja: Record<string, string> = {
   'Appearance sets the terminal color scheme, the app theme, the brightness of the app and of the terminal, and the interface language; use New Scheme or Edit there to make your own colors. Terminal Guide is made for new users: it follows light or dark mode and shows a color key under the terminal. Font, font size, spacing and colors for one session are on its Terminal page; Default Session sets them for new sessions.':
     '[外観] では端末の配色、アプリのテーマ、アプリと端末の明るさ、表示言語を設定します。[新しい配色] や [編集] で独自の色も作れます。端末ガイドは初心者向けの配色で、ライト/ダーク モードに合わせて切り替わり、端末の下に色の意味を表示します。セッションごとのフォント、フォント サイズ、間隔、配色は [端末] ページで、新しいセッションの既定値は [既定のセッション] で設定します。',
   'Tabs and tiled layouts': 'タブと並べて表示',
-  'Show sessions as tabs or tile them side by side, stacked or in a grid from the View menu. Save the open tabs as a workspace to open them all again later.':
-    '[表示] メニューで、セッションをタブ表示にするか、左右・上下・グリッドに並べて表示します。開いているタブをワークスペースとして保存すると、後でまとめて開き直せます。',
+  'Move to Its Own Tab': '個別のタブに移動', 'Show Below the Current Tab': '現在のタブの下に表示',
+  'Close this window and keep the session in its own tab': 'このウィンドウを閉じ、セッションは個別のタブで続ける',
+  'Drag to the tabs to hide this window, or onto another window to move it': 'タブの列にドラッグするとこのウィンドウを隠し、別のウィンドウにドラッグすると移動します',
+  '{name} is still open in its own tab.': '{name} は個別のタブで開いたままです。',
+  'Open another tab first: a split screen needs two.': '先に別のタブを開いてください。分割画面には 2 つ必要です。',
+  'Every session opens in its own tab. Tile the open tabs side by side, stacked or in a grid from the View menu, or drag a tab onto the terminal. To hide a window of a split screen, drag its title to the tabs or press its ×: the session keeps running in its own tab. Save the open tabs as a workspace to open them all again later.':
+    'セッションはそれぞれのタブで開きます。[表示] メニューで開いているタブを左右・上下・グリッドに並べるか、タブを端末の上にドラッグします。分割画面のウィンドウを隠すには、タイトルをタブの列にドラッグするか × を押します。セッションはそのタブで動き続けます。開いているタブをワークスペースとして保存すると、後でまとめて開き直せます。',
   'Telnet, serial and other connections': 'Telnet、シリアルなどの接続',
   'Choose the protocol on a session\'s Connection page: SSH2, Telnet, RLogin, Raw TCP, Serial, Local shell, Remote Desktop, TN3270 or FTP.':
     'プロトコルはセッションの [接続] ページで選びます: SSH2、Telnet、RLogin、Raw TCP、シリアル、ローカル シェル、リモート デスクトップ、TN3270、FTP。',
