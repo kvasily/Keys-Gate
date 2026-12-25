@@ -476,6 +476,7 @@ export class NotesPanel {
       const note = addNote(this.tree, folderId, { id: uid('n'), title: name.trim() || tr('Untitled'), text });
       this.collapsed.delete(folderId);
       this.show(false);
+      this.render();
       this.openNote(note.id, title === undefined);
       this.changed();
       return note;

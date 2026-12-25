@@ -759,7 +759,7 @@ input.paste-delay { width: 80px; }
 .nw-side #notes-pane { display: flex; flex-direction: column; flex: 1; min-height: 0; }
 .nw-side .nt-share { display: none; } /* the switch is in the footer here */
 .nw-work { flex: 1; min-width: 0; display: flex; flex-direction: column; }
-.nw-tabs { display: flex; background: var(--panel); border-bottom: 1px solid var(--border); overflow-x: auto; min-height: 32px; flex: none; }
+.nw-tabs { display: flex; background: var(--panel); border-bottom: 1px solid var(--border); overflow-x: auto; scrollbar-width: thin; min-height: 32px; flex: none; }
 .nw-tabs:empty { display: none; }
 .nw-pages { flex: 1; position: relative; min-height: 0; }
 .nw-empty { position: absolute; inset: 0; display: grid; place-items: center; }
