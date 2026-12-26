@@ -1,13 +1,17 @@
 # Notes and screen sharing
 
-When you share your screen in Zoom, Teams, Meet or a recorder, other people do not see your notes unless you allow it.
+When you share your screen in Zoom, Teams, Meet or a recorder, other people can see your notes like the rest of Key's Gate, until you hide them.
 
-- **Hidden (the default):** notes are in a small window of their own. On Windows it is left out of the shared picture: others see whatever is behind it, with no box or gap. The main window shows nothing of the notes either.
-- **Shown:** press **Show in Screen Sharing** in the notes window, or choose File > Show or Hide Notes in Screen Sharing. Notes move into the main window: the list under the sessions, and each open note in a tab beside the terminals. The eye button above the list hides them again.
+- **Shown (the default):** notes are part of the main window: the list under the sessions, and each open note in a tab beside the terminals.
+- **Hidden:** press the eye button above the list, or choose File > Show or Hide Notes in Screen Sharing. Notes move to a small window of their own. On Windows it is left out of the shared picture: others see whatever is behind it, with no box or gap. The main window shows nothing of the notes either. **Show in Screen Sharing** in that window moves them back.
+
+Hide them before you start sharing: people see the notes until you do.
 
 The choice is remembered. The pin in the notes window keeps it above other windows (on at first), so you can type in a terminal and still read your notes.
 
 ## What works where
+
+With notes hidden:
 
 | System | Sharing the whole screen | Sharing only the main Key's Gate window |
 | --- | --- | --- |

@@ -364,8 +364,8 @@ export const jaHelp: Record<string, string> = {
   "A short tour of the window: the toolbar, saved sessions, tabs, the button bar and the menus. Use Back, Next or Skip Tour.": "ウィンドウの短いツアーです。ツール バー、保存したセッション、タブ、ボタン バー、メニューを紹介します。[戻る]、[次へ]、[ツアーをスキップ] で操作します。",
   "Asks for the password before anything is shown each time Key’s Gate starts.": "Key’s Gate を起動するたびに、何かを表示する前にパスワードを求めます。",
   "Locks Key’s Gate whenever you lock the computer's screen or it goes to sleep.": "コンピューターの画面をロックしたときやスリープしたときに Key’s Gate をロックします。",
-  "Shows or hides your notes: commands, configurations and playbooks in folders. They are in a window of their own that is kept out of screen sharing, unless you let screen sharing see them. A folder can be locked with its own password.": "メモの表示と非表示を切り替えます。コマンド、設定、プレイブックをフォルダーに分けて保存できます。画面共有に映すように設定しない限り、メモは画面共有に映らない専用のウィンドウに表示されます。フォルダーは専用のパスワードでロックできます。",
-  "Chooses whether people you share your screen with can see your notes. Off at first: notes have a window of their own that is left out of the shared picture. On moves them into the main window.": "画面を共有している相手にメモが見えるかどうかを切り替えます。最初はオフで、メモは共有した画面に映らない専用のウィンドウに表示されます。オンにするとメイン ウィンドウに移ります。",
+  "Shows or hides your notes: commands, configurations and playbooks in folders. A folder can be locked with its own password.": "メモの表示と非表示を切り替えます。コマンド、設定、プレイブックをフォルダーに分けて保存できます。フォルダーは専用のパスワードでロックできます。",
+  "Chooses whether people you share your screen with can see your notes. On at first. Off moves them from the main window into a window of their own that is left out of the shared picture.": "画面を共有している相手にメモが見えるかどうかを切り替えます。最初はオンです。オフにすると、メモはメイン ウィンドウから、共有した画面に映らない専用のウィンドウに移ります。",
   "Makes a note in the folder selected in the notes and opens it. Link it to an extension to run it on a device.": "メモで選択中のフォルダーに新しいメモを作って開きます。拡張機能にリンクすると機器で実行できます。",
   "Adds the text selected in the terminal to the open note, or to a new note when none is open or it is read-only.": "端末で選択したテキストを開いているメモに追加します。メモが開いていないか読み取り専用のときは新しいメモに入れます。",
 };
