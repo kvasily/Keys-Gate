@@ -11,6 +11,7 @@ import { ProductivityUi } from './productivityUi';
 import { SftpTab } from './sftpTab';
 import { TerminalTab } from './terminalTab';
 import { startLocalizing, tr } from './localize';
+import { fitAmpersand } from './ampersand';
 import { packetTracerDialog } from './packetTracerUi';
 import { PacketTracerPanel } from './packetTracerPanel';
 import type { PtDevice, PtRename } from '../shared/packetTracer';
@@ -1515,6 +1516,7 @@ const policyReady = api.policy().then((p) => {
   document.body.classList.toggle('kiosk', kiosk);
   if (kiosk) $('empty-state').querySelector('p')!.textContent = 'Double-click a saved session to connect.';
 });
+fitAmpersand();
 startOptionHelp();
 void api.loadSettings().then(async (s) => {
   startLocalizing(resolveLanguage(s.language, navigator.language));

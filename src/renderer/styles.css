@@ -11,9 +11,22 @@
   --danger: #e06c6c;
   --warn: #e3b341;
   --ok: #4cc38a;
-  --font-ui: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --font-system: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --font-ui: 'KeysGate Ampersand', var(--font-system);
+  --amp-mono: 'KeysGate Ampersand Mono';
   color-scheme: dark;
 }
+
+/*
+ * The app's own "&" (drawn by scripts/make-ampersand-font.py). These fonts hold that one character
+ * and come first in the app's font lists, so only its look changes: the text itself stays a plain
+ * "&". Terminals, and the samples and hex view that show terminal content, leave them out.
+ * Monospace text uses var(--amp-mono), which ampersand.ts sets to the width that fits.
+ */
+@font-face { font-family: 'KeysGate Ampersand'; src: url('fonts/ampersand.woff2') format('woff2'); unicode-range: U+26; font-display: block; }
+@font-face { font-family: 'KeysGate Ampersand Mono'; src: url('fonts/ampersand-mono.woff2') format('woff2'); unicode-range: U+26; font-display: block; }
+/* As wide as the letters of Consolas. */
+@font-face { font-family: 'KeysGate Ampersand Narrow'; src: url('fonts/ampersand-mono.woff2') format('woff2'); unicode-range: U+26; size-adjust: 91.3%; font-display: block; }
 
 body.light {
   --bg: #f4f5f7;
@@ -37,6 +50,9 @@ body.light dialog::backdrop { background: #0004; }
 [hidden] { display: none !important; }
 html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text); font: 13px var(--font-ui); overflow: hidden; }
 button { font: inherit; color: inherit; }
+/* Fields and code that name no font of their own. */
+:where(input, select, textarea:not(.xterm-helper-textarea)) { font-family: 'KeysGate Ampersand', system-ui, sans-serif; }
+:where(code, pre, kbd, samp) { font-family: var(--amp-mono), monospace; }
 a { color: var(--accent); }
 
 #app { display: flex; flex-direction: column; height: 100%; }
@@ -116,10 +132,10 @@ a { color: var(--accent); }
 .ne-text-box { flex: 1; min-height: 120px; position: relative; display: flex; background: var(--bg); border-radius: 4px; }
 /* The same text as the text box over it, unseen but for the marks: font, padding and tabs must match. */
 .ne-marks { position: absolute; inset: 1px; overflow: hidden; }
-.ne-marks-text { position: absolute; top: 0; left: 0; padding: 8px 10px; white-space: pre; color: transparent; font-family: var(--mono, ui-monospace, Consolas, monospace); font-size: 13px; line-height: 1.45; tab-size: 2; }
+.ne-marks-text { position: absolute; top: 0; left: 0; padding: 8px 10px; white-space: pre; color: transparent; font-family: var(--amp-mono), var(--mono, ui-monospace, Consolas, monospace); font-size: 13px; line-height: 1.45; tab-size: 2; }
 .ne-marks mark { background: #e3b34166; color: transparent; border-radius: 2px; }
 .ne-marks mark.current { background: #2bb3a3; }
-.ne-text { flex: 1; min-width: 0; position: relative; resize: none; padding: 8px 10px; background: transparent; color: var(--text); border: 1px solid var(--border); border-radius: 4px; font-family: var(--mono, ui-monospace, Consolas, monospace); font-size: 13px; line-height: 1.45; tab-size: 2; }
+.ne-text { flex: 1; min-width: 0; position: relative; resize: none; padding: 8px 10px; background: transparent; color: var(--text); border: 1px solid var(--border); border-radius: 4px; font-family: var(--amp-mono), var(--mono, ui-monospace, Consolas, monospace); font-size: 13px; line-height: 1.45; tab-size: 2; }
 .ne-text:focus, .ne-title:focus { outline: 1px solid var(--accent); }
 .ne-text[readonly] { opacity: 0.85; border-style: dashed; }
 .ne-ro-note { display: flex; align-items: center; gap: 6px; color: var(--warn); }
@@ -170,7 +186,8 @@ a { color: var(--accent); }
 #terminals { flex: 1; position: relative; min-height: 0; }
 .term-host { position: absolute; inset: 0; display: none; flex-direction: column; background: var(--bg); }
 .term-host.active { display: flex; }
-.term-body { flex: 1; min-height: 0; min-width: 0; padding: 4px 0 0 6px; }
+/* The system font: no app "&" over a terminal, such as while composing text. */
+.term-body { font-family: var(--font-system); flex: 1; min-height: 0; min-width: 0; padding: 4px 0 0 6px; }
 .pane-title { display: none; align-items: center; gap: 6px; height: 22px; padding: 0 8px; font-size: 12px; background: var(--panel); color: var(--muted); border-bottom: 1px solid var(--border); white-space: nowrap; overflow: hidden; }
 .pane-title .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--muted); flex: none; }
 .pane-title .dot.connecting { background: var(--warn); }
@@ -237,7 +254,7 @@ dialog::backdrop { background: #0008; }
 .btn.primary { background: var(--accent); border-color: var(--accent); color: #0b1a18; font-weight: 600; }
 .btn:disabled { opacity: 0.5; cursor: default; }
 .btn.danger { background: var(--danger); border-color: var(--danger); color: #1a0b0b; font-weight: 600; }
-.fp { font-family: Consolas, Menlo, monospace; background: var(--bg); padding: 6px 8px; border-radius: 4px; word-break: break-all; }
+.fp { font-family: var(--amp-mono), Consolas, Menlo, monospace; background: var(--bg); padding: 6px 8px; border-radius: 4px; word-break: break-all; }
 .warn-box { border-left: 3px solid var(--danger); background: #e06c6c1a; padding: 8px 10px; border-radius: 4px; }
 
 .dlg-tabs { display: flex; flex-wrap: wrap; gap: 2px; padding: 0 16px; border-bottom: 1px solid var(--border); }
@@ -264,7 +281,7 @@ dialog:has(.dlg-tabs) { max-width: 700px; }
 /* Key manager */
 .muted { color: var(--muted); }
 .small { font-size: 11px; }
-.mono { font-family: Consolas, Menlo, monospace; word-break: break-all; }
+.mono { font-family: var(--amp-mono), Consolas, Menlo, monospace; word-break: break-all; }
 .key-list { display: flex; flex-direction: column; gap: 6px; }
 .key-row { display: flex; gap: 10px; align-items: center; padding: 8px 10px; background: var(--bg); border: 1px solid var(--border); border-radius: 6px; }
 .key-row.highlight { border-color: var(--accent); }
@@ -293,7 +310,7 @@ dialog:has(.fwd-table) { max-width: 760px; }
 .fhead strong { flex: 1; font-size: 11px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); }
 .fbtn { width: 24px; height: 22px; border: 1px solid var(--border); background: var(--panel-2); border-radius: 4px; cursor: pointer; }
 .fbtn:hover { border-color: var(--muted); }
-.fpath { margin: 0 8px 6px; padding: 4px 8px; background: var(--bg); color: var(--text); border: 1px solid var(--border); border-radius: 4px; font: 12px Consolas, Menlo, monospace; }
+.fpath { margin: 0 8px 6px; padding: 4px 8px; background: var(--bg); color: var(--text); border: 1px solid var(--border); border-radius: 4px; font: 12px var(--amp-mono), Consolas, Menlo, monospace; }
 .fpath:focus { outline: 1px solid var(--accent); }
 .fcols, .frow { display: grid; grid-template-columns: minmax(100px, 1fr) 60px 112px 76px; gap: 8px; padding: 0 10px; align-items: center; }
 .fpane.local .fcols, .fpane.local .frow { grid-template-columns: minmax(100px, 1fr) 60px 112px; }
@@ -309,7 +326,7 @@ dialog:has(.fwd-table) { max-width: 760px; }
 .frow.dir .ficon { color: var(--warn); }
 .frow .fsize, .frow .fdate, .frow .fmode { color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .frow .fsize { text-align: right; }
-.frow .fmode { font-family: Consolas, Menlo, monospace; font-size: 11px; }
+.frow .fmode { font-family: var(--amp-mono), Consolas, Menlo, monospace; font-size: 11px; }
 .fempty { padding: 16px; color: var(--muted); }
 .finfo { padding: 3px 10px; font-size: 11px; color: var(--muted); border-top: 1px solid var(--border); }
 .fmid { display: flex; flex-direction: column; justify-content: center; gap: 8px; padding: 0 8px; background: var(--panel); }
@@ -352,7 +369,7 @@ dialog:has(.fwd-table) { max-width: 760px; }
 .cmd-head strong { font-size: 11px; text-transform: uppercase; letter-spacing: 0.06em; }
 .cmd-head label { gap: 6px; }
 .cmd-hint { flex: 1; color: var(--muted); }
-#command-window textarea { box-sizing: border-box; width: 100%; min-height: 30px; height: calc(5 * 18px + 14px); resize: none; padding: 6px 8px; background: var(--bg); color: var(--text); border: 1px solid var(--border); border-radius: 4px; font: 13px/18px Consolas, Menlo, monospace; }
+#command-window textarea { box-sizing: border-box; width: 100%; min-height: 30px; height: calc(5 * 18px + 14px); resize: none; padding: 6px 8px; background: var(--bg); color: var(--text); border: 1px solid var(--border); border-radius: 4px; font: 13px/18px var(--amp-mono), Consolas, Menlo, monospace; }
 #command-window textarea:focus { outline: 1px solid var(--accent); }
 
 /* Logging badge */
@@ -362,7 +379,7 @@ dialog:has(.fwd-table) { max-width: 760px; }
 .kw-table { display: flex; flex-direction: column; gap: 6px; }
 .kw-row { display: grid; grid-template-columns: 24px 1fr 44px 70px 44px 24px; gap: 6px; align-items: center; }
 .kw-head { color: var(--muted); font-size: 11px; }
-.kw-row input[type='text'] { width: 100%; padding: 4px 6px; background: var(--bg); color: var(--text); border: 1px solid var(--border); border-radius: 4px; font: 12px Consolas, Menlo, monospace; }
+.kw-row input[type='text'] { width: 100%; padding: 4px 6px; background: var(--bg); color: var(--text); border: 1px solid var(--border); border-radius: 4px; font: 12px var(--amp-mono), Consolas, Menlo, monospace; }
 .kw-row input[type='color'] { width: 40px; height: 24px; padding: 0; border: 1px solid var(--border); background: none; }
 .kw-row .del { background: none; border: none; color: var(--muted); cursor: pointer; font-size: 16px; }
 dialog:has(.kw-table) { max-width: 640px; }
@@ -380,13 +397,13 @@ dialog:has(.kw-table) { max-width: 640px; }
 #script-panel { background: var(--panel); border-top: 1px solid var(--border); padding: 4px 8px 6px; }
 .sp-head { display: flex; align-items: center; gap: 10px; font-size: 12px; color: var(--muted); }
 .sp-head strong { font-size: 11px; text-transform: uppercase; letter-spacing: 0.06em; }
-#sp-name { color: var(--text); font-family: Consolas, Menlo, monospace; }
+#sp-name { color: var(--text); font-family: var(--amp-mono), Consolas, Menlo, monospace; }
 #sp-state { flex: 1; }
 #sp-state.running { color: var(--accent); }
 #sp-state.error { color: var(--danger); }
 #sp-state.done { color: var(--ok); }
 #sp-stop { padding: 2px 10px; font-size: 12px; }
-#sp-log { margin: 4px 0 0; max-height: 96px; overflow: auto; font: 12px Consolas, Menlo, monospace; color: var(--text); white-space: pre-wrap; }
+#sp-log { margin: 4px 0 0; max-height: 96px; overflow: auto; font: 12px var(--amp-mono), Consolas, Menlo, monospace; color: var(--text); white-space: pre-wrap; }
 #sp-log:empty { display: none; }
 
 /* Phase 9: tab groups, bell, menus, key mapping */
@@ -401,7 +418,7 @@ dialog:has(.kw-table) { max-width: 640px; }
 .km-table { display: flex; flex-direction: column; gap: 6px; }
 .km-row { display: grid; grid-template-columns: 150px 130px 1fr 24px; gap: 6px; align-items: center; }
 .km-head { color: var(--muted); font-size: 12px; }
-.key-capture { font-family: Consolas, Menlo, monospace; cursor: pointer; }
+.key-capture { font-family: var(--amp-mono), Consolas, Menlo, monospace; cursor: pointer; }
 .key-capture:focus { outline: 2px solid var(--accent); }
 dialog:has(.km-table) { max-width: 680px; }
 #command-window .cmd-head select { margin-left: 6px; }
@@ -459,7 +476,7 @@ dialog:has(.be-body), dialog:has(.cm-table), dialog:has(.as-table) { max-width: 
 .algo-list { border: 1px solid var(--border); border-radius: 4px; max-height: 170px; overflow: auto; }
 .algo-row { display: flex; align-items: center; gap: 6px; padding: 2px 6px; font-size: 12px; }
 .algo-row.off .algo-name { color: var(--muted); }
-.algo-name { flex: 1; font-family: ui-monospace, monospace; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.algo-name { flex: 1; font-family: var(--amp-mono), ui-monospace, monospace; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .algo-row .icon-btn { border: none; background: none; color: var(--muted); cursor: pointer; font-size: 10px; padding: 0 2px; }
 .algo-row .icon-btn:disabled { opacity: 0.3; cursor: default; }
 .badge.warn { background: var(--warn); color: #1a1405; }
@@ -476,14 +493,14 @@ dialog.app-lock::backdrop { background: var(--bg); }
 .app-lock-form input { width: 220px; }
 
 /* TFTP server log */
-.tftp-log { height: 180px; overflow: auto; font-family: ui-monospace, Consolas, monospace; font-size: 12px; border: 1px solid var(--border); border-radius: 4px; padding: 6px; background: var(--bg); }
+.tftp-log { height: 180px; overflow: auto; font-family: var(--amp-mono), ui-monospace, Consolas, monospace; font-size: 12px; border: 1px solid var(--border); border-radius: 4px; padding: 6px; background: var(--bg); }
 .tftp-line { white-space: pre-wrap; }
 .tftp-line.error { color: var(--danger); }
 .tftp-line.read, .tftp-line.write { color: var(--ok); }
 
 /* Smart card keys */
 .card-key { display: grid; gap: 4px; margin: 8px 0; }
-.card-key textarea { width: 100%; font-family: ui-monospace, Consolas, monospace; font-size: 11px; resize: vertical; }
+.card-key textarea { width: 100%; font-family: var(--amp-mono), ui-monospace, Consolas, monospace; font-size: 11px; resize: vertical; }
 .card-key .btn { justify-self: start; }
 
 /* Tools > SSH Agent and Trusted Host Keys */
@@ -511,7 +528,7 @@ dialog:has(.customize-dialog) { max-width: 760px; width: 760px; }
 body.kiosk #sm-actions, body.kiosk .bb-add, body.kiosk #empty-state .hint { display: none; }
 
 /* Sign-in instructions with block art (MFA QR codes) keep their shape. */
-.dlg-body pre.prompt-instructions { margin: 0 0 10px; font-family: Consolas, "DejaVu Sans Mono", Menlo, monospace; font-size: 12px; line-height: 1; white-space: pre; overflow: auto; max-height: 60vh; }
+.dlg-body pre.prompt-instructions { margin: 0 0 10px; font-family: var(--amp-mono), Consolas, "DejaVu Sans Mono", Menlo, monospace; font-size: 12px; line-height: 1; white-space: pre; overflow: auto; max-height: 60vh; }
 
 /* Help > Search Help */
 dialog:has(.help-search) { max-width: 680px; }
@@ -581,11 +598,11 @@ dialog:has(.pv-body) { max-width: 860px; }
 .pv-meter-bar[data-level='fair'] { background: var(--warn); }
 .pv-meter-bar[data-level='good'], .pv-meter-bar[data-level='strong'] { background: var(--ok); }
 .pv-keyfile { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.pv-generated { flex: 1; padding: 8px; font-family: var(--mono, monospace); font-size: 15px; background: var(--bg); color: var(--text); border: 1px solid var(--border); border-radius: 4px; }
+.pv-generated { flex: 1; padding: 8px; font-family: var(--amp-mono), var(--mono, monospace); font-size: 15px; background: var(--bg); color: var(--text); border: 1px solid var(--border); border-radius: 4px; }
 .pv-checks { display: flex; flex-wrap: wrap; gap: 12px; }
 .pv-extras { display: flex; flex-direction: column; gap: 4px; }
 .pv-extra-name { min-width: 90px; }
-.pgp .pgp-text { width: 100%; box-sizing: border-box; font-family: var(--mono, monospace); font-size: 12px; margin: 6px 0; }
+.pgp .pgp-text { width: 100%; box-sizing: border-box; font-family: var(--amp-mono), var(--mono, monospace); font-size: 12px; margin: 6px 0; }
 .pgp .pgp-ops { display: flex; gap: 4px; margin-bottom: 8px; }
 .pgp .pgp-recipients { display: flex; flex-direction: column; gap: 4px; max-height: 140px; overflow: auto; padding: 6px 8px; background: var(--bg); border: 1px solid var(--border); border-radius: 6px; margin-bottom: 8px; }
 .pgp .pgp-recipients .inline { gap: 8px; }
@@ -609,7 +626,7 @@ dialog:has(.pgp) { max-width: 760px; width: 760px; }
 .va-panel .inline > input[type='text'], .va-panel .inline > input[type='password'], .va-panel .inline > input[type='search'] { flex: 1; }
 .va-panel input[type='number'] { width: 64px; }
 .va-head { font-size: 12px; }
-.va-generated { font-family: var(--mono, monospace); }
+.va-generated { font-family: var(--amp-mono), var(--mono, monospace); }
 .va-list { display: flex; flex-direction: column; gap: 2px; max-height: 180px; overflow: auto; }
 .va-item { text-align: left; padding: 4px 8px; background: none; border: 1px solid transparent; border-radius: 4px; color: var(--text); cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .va-item:hover, .va-item:focus { background: var(--panel-2); border-color: var(--border); }
@@ -625,7 +642,7 @@ dialog:has(.ext-dialog) { max-width: 620px; }
 .ext-list { display: flex; flex-direction: column; gap: 6px; margin: 8px 0; }
 .ext-row { display: grid; grid-template-columns: 1fr auto; gap: 12px; align-items: center; padding: 8px 10px; border: 1px solid var(--border); border-radius: 6px; }
 .ext-name { font-weight: 600; }
-.help-code { font: 13px Consolas, "DejaVu Sans Mono", Menlo, monospace; color: var(--accent, inherit); }
+.help-code { font: 13px var(--amp-mono), Consolas, "DejaVu Sans Mono", Menlo, monospace; color: var(--accent, inherit); }
 .ext-actions { display: flex; align-items: center; gap: 6px; }
 .ext-dialog.drop { outline: 2px dashed var(--accent); outline-offset: -4px; }
 .ext-bad { border-color: var(--danger); }
@@ -768,7 +785,7 @@ input.switch:disabled { opacity: .6; cursor: default; }
 /* paste preview and slow send */
 dialog:has(.paste-dialog) { width: min(760px, 92vw); max-width: 760px; }
 .paste-stats { display: flex; flex-wrap: wrap; gap: 18px; margin: 0 0 4px; }
-.paste-text { width: 100%; box-sizing: border-box; min-height: 160px; max-height: 50vh; resize: vertical; padding: 6px 8px; background: var(--bg); color: var(--text); border: 1px solid var(--border); border-radius: 4px; font: 13px Consolas, "DejaVu Sans Mono", Menlo, monospace; white-space: pre; overflow: auto; }
+.paste-text { width: 100%; box-sizing: border-box; min-height: 160px; max-height: 50vh; resize: vertical; padding: 6px 8px; background: var(--bg); color: var(--text); border: 1px solid var(--border); border-radius: 4px; font: 13px var(--amp-mono), Consolas, "DejaVu Sans Mono", Menlo, monospace; white-space: pre; overflow: auto; }
 .paste-text:focus { outline: 1px solid var(--accent); }
 .paste-slow { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin-top: 10px; }
 .paste-slow > span { font-weight: 600; margin-right: 4px; }

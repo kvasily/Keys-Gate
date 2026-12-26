@@ -84,7 +84,7 @@ window.keysGateExtensions?.register('my-id', (host) => {
 
 `host` is described in [`src/shared/extensionApi.ts`](../src/shared/extensionApi.ts). Import its types and nothing else from the app:
 
-- `tr(text)` translates interface text. `h(tag, attrs, ...children)` builds elements. `modal(build, cancelValue)` shows a dialog in the app's style. Text in the DOM is translated automatically, unless it is inside `pre`, an input or an element with `data-no-i18n`.
+- `tr(text)` translates interface text. `h(tag, attrs, ...children)` builds elements. `modal(build, cancelValue)` shows a dialog in the app's style. Text in the DOM is translated automatically, unless it is inside `pre`, an input or an element with `data-no-i18n`. In the style sheet, start monospace font lists with `var(--amp-mono, Consolas)`, so that "&" looks as it does in the rest of the app.
 - `onCommand(id, fn)` handles a command from the manifest.
 - `addHelpProvider({ heading, search(query) })` adds a section to Help > Search Help.
 - `activeTerminal()` gives you the terminal tab in front. `onTerminalUpdate(fn)` calls you when that tab changes or its screen settles after output. A terminal view gives you `cursorLine()`, `selection()`, `screenLines()`, `send(text)`, `focus()`, `overlay()`, a layer at the top right of the terminal for small controls, and `markLines({ from, to })` (API 2), which highlights rows of the screen (row 0 is the first line of `screenLines()`; `null` removes it). `onOutput(fn)` (API 3) calls `fn` with the text the host sends as it arrives (decoded, with its escape sequences), until you call the function it returns; use it to read a command's whole output, which can be longer than the screen.
