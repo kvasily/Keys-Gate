@@ -798,6 +798,10 @@ export const ja: Record<string, string> = {
   'This folder already has a password.': 'このフォルダーにはすでにパスワードがあります。',
   'Note title': 'メモのタイトル',
   'Note text': 'メモの本文',
+  'Find in note': 'メモ内を検索', 'Find in this note (Ctrl+F)': 'このメモの中を検索 (Ctrl+F)', 'No matches': '一致なし',
+  'Find text in a note': 'メモ内のテキストを検索する',
+  'Press Ctrl+F in an open note, or click the search box in its top right corner, and type. Matches are marked in the note: Enter goes to the next one, Shift+Enter to the previous one, and Esc returns to the text.':
+    '開いているメモで Ctrl+F を押すか、右上の検索ボックスをクリックして入力します。一致した箇所はメモの中で強調表示されます。Enter で次、Shift+Enter で前の一致に移動し、Esc で本文に戻ります。',
   'Kind of note': 'メモの種類',
   'Link this note to an extension to get its buttons, such as running it on the device in front': 'メモを拡張機能にリンクすると、手前の機器で実行するなどのボタンが使えるようになります',
   'Plain note': '通常のメモ',

@@ -8,6 +8,11 @@ export interface NoteTabEvents {
   onTitle?(t: NoteTab): void;
 }
 
+/** Ctrl+F (Cmd+F on a Mac), which searches in the open note. */
+export function isFindKey(e: KeyboardEvent): boolean {
+  return e.key.toLowerCase() === 'f' && (e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey;
+}
+
 export class NoteTab {
   readonly kind = 'note' as const;
   readonly host: HTMLDivElement;

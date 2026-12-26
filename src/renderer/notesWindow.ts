@@ -9,7 +9,7 @@ import { NOTES_WINDOW, type CaptureHiding } from '../shared/notesPrivacy';
 import { trackActivity } from './appLock';
 import { h, icon } from './dom';
 import { localizeRoot, tr } from './localize';
-import { NoteTab } from './noteTab';
+import { NoteTab, isFindKey } from './noteTab';
 
 const api = window.kg;
 const BOUNDS_KEY = 'notes-window';
@@ -21,6 +21,8 @@ export interface NotesWindowEvents {
   onTabClosed(noteId: string): void;
   /** The user asked for notes to be seen in screen sharing again. */
   onShare(): void;
+  /** Ctrl+F: search in the note in front. */
+  onFind(noteId: string | null): void;
 }
 
 const HIDING_TEXT: Record<CaptureHiding, string> = {
@@ -51,6 +53,11 @@ export class NotesWindow {
 
   get focused(): boolean {
     return !!this.win?.document.hasFocus();
+  }
+
+  /** The note in front. */
+  get activeNoteId(): string | null {
+    return this.active?.noteId ?? null;
   }
 
   get document(): Document | null {
@@ -236,6 +243,12 @@ export class NotesWindow {
     doc.addEventListener('mousedown', (e) => { if (!this.menu.contains(e.target as Node)) hideMenu(); });
     w.addEventListener('blur', hideMenu);
     w.addEventListener('resize', () => this.saveBounds(w));
+
+    doc.addEventListener('keydown', (e) => {
+      if (!isFindKey(e) || this.dialog.open) return;
+      e.preventDefault();
+      this.events.onFind(this.activeNoteId);
+    });
 
     const noPicture = h('canvas', { width: 1, height: 1 });
     doc.addEventListener('dragstart', (e) => e.dataTransfer?.setDragImage(noPicture, 0, 0), true);

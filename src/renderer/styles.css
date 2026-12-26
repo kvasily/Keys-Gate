@@ -103,10 +103,23 @@ a { color: var(--accent); }
 .nt-lock.sealed { color: var(--warn); }
 .note-page { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 8px; padding: 10px 14px 12px; }
 .tab .tab-note-ico, .pane-title .tab-note-ico { width: 13px; height: 13px; flex: none; stroke: var(--accent); fill: none; stroke-width: 1.6; }
-.ne-head { display: flex; align-items: center; gap: 6px; }
+.ne-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .ne-title { flex: 1; min-width: 120px; max-width: 420px; padding: 5px 8px; background: var(--bg); border: 1px solid var(--border); border-radius: 4px; color: var(--text); font-weight: 600; font-size: 14px; }
 .ne-kind { min-width: 0; max-width: 320px; }
-.ne-text { flex: 1; min-height: 120px; resize: none; padding: 8px 10px; background: var(--bg); color: var(--text); border: 1px solid var(--border); border-radius: 4px; font-family: var(--mono, ui-monospace, Consolas, monospace); font-size: 13px; line-height: 1.45; tab-size: 2; }
+.ne-find { display: flex; align-items: center; gap: 4px; margin-left: auto; }
+.ne-find > svg { width: 14px; height: 14px; flex: none; stroke: var(--muted); fill: none; stroke-width: 1.6; }
+.ne-find-input { width: 170px; min-width: 0; padding: 5px 8px; background: var(--bg); border: 1px solid var(--border); border-radius: 4px; color: var(--text); }
+.ne-find-input:focus { outline: 1px solid var(--accent); }
+.ne-find-count { min-width: 34px; text-align: right; white-space: nowrap; }
+.ne-find.none .ne-find-count { color: var(--warn); }
+.ne-find .icon-btn:disabled { opacity: 0.4; cursor: default; }
+.ne-text-box { flex: 1; min-height: 120px; position: relative; display: flex; background: var(--bg); border-radius: 4px; }
+/* The same text as the text box over it, unseen but for the marks: font, padding and tabs must match. */
+.ne-marks { position: absolute; inset: 1px; overflow: hidden; }
+.ne-marks-text { position: absolute; top: 0; left: 0; padding: 8px 10px; white-space: pre; color: transparent; font-family: var(--mono, ui-monospace, Consolas, monospace); font-size: 13px; line-height: 1.45; tab-size: 2; }
+.ne-marks mark { background: #e3b34166; color: transparent; border-radius: 2px; }
+.ne-marks mark.current { background: #2bb3a3; }
+.ne-text { flex: 1; min-width: 0; position: relative; resize: none; padding: 8px 10px; background: transparent; color: var(--text); border: 1px solid var(--border); border-radius: 4px; font-family: var(--mono, ui-monospace, Consolas, monospace); font-size: 13px; line-height: 1.45; tab-size: 2; }
 .ne-text:focus, .ne-title:focus { outline: 1px solid var(--accent); }
 .ne-text[readonly] { opacity: 0.85; border-style: dashed; }
 .ne-ro-note { display: flex; align-items: center; gap: 6px; color: var(--warn); }
