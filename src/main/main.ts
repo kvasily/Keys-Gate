@@ -1014,7 +1014,7 @@ async function startTransfer(owner: WebContents, id: string, action: TransferAct
 }
 
 /** Menu commands that act on the notes window while it has the focus. */
-const NOTES_WINDOW_ACTIONS = new Set<MenuAction>(['toggle-notes', 'new-note', 'notes-sharing', 'copy', 'paste', 'select-all', 'close-tab', 'lock-app']);
+const NOTES_WINDOW_ACTIONS = new Set<MenuAction>(['toggle-notes', 'new-note', 'notes-sharing', 'copy', 'paste', 'select-all', 'find', 'close-tab', 'lock-app']);
 
 function buildMenu(): void {
   const actions = new WeakMap<object, MenuAction>();

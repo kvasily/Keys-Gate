@@ -17,6 +17,7 @@ import { confirmDialog, modal, textDialog, withDialogsIn } from './dialogs';
 import { h, icon, uid } from './dom';
 import type { ExtensionManager } from './extensionHost';
 import { tr } from './localize';
+import { NoteSearch } from './noteSearch';
 import { NotesWindow } from './notesWindow';
 import { vaultAssist } from './vaultAssist';
 
@@ -56,6 +57,8 @@ export class NotesPanel {
   private openId: string | null = null;
   /** Notes open in tabs. */
   private readonly tabs = new Map<string, NoteTabHandle>();
+  /** The search box of each open note. */
+  private readonly searches = new Map<string, NoteSearch>();
   private readonly collapsed = new Set<string>();
   private filter = '';
   private saveTimer: ReturnType<typeof setTimeout> | undefined;
@@ -68,6 +71,7 @@ export class NotesPanel {
     onTabActivated: (id) => this.noteTabActivated(id),
     onTabClosed: (id) => this.tabClosed(id),
     onShare: () => this.setShared(true),
+    onFind: (id) => this.find(id),
   });
   /** Notes that were open when the notes window closed; they open again with it. */
   private parked: string[] = [];
@@ -231,6 +235,7 @@ export class NotesPanel {
       case 'copy': doc.execCommand('copy'); return true;
       case 'paste': doc.execCommand('paste'); return true;
       case 'select-all': doc.execCommand('selectAll'); return true;
+      case 'find': if (!this.window.dialog.open) this.find(this.window.activeNoteId); return true;
       case 'close-tab': if (!this.window.dialog.open) this.window.closeActiveTab(); return true;
       default: return false;
     }
@@ -691,6 +696,11 @@ export class NotesPanel {
     if (focus) this.nextFrame(() => (this.tabs.get(id)?.body.querySelector('textarea') as HTMLTextAreaElement | null)?.focus());
   }
 
+  /** Goes to the search box of an open note. */
+  find(id: string | null): void {
+    if (id) this.searches.get(id)?.open();
+  }
+
   /** In the window the notes are in: a covered main window may not draw for a while. */
   private nextFrame(fn: () => void): void {
     (this.window.document?.defaultView ?? window).requestAnimationFrame(fn);
@@ -705,6 +715,7 @@ export class NotesPanel {
   /** A note's tab was closed. */
   tabClosed(id: string): void {
     this.tabs.delete(id);
+    this.searches.delete(id);
     if (this.openId === id) this.openId = null;
   }
 
@@ -735,7 +746,7 @@ export class NotesPanel {
     for (const id of [...this.tabs.keys()]) {
       if (only && id !== only) continue;
       const hit = findNote(this.tree.root, id);
-      if (hit?.node.type !== 'note') { if (this.shared) this.deps.closeTab(id); else this.window.closeTab(id); this.tabs.delete(id); continue; }
+      if (hit?.node.type !== 'note') { if (this.shared) this.deps.closeTab(id); else this.window.closeTab(id); this.tabClosed(id); continue; }
       this.renderEditor(hit.node, this.tabs.get(id)!);
     }
   }
@@ -754,6 +765,9 @@ export class NotesPanel {
       // Tab types a tab (configs and playbooks are indented); Esc leaves the box.
       if (e.key === 'Tab' && !e.ctrlKey && !note.readOnly) { e.preventDefault(); text.setRangeText('  ', text.selectionStart, text.selectionEnd, 'end'); text.dispatchEvent(new Event('input')); }
     });
+
+    const search = new NoteSearch(text, this.searches.get(note.id));
+    this.searches.set(note.id, search);
 
     // The kind: plain, or one an extension offers.
     const offered = this.deps.extensions.noteKinds();
@@ -799,10 +813,11 @@ export class NotesPanel {
       h('div', { class: 'ne-head' },
         title,
         this.readOnlyButton(note, 'ne-ro'),
-        kindSel),
+        kindSel,
+        search.bar),
       actions.children.length || info.childNodes.length ? h('div', { class: 'ne-tools' }, actions, current ? this.targetLine() : '', info.childNodes.length ? info : '') : '',
       note.readOnly ? h('div', { class: 'ne-ro-note small' }, icon('noEdit'), h('span', {}, 'Read-only. Click the pencil to edit.')) : '',
-      text);
+      search.view);
   }
 
   /** Says which terminal the buttons send to; kept up to date as tabs change. */

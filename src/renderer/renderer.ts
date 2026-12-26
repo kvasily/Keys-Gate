@@ -45,7 +45,7 @@ import { firstRunExtensionsDialog, shouldOfferExtensions } from './firstRunExten
 import { firstRunUpdatesDialog, updateOfferDialog } from './updateOffer';
 import { TabLocker, explainNoTabs } from './tabLock';
 import { NotesPanel } from './notesPanel';
-import { NoteTab } from './noteTab';
+import { NoteTab, isFindKey } from './noteTab';
 import { appLockDialog, onAppLock, coverEarly, firstRunAppLockDialog, isAppLocked, lockApp, whenUnlocked, lockAtStart, shouldOfferAppLock, watchIdleApp } from './appLock';
 import { lockVault, masterPasswordDialog, resetUnlockSkip, unlockPrompt } from './vaultUi';
 
@@ -419,6 +419,7 @@ function dropIntoPane(moving: Tab[], target: Tab, before: Tab | null): void {
 
 function activate(tab: Tab | null): void {
   const changed = active !== tab;
+  if (changed && !findBar.hidden && !(tab instanceof TerminalTab)) closeFind(); // it searches terminals only
   active = tab;
   if (tab) split.show(tab);
   for (const t of tabs) t.setActive(t === tab);
@@ -1035,7 +1036,8 @@ function updateToolbar(): void {
   const connected = active?.status === 'connected' || active?.status === 'connecting';
   toolbarButtons.reconnect && (toolbarButtons.reconnect.disabled = !active || connected);
   toolbarButtons.disconnect && (toolbarButtons.disconnect.disabled = !connected);
-  for (const k of ['copy', 'paste', 'find', 'log']) toolbarButtons[k] && (toolbarButtons[k].disabled = !termTab());
+  for (const k of ['copy', 'paste', 'log']) toolbarButtons[k] && (toolbarButtons[k].disabled = !termTab());
+  toolbarButtons.find && (toolbarButtons.find.disabled = !termTab() && !(active instanceof NoteTab));
   for (const k of ['clone']) toolbarButtons[k] && (toolbarButtons[k].disabled = !active);
 }
 
@@ -1082,6 +1084,7 @@ setInterval(updateLiveStatus, 1000);
 const findBar = $('find-bar');
 const findInput = $<HTMLInputElement>('find-input');
 function openFind(): void {
+  if (active instanceof NoteTab) return notes.find(active.noteId);
   if (!termTab()) return;
   findBar.hidden = false;
   findInput.select();
@@ -1099,6 +1102,13 @@ $('find-close').onclick = closeFind;
 findInput.addEventListener('keydown', (e) => {
   if (e.key === 'Enter') (e.shiftKey ? termTab()?.search.findPrevious(findInput.value, findOpts) : termTab()?.search.findNext(findInput.value, findOpts));
   if (e.key === 'Escape') closeFind();
+});
+
+// In a terminal Ctrl+F belongs to the program running there.
+document.addEventListener('keydown', (e) => {
+  if (!isFindKey(e) || !(active instanceof NoteTab) || dialogOpen() || (e.target as Element).closest?.('.xterm')) return;
+  e.preventDefault();
+  openFind();
 });
 
 // ---------- splitter ----------

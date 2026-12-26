@@ -7,6 +7,7 @@ import {
   NOTES_ROOT_ID, addNote, addNoteFolder, appendToNote, emptyNotes, filterNotes, findNote, moveNoteNode, openProtectedFolders,
   parseNotes, removeNoteNode, setNoteKind, setNoteReadOnly, setNoteText, splitNoteKind, type NoteFolder, type NotesTree,
 } from '../src/shared/notes';
+import { findMatches, matchFrom } from '../src/shared/textSearch';
 import { applyConfigPlan, commandsPlan, noteConfigLines, savePlan } from '../extensions/cisco-ios/src/notes';
 
 const N = 1 << 10; // fast scrypt for tests
@@ -187,5 +188,23 @@ describe('Cisco IOS notes', () => {
 
   it('runs commands as typed', () => {
     expect(commandsPlan('exec', '! check\nshow ip int br\n\nshow vlan')).toEqual({ ok: true, lines: ['show ip int br', 'show vlan'] });
+  });
+});
+
+describe('search in a note', () => {
+  it('finds every match, whatever the case, as plain text', () => {
+    expect(findMatches('Vlan 10\nvlan 20', 'VLAN')).toEqual([{ start: 0, end: 4 }, { start: 8, end: 12 }]);
+    expect(findMatches('10.0.0.1 10a0', '10.0')).toEqual([{ start: 0, end: 4 }]);
+    expect(findMatches('a (b) [c] \\d {e}/$^', '\\d {e}/$^')).toEqual([{ start: 10, end: 19 }]);
+    expect(findMatches('anything', '')).toEqual([]);
+  });
+
+  it('keeps positions right after letters whose lower case is longer', () => {
+    expect(findMatches('İİ show', 'SHOW')).toEqual([{ start: 3, end: 7 }]);
+  });
+
+  it('starts at the cursor and goes round', () => {
+    const m = findMatches('x..x..x', 'x');
+    expect([matchFrom(m, 0), matchFrom(m, 1), matchFrom(m, 7), matchFrom([], 0)]).toEqual([0, 1, 0, -1]);
   });
 });
