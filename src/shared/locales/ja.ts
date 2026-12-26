@@ -223,11 +223,11 @@ export const ja: Record<string, string> = {
   'Tabs and tiled layouts': 'タブと並べて表示',
   'Move to Its Own Tab': '個別のタブに移動', 'Show Below the Current Tab': '現在のタブの下に表示',
   'Close this window and keep the session in its own tab': 'このウィンドウを閉じ、セッションは個別のタブで続ける',
-  'Drag to the tabs to hide this window, or onto another window to move it': 'タブの列にドラッグするとこのウィンドウを隠し、別のウィンドウにドラッグすると移動します',
+  'Drag to the tabs to hide this window, onto another window to move it, or onto another window’s title to share that window as tabs': 'タブの列にドラッグするとこのウィンドウを隠し、別のウィンドウにドラッグすると移動し、別のウィンドウのタイトルにドラッグするとそのウィンドウにタブとして加わります',
   '{name} is still open in its own tab.': '{name} は個別のタブで開いたままです。',
   'Open another tab first: a split screen needs two.': '先に別のタブを開いてください。分割画面には 2 つ必要です。',
-  'Every session opens in its own tab. Tile the open tabs side by side, stacked or in a grid from the View menu, or drag a tab onto the terminal. To hide a window of a split screen, drag its title to the tabs or press its ×: the session keeps running in its own tab. Save the open tabs as a workspace to open them all again later.':
-    'セッションはそれぞれのタブで開きます。[表示] メニューで開いているタブを左右・上下・グリッドに並べるか、タブを端末の上にドラッグします。分割画面のウィンドウを隠すには、タイトルをタブの列にドラッグするか × を押します。セッションはそのタブで動き続けます。開いているタブをワークスペースとして保存すると、後でまとめて開き直せます。',
+  'Every session opens in its own tab. Tile the open tabs side by side, stacked or in a grid from the View menu, or drag a tab onto the terminal. To hide a window of a split screen, drag its title to the tabs or press its ×: the session keeps running in its own tab. To keep several notes or sessions in one window of the split, drop them on its title: they become tabs there. Save the open tabs as a workspace to open them all again later.':
+    'セッションはそれぞれのタブで開きます。[表示] メニューで開いているタブを左右・上下・グリッドに並べるか、タブを端末の上にドラッグします。分割画面のウィンドウを隠すには、タイトルをタブの列にドラッグするか × を押します。セッションはそのタブで動き続けます。分割画面の 1 つのウィンドウに複数のノートやセッションを入れるには、そのタイトルにドロップします。そこでタブとして切り替えられます。開いているタブをワークスペースとして保存すると、後でまとめて開き直せます。',
   'Telnet, serial and other connections': 'Telnet、シリアルなどの接続',
   'Choose the protocol on a session\'s Connection page: SSH2, Telnet, RLogin, Raw TCP, Serial, Local shell, Remote Desktop, TN3270 or FTP.':
     'プロトコルはセッションの [接続] ページで選びます: SSH2、Telnet、RLogin、Raw TCP、シリアル、ローカル シェル、リモート デスクトップ、TN3270、FTP。',

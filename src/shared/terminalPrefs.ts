@@ -238,6 +238,10 @@ export interface WorkspaceTab {
   group?: string;
   /** false: the tab was open beside a split screen, not in it. */
   tiled?: boolean;
+  /** Tabs with the same number share a pane of the split screen. */
+  pane?: number;
+  /** The tab its pane was showing. */
+  front?: boolean;
 }
 
 export interface Workspace {

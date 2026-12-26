@@ -5,6 +5,7 @@ import { h, icon } from './dom';
 export interface NoteTabEvents {
   onActivate(t: NoteTab): void;
   onClose(t: NoteTab): void;
+  onTitle?(t: NoteTab): void;
 }
 
 export class NoteTab {
@@ -46,6 +47,7 @@ export class NoteTab {
     this.titleEl.textContent = title;
     this.paneTitle.textContent = title;
     this.tabEl.title = title;
+    this.events.onTitle?.(this);
   }
 
   mount(parent: HTMLElement): void {

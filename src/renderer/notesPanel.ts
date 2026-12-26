@@ -37,6 +37,8 @@ export interface NotesDeps {
   openTab(noteId: string, title: string): NoteTabHandle;
   /** The terminal tab a note's buttons send to (the last one in front), if any. */
   targetTitle(): string | null;
+  /** A note is being dragged out of the list (null when the drag ends), so it can be dropped into the split screen. */
+  dragNote(noteId: string | null): void;
   /** Closes a note's tab, if open. */
   closeTab(noteId: string): void;
 }
@@ -355,7 +357,8 @@ export class NotesPanel {
     });
     row.addEventListener('dblclick', () => (isFolder ? (node.sealed ? undefined : this.toggleFolder(node.id)) : this.openNote(node.id, true)));
     row.addEventListener('contextmenu', (e) => { e.preventDefault(); e.stopPropagation(); this.select(node.id); this.showMenu(e, node); });
-    row.addEventListener('dragstart', (e) => { e.dataTransfer!.setData('application/x-kg-note', node.id); e.dataTransfer!.effectAllowed = 'move'; });
+    row.addEventListener('dragstart', (e) => { e.dataTransfer!.setData('application/x-kg-note', node.id); e.dataTransfer!.effectAllowed = 'move'; if (!isFolder && this.shared) this.deps.dragNote(node.id); });
+    row.addEventListener('dragend', () => this.deps.dragNote(null));
     if (isFolder && !node.sealed) {
       row.addEventListener('dragover', (e) => { e.preventDefault(); row.classList.add('drop-target'); });
       row.addEventListener('dragleave', () => row.classList.remove('drop-target'));
@@ -669,6 +672,11 @@ export class NotesPanel {
   }
 
   // ---------- the editor ----------
+
+  /** Opens a note, for one dropped onto the terminals. */
+  open(id: string): void {
+    this.openNote(id, false);
+  }
 
   /** Opens a note in its own tab beside the terminals. */
   private openNote(id: string, focus: boolean): void {
