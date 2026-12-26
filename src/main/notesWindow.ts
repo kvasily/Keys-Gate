@@ -1,4 +1,4 @@
-// The separate window that notes are shown in unless they may be seen in screen sharing. The main
+// The separate window that notes are shown in while they are hidden from screen sharing. The main
 // window opens it (window.open) and draws in it; here it is kept out of screen captures before it
 // is ever shown. Only a whole window can be left out of a capture, not a part of one, which is
 // why private notes have a window of their own.

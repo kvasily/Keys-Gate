@@ -1,4 +1,4 @@
-// The window notes are shown in while screen sharing must not see them (the default). Main keeps it
+// The window notes are shown in while the user hides them from screen sharing. Main keeps it
 // out of screen captures. It has no script of its own: the main window opens it and draws in it, so
 // the notes code is the same in both places.
 //

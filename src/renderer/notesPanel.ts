@@ -4,8 +4,8 @@
 // several people sharing the app each keep their own folder. A note can be set to read-only (the
 // pencil on its row and in the editor), and can be linked to a kind of note an extension offers;
 // it then gets that extension's buttons, such as applying it to the device in front.
-// Unless the user lets screen sharing see the notes, the list and the open notes are in a window of
-// their own that screen captures leave out (notesWindow.ts), and the main window shows nothing of them.
+// When the user hides notes from screen sharing, the list and the open notes are in a window of their
+// own that screen captures leave out (notesWindow.ts), and the main window shows nothing of them.
 import type { NoteView } from '../shared/extensionApi';
 import {
   NOTES_ROOT_ID, addNote, addNoteFolder, appendToNote, emptyNotes, filterNotes, findNote, moveNoteNode, notePath,
@@ -23,7 +23,7 @@ import { vaultAssist } from './vaultAssist';
 const api = window.kg;
 const SHOWN_KEY = 'notes-shown';
 const SPLIT_KEY = 'notes-split';
-/** Set when screen sharing may see the notes: they are then part of the main window. */
+/** '0' when notes are hidden from screen sharing. Otherwise (the default) they are part of the main window. */
 const SHARED_KEY = 'notes-in-screen-sharing';
 const SAVE_DELAY = 500;
 
@@ -61,7 +61,7 @@ export class NotesPanel {
   private readonly views = new Map<string, NoteView>();
   /** Kiosk mode: no notes at all. */
   disabled = false;
-  private shared = localStorage.getItem(SHARED_KEY) === '1';
+  private shared = localStorage.getItem(SHARED_KEY) !== '0';
   private readonly window = new NotesWindow({
     onTabActivated: (id) => this.noteTabActivated(id),
     onTabClosed: (id) => this.tabClosed(id),
