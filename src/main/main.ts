@@ -44,9 +44,10 @@ import { SessionLogger } from './sessionLogger';
 import { ScriptRun } from './scriptRunner';
 import { sshCatalog } from './sshCatalog';
 import { LockPassword } from './lockPassword';
+import { notesZip, safeFileName } from './notesExport';
 import { NotesStore } from './notesStore';
 import { attachNotesWindow, focusedAppWindow, mainWindow, notesWindowFocused, notesWindowOptions, registerNotesWindowIpc, setQuitting } from './notesWindow';
-import type { NotesTree } from '../shared/notes';
+import type { ExportChoices, NotesTree } from '../shared/notes';
 import { checkForUpdates, installerUpdateChoice, type ExtensionStepResult, type UpdateOffer } from './updater';
 import { findExtensionUpdates, releaseExtensionFiles } from './extensionUpdates';
 import { chooseDataDir } from '../shared/portable';
@@ -632,6 +633,29 @@ function registerIpc(): void {
   ipcMain.handle('notes:unlock', (_e, tree: NotesTree, folderId: string, password: string) => notes.unlock(tree, folderId, password));
   ipcMain.handle('notes:unprotect', (_e, tree: NotesTree, folderId: string, password: string) => notes.unprotect(tree, folderId, password));
   ipcMain.handle('notes:lock', (_e, tree: NotesTree | null, folderId?: string) => wrap(() => notes.lock(tree, folderId)));
+  ipcMain.handle('notes:export', async (_e, tree: NotesTree, ids: string[], choices: ExportChoices, name: string | null) => {
+    try {
+      const lang = uiLanguage();
+      const r = notes.collect(tree, ids, choices);
+      if (!r.ok) return r;
+      if (!r.items.length) throw new Error('There is nothing to export.');
+      const zip = notesZip(r.items, (s) => translate(lang, s), lang);
+      const d = new Date();
+      const day = [d.getFullYear(), d.getMonth() + 1, d.getDate()].map((n) => String(n).padStart(2, '0')).join('-');
+      const opts = {
+        title: translate(lang, 'Export Notes'),
+        defaultPath: join(downloadDir(), `${name ? safeFileName(name) : `${translate(lang, 'Notes')} ${day}`}.zip`),
+        filters: [{ name: 'Zip', extensions: ['zip'] }],
+      };
+      const win = focusedAppWindow();
+      const pick = await (win ? dialog.showSaveDialog(win, opts) : dialog.showSaveDialog(opts));
+      if (pick.canceled || !pick.filePath) return { ok: true, path: null };
+      writeFileSync(pick.filePath, zip);
+      return { ok: true, path: pick.filePath };
+    } catch (err) {
+      return { ok: false, error: (err as Error).message };
+    }
+  });
   ipcMain.handle('lock:verify', (_e, password: string) => lockPassword.verify(password, vault.hasMaster ? (p) => vault.verify(p) : undefined));
   ipcMain.handle('print:text', (e, title: string, pages: string[]) => wrap(() => printText(BrowserWindow.fromWebContents(e.sender), title, pages)));
   ipcMain.handle('pkcs11:list', (_e, library: string, token: string) => wrap(() => {

@@ -128,6 +128,11 @@ export interface KgApi {
   notesUnprotect(tree: import('./notes').NotesTree, folderId: string, password: string): Promise<{ ok: true; tree: import('./notes').NotesTree } | { ok: false; error: string; waitMs?: number }>;
   /** Locks one folder, or all of them when no id is given. Saves `tree` first when given. */
   notesLock(tree: import('./notes').NotesTree | null, folderId?: string): Promise<Result<import('./notes').NotesTree>>;
+  /**
+   * Saves notes and folders as a zip the user picks a place for (null when they cancel). `folderId`
+   * is the folder whose password was wrong. `name` suggests a file name; without it, a neutral one.
+   */
+  notesExport(tree: import('./notes').NotesTree, ids: string[], choices: import('./notes').ExportChoices, name: string | null): Promise<{ ok: true; path: string | null } | { ok: false; error: string; waitMs?: number; folderId?: string }>;
   /** Shows the notes window (opened with window.open and kept out of screen captures); says how well that works here. */
   notesWindowShow(opts: { focus: boolean; pinned: boolean }): Promise<import('./notesPrivacy').CaptureHiding>;
   notesWindowPin(on: boolean): Promise<void>;

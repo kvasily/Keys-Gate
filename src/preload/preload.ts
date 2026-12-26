@@ -58,6 +58,7 @@ const api: KgApi = {
   notesUnlock: (tree, folderId, password) => ipcRenderer.invoke('notes:unlock', tree, folderId, password),
   notesUnprotect: (tree, folderId, password) => ipcRenderer.invoke('notes:unprotect', tree, folderId, password),
   notesLock: (tree, folderId) => ipcRenderer.invoke('notes:lock', tree, folderId),
+  notesExport: (tree, ids, choices, name) => ipcRenderer.invoke('notes:export', tree, ids, choices, name),
   notesWindowShow: (opts) => ipcRenderer.invoke('notes-window:show', opts),
   notesWindowPin: (on) => ipcRenderer.invoke('notes-window:pin', on),
   notesWindowClose: () => ipcRenderer.invoke('notes-window:close'),

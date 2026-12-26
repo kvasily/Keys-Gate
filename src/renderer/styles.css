@@ -248,6 +248,7 @@ dialog:has(.dlg-tabs) { max-width: 700px; }
 .form-grid { display: grid; grid-template-columns: 130px 1fr; gap: 8px 12px; align-items: center; }
 .form-grid label { color: var(--muted); }
 .form-grid .row { display: contents; }
+.form-grid .row[hidden] { display: none; }
 .form-grid .full { grid-column: 1 / -1; }
 .form-grid input[type='text'], .form-grid input[type='number'], .form-grid input[type='password'], .form-grid select, .form-grid textarea, .app-lock-form input {
   width: 100%; padding: 5px 8px; background: var(--bg); color: var(--text); border: 1px solid var(--border); border-radius: 4px; font: inherit;
