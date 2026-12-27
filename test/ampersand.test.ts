@@ -1,6 +1,7 @@
 import { readFileSync, readdirSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_TERMINAL } from '../src/shared/types';
+import { appearanceOf, normaliseSettings } from '../src/shared/productivity';
 import { SCHEMES } from '../src/shared/themes';
 
 const css = readFileSync('src/renderer/styles.css', 'utf8');
@@ -14,7 +15,13 @@ function missing(sheet: string): string[] {
     .map(([, sel]) => sel.trim());
 }
 
-describe('the app’s own "&"', () => {
+describe('Key’s Ampersand', () => {
+  it('is off until it is turned on, and its choice is kept', () => {
+    expect(appearanceOf(normaliseSettings({})).keysAmpersand).toBe(false);
+    expect(appearanceOf(normaliseSettings({ keysAmpersand: true })).keysAmpersand).toBe(true);
+    expect(/:root \{[^}]*\}/.exec(css)?.[0]).not.toContain("'KeysGate Ampersand");
+  });
+
   it('comes with fonts that hold only that character and are shipped', () => {
     const faces = css.match(/@font-face \{[^}]*\}/g) ?? [];
     expect(faces).toHaveLength(3);
@@ -27,7 +34,7 @@ describe('the app’s own "&"', () => {
   });
 
   it('is used by all app text except samples of terminal content', () => {
-    expect(css).toMatch(/--font-ui: 'KeysGate Ampersand',/);
+    expect(css).toMatch(/:root\.keys-ampersand \{\s*--font-ui: 'KeysGate Ampersand',/);
     expect(missing(css).sort()).toEqual([...TERMINAL_LIKE].sort());
     for (const id of readdirSync('extensions')) {
       let sheet = '';

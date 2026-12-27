@@ -11,7 +11,7 @@ import { ProductivityUi } from './productivityUi';
 import { SftpTab } from './sftpTab';
 import { TerminalTab } from './terminalTab';
 import { startLocalizing, tr } from './localize';
-import { fitAmpersand } from './ampersand';
+import { showKeysAmpersand } from './ampersand';
 import { packetTracerDialog } from './packetTracerUi';
 import { PacketTracerPanel } from './packetTracerPanel';
 import type { PtDevice, PtRename } from '../shared/packetTracer';
@@ -113,7 +113,7 @@ const productivity = new ProductivityUi(
 );
 
 let defaultScheme = 'slate';
-let look: Appearance = { scheme: 'slate', ui: 'dark', appBrightness: 100, terminalBrightness: 100, colorKey: true };
+let look: Appearance = { scheme: 'slate', ui: 'dark', appBrightness: 100, terminalBrightness: 100, colorKey: true, keysAmpersand: false };
 const systemLight = window.matchMedia('(prefers-color-scheme: light)');
 function applyAppearance(a: Appearance): void {
   look = a;
@@ -122,6 +122,7 @@ function applyAppearance(a: Appearance): void {
   // Brightness is a filter on the window's parts (see styles.css), the terminal's set apart from the rest.
   document.documentElement.style.setProperty('--app-filter', brightnessFilter(a.appBrightness));
   document.documentElement.style.setProperty('--term-filter', brightnessFilter(a.terminalBrightness));
+  showKeysAmpersand(a.keysAmpersand);
   for (const t of tabs) if (t instanceof TerminalTab) t.applyScheme(a.scheme);
   updateColorKey();
 }
@@ -1517,7 +1518,6 @@ const policyReady = api.policy().then((p) => {
   document.body.classList.toggle('kiosk', kiosk);
   if (kiosk) $('empty-state').querySelector('p')!.textContent = 'Double-click a saved session to connect.';
 });
-fitAmpersand();
 startOptionHelp();
 void api.loadSettings().then(async (s) => {
   startLocalizing(resolveLanguage(s.language, navigator.language));

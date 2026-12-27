@@ -101,7 +101,7 @@ describe('brightness', () => {
 
   it('reads brightness and the color key from settings', () => {
     const s = normaliseSettings({ appBrightness: 70, terminalBrightness: 999, showColorKey: false });
-    expect(appearanceOf(s)).toEqual({ scheme: 'slate', ui: 'dark', appBrightness: 70, terminalBrightness: 150, colorKey: false });
+    expect(appearanceOf(s)).toEqual({ scheme: 'slate', ui: 'dark', appBrightness: 70, terminalBrightness: 150, colorKey: false, keysAmpersand: false });
     expect(appearanceOf(normaliseSettings({}))).toMatchObject({ appBrightness: 100, terminalBrightness: 100, colorKey: true });
   });
 

@@ -138,6 +138,7 @@ export class ProductivityUi {
     this.settings.appBrightness = clampBrightness(a.appBrightness);
     this.settings.terminalBrightness = clampBrightness(a.terminalBrightness);
     this.settings.showColorKey = a.colorKey;
+    this.settings.keysAmpersand = a.keysAmpersand;
   }
 
   refreshTargets(): void {
@@ -497,9 +498,12 @@ export class ProductivityUi {
         const termBright = slider(choice.terminalBrightness, 'Terminal brightness');
         const colorKey = h('input', { type: 'checkbox' });
         colorKey.checked = choice.colorKey;
+        const ampersand = h('input', { type: 'checkbox' });
+        ampersand.checked = choice.keysAmpersand;
         const current = (): Choice => ({
           scheme, ui: ui.value as AppSettings['uiTheme'], language: language.value as LanguageSetting,
           appBrightness: Number(appBright.input.value), terminalBrightness: Number(termBright.input.value), colorKey: colorKey.checked,
+          keysAmpersand: ampersand.checked,
         });
         const preview = () => this.onAppearance(current());
         const editBtn = h('button', { type: 'button', class: 'btn', onclick: () => done({ kind: 'edit', choice: current() }) }, 'Edit...');
@@ -523,6 +527,7 @@ export class ProductivityUi {
         render();
         ui.onchange = preview;
         colorKey.onchange = preview;
+        ampersand.onchange = preview;
         preview();
         return [
           h('div', { class: 'dlg-title' }, 'Appearance'),
@@ -532,6 +537,7 @@ export class ProductivityUi {
               h('label', {}, 'App brightness'), appBright.row,
               h('label', {}, 'Terminal brightness'), termBright.row,
               h('label', {}, 'Language'), language),
+            h('label', { class: 'inline', style: 'margin-top:8px' }, ampersand, 'Key’s Ampersand: show & as a hand-drawn mark, except in terminals'),
             h('p', { class: 'muted', style: 'margin-top:12px' }, 'Terminal colors (sessions can choose their own on the Terminal page):'),
             list,
             h('label', { class: 'inline', style: 'margin-top:8px' }, colorKey, 'Show the color key under the terminal (for schemes that have one, such as Terminal Guide)'),

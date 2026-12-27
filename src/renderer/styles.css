@@ -12,21 +12,26 @@
   --warn: #e3b341;
   --ok: #4cc38a;
   --font-system: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
-  --font-ui: 'KeysGate Ampersand', var(--font-system);
-  --amp-mono: 'KeysGate Ampersand Mono';
+  --font-ui: var(--font-system);
+  --amp-mono: 'KeysGate No Ampersand'; /* no such font: the next one in the list is used */
   color-scheme: dark;
 }
 
 /*
- * The app's own "&" (drawn by scripts/make-ampersand-font.py). These fonts hold that one character
- * and come first in the app's font lists, so only its look changes: the text itself stays a plain
- * "&". Terminals, and the samples and hex view that show terminal content, leave them out.
- * Monospace text uses var(--amp-mono), which ampersand.ts sets to the width that fits.
+ * Key's Ampersand, off unless turned on in Tools > Appearance (ampersand.ts sets the class): the
+ * app's own "&", drawn by scripts/make-ampersand-font.py. These fonts hold that one character and
+ * come first in the app's font lists, so only its look changes: the text itself stays a plain "&".
+ * Terminals, and the samples and hex view that show terminal content, leave them out. Monospace
+ * text starts its font list with var(--amp-mono).
  */
 @font-face { font-family: 'KeysGate Ampersand'; src: url('fonts/ampersand.woff2') format('woff2'); unicode-range: U+26; font-display: block; }
 @font-face { font-family: 'KeysGate Ampersand Mono'; src: url('fonts/ampersand-mono.woff2') format('woff2'); unicode-range: U+26; font-display: block; }
 /* As wide as the letters of Consolas. */
 @font-face { font-family: 'KeysGate Ampersand Narrow'; src: url('fonts/ampersand-mono.woff2') format('woff2'); unicode-range: U+26; size-adjust: 91.3%; font-display: block; }
+:root.keys-ampersand {
+  --font-ui: 'KeysGate Ampersand', var(--font-system);
+  --amp-mono: var(--amp-fit, 'KeysGate Ampersand Mono');
+}
 
 body.light {
   --bg: #f4f5f7;
@@ -51,8 +56,8 @@ body.light dialog::backdrop { background: #0004; }
 html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text); font: 13px var(--font-ui); overflow: hidden; }
 button { font: inherit; color: inherit; }
 /* Fields and code that name no font of their own. */
-:where(input, select, textarea:not(.xterm-helper-textarea)) { font-family: 'KeysGate Ampersand', system-ui, sans-serif; }
-:where(code, pre, kbd, samp) { font-family: var(--amp-mono), monospace; }
+:where(.keys-ampersand :is(input, select)) { font-family: 'KeysGate Ampersand', var(--field-font, system-ui); }
+:where(.keys-ampersand :is(code, pre, kbd, samp, textarea:not(.xterm-helper-textarea))) { font-family: var(--amp-mono), monospace; }
 a { color: var(--accent); }
 
 #app { display: flex; flex-direction: column; height: 100%; }
