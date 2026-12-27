@@ -5,9 +5,9 @@
 // unlocked folders opened and the others marked sealed and empty. Electron-free, so testable.
 import { createCipheriv, createDecipheriv, randomBytes, scryptSync } from 'node:crypto';
 import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
-import { NOTES_ROOT_ID, emptyNotes, findNote, parseNotes, type Note, type NoteFolder, type NoteNode, type NotesTree } from '../shared/notes';
+import { NOTES_ROOT_ID, emptyNotes, findNote, parseNotes, topmostNotes, type ExportChoices, type Note, type NoteFolder, type NoteNode, type NotesTree } from '../shared/notes';
 
-interface SealedBox { v: 1; salt: string; N: number; iv: string; tag: string; data: string }
+export interface SealedBox { v: 1; salt: string; N: number; iv: string; tag: string; data: string }
 
 interface FileFolder { type: 'folder'; id: string; name: string; children: (Note | FileFolder)[]; lock?: SealedBox }
 interface FileTree { version: 1; root: FileFolder }
@@ -15,6 +15,14 @@ interface FileTree { version: 1; root: FileFolder }
 interface FolderKey { key: Buffer; salt: Buffer; N: number }
 
 const DEFAULT_N = 1 << 15;
+
+/** What an export holds: notes and folders in the clear, and folders that stay encrypted. */
+export type ExportItem =
+  | { type: 'note'; name: string; text: string; updated: number }
+  | { type: 'folder'; name: string; children: ExportItem[] }
+  | { type: 'locked'; name: string; box: SealedBox };
+
+export type CollectResult = { ok: true; items: ExportItem[] } | { ok: false; error: string; waitMs?: number; folderId: string };
 
 export type UnlockResult = { ok: true; tree: NotesTree } | { ok: false; error: string; waitMs?: number };
 
@@ -199,6 +207,52 @@ export class NotesStore {
     this.keys.delete(folderId);
     this.boxes.delete(folderId);
     return { ok: true, tree: this.save(tree) };
+  }
+
+  /**
+   * Gathers notes and folders for an export. What a folder's password protects stays encrypted
+   * with that password, unless `choices` has the right password for the folder: it is asked for
+   * even while the folder is unlocked here. Nothing is unlocked or locked in the app by this.
+   */
+  collect(view: NotesTree, ids: string[], choices: ExportChoices): CollectResult {
+    const shown = this.save(view);
+    const opened = new Map<string, FolderKey>();
+    for (const [folderId, password] of Object.entries(choices)) {
+      const r = this.tryPassword(folderId, password);
+      if ('error' in r) return { ok: false, error: r.error, waitMs: r.waitMs, folderId };
+      opened.set(folderId, r.key);
+    }
+    const contents = (f: FileFolder, key?: FolderKey): FileFolder['children'] => (f.lock ? (key && open(f.lock, key.key)) ?? [] : f.children);
+    const toItem = (n: Note | FileFolder): ExportItem => {
+      if (n.type === 'note') return { type: 'note', name: n.title, text: n.text, updated: n.updated };
+      const key = opened.get(n.id);
+      if (n.lock && !key) return { type: 'locked', name: n.name, box: n.lock };
+      return { type: 'folder', name: n.name, children: contents(n, key).map(toItem) };
+    };
+    /** The item, and the nearest folder with a password around it. */
+    const locate = (f: FileFolder, id: string, guard: FileFolder | null): { node: Note | FileFolder; guard: FileFolder | null } | null => {
+      const around = f.lock ? f : guard;
+      for (const c of contents(f, this.keys.get(f.id))) {
+        if (c.id === id) return { node: c, guard: around };
+        const hit = c.type === 'folder' ? locate(c, id, around) : null;
+        if (hit) return hit;
+      }
+      return null;
+    };
+    const items: ExportItem[] = [];
+    const kept = new Map<string, { folder: FileFolder; nodes: FileFolder['children'] }>();
+    for (const id of topmostNotes(shown.root, ids)) {
+      const hit = locate(this.file.root, id, null);
+      if (!hit) continue;
+      const { node, guard } = hit;
+      if (!guard || opened.has(guard.id) || (node.type === 'folder' && node.lock)) { items.push(toItem(node)); continue; }
+      const group = kept.get(guard.id) ?? { folder: guard, nodes: [] };
+      group.nodes.push(node);
+      kept.set(guard.id, group);
+    }
+    // Part of a locked folder: only that part goes in a new box, under the folder's own password.
+    for (const { folder, nodes } of kept.values()) items.push({ type: 'locked', name: folder.name, box: seal(nodes, this.keys.get(folder.id)!) });
+    return { ok: true, items };
   }
 
   /** True when some folder is unlocked now. */
