@@ -5,12 +5,17 @@
 // configuration"), which gives it actions such as applying it to the device in front.
 // Pure tree helpers, no Electron or Node imports, so testable and usable from both processes.
 
+import { carryFormat, parseFormat, type NoteFormat } from './noteFormat';
+
 export interface Note {
   type: 'note';
   id: string;
   /** User data: never translated. */
   title: string;
+  /** Always plain: what extensions send to a device. */
   text: string;
+  /** How the text looks (headings, bold, lists). None for a plain note. */
+  format?: NoteFormat;
   /** Set by the user so nothing changes the text by accident (editing, Copy to Notes, extensions). */
   readOnly?: boolean;
   /** "<extension id>/<kind id>" when the note is linked to a kind an extension offers. */
@@ -127,7 +132,23 @@ export function setNoteText(tree: NotesTree, id: string, text: string): boolean 
   const hit = findNote(tree.root, id);
   if (!hit || hit.node.type !== 'note' || hit.node.readOnly) return false;
   if (hit.node.text === text) return true;
+  setFormat(hit.node, carryFormat(hit.node.text, text, hit.node.format));
   hit.node.text = text;
+  hit.node.updated = Date.now();
+  return true;
+}
+
+function setFormat(note: Note, format: NoteFormat | undefined): void {
+  if (format) note.format = format;
+  else delete note.format;
+}
+
+/** Changes a note's text together with its look, from the editor. False when it is read-only. */
+export function setNoteContent(tree: NotesTree, id: string, text: string, format: NoteFormat | undefined): boolean {
+  const hit = findNote(tree.root, id);
+  if (!hit || hit.node.type !== 'note' || hit.node.readOnly) return false;
+  hit.node.text = text;
+  setFormat(hit.node, format);
   hit.node.updated = Date.now();
   return true;
 }
@@ -278,6 +299,7 @@ export function parseNotes(raw: unknown): NotesTree {
     const nid = id(o.id);
     if (!nid) return null;
     const n: Note = { type: 'note', id: nid, title: String(o.title ?? '').slice(0, 200) || 'Untitled', text: String(o.text ?? '').slice(0, MAX_NOTE_TEXT), updated: Number(o.updated) || 0 };
+    setFormat(n, parseFormat(o.format, n.text));
     if (o.readOnly === true) n.readOnly = true;
     if (typeof o.kind === 'string' && splitNoteKind(o.kind)) n.kind = o.kind;
     return n;
