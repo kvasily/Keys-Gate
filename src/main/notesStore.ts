@@ -3,9 +3,9 @@
 // key comes from the password through scrypt. Keys of unlocked folders stay in memory only until
 // the folder is locked again or the app quits. The window always gets a "view": the tree with
 // unlocked folders opened and the others marked sealed and empty. Electron-free, so testable.
-import { createCipheriv, createDecipheriv, randomBytes, scryptSync } from 'node:crypto';
+import { createCipheriv, createDecipheriv, randomBytes, randomUUID, scryptSync } from 'node:crypto';
 import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
-import { NOTES_ROOT_ID, emptyNotes, findNote, parseNotes, topmostNotes, type ExportChoices, type Note, type NoteFolder, type NoteNode, type NotesTree } from '../shared/notes';
+import { NOTES_ROOT_ID, addNote, addNoteFolder, emptyNotes, findNote, nodeName, parseNotes, topmostNotes, type ExportChoices, type Note, type NoteFolder, type NoteNode, type NotesTree } from '../shared/notes';
 
 export interface SealedBox { v: 1; salt: string; N: number; iv: string; tag: string; data: string }
 
@@ -20,15 +20,28 @@ const DEFAULT_N = 1 << 15;
 export type ExportItem =
   | { type: 'note'; name: string; text: string; updated: number }
   | { type: 'folder'; name: string; children: ExportItem[] }
-  | { type: 'locked'; name: string; box: SealedBox };
+  | { type: 'locked'; name: string; id?: string; box: SealedBox };
 
 export type CollectResult = { ok: true; items: ExportItem[] } | { ok: false; error: string; waitMs?: number; folderId: string };
 
+export type ImportResult =
+  /** `folders`: the id each opened folder has now, in the order of lockedItems. */
+  | { ok: true; tree: NotesTree; folders: (string | null)[] }
+  | { ok: false; error: string; /** Which locked folder has a wrong password. */ index?: number };
+
+/** The locked folders among imported items, outer ones first. */
+export function lockedItems(items: ExportItem[]): (ExportItem & { type: 'locked' })[] {
+  return items.flatMap((i) => (i.type === 'locked' ? [i] : i.type === 'folder' ? lockedItems(i.children) : []));
+}
+
 export type UnlockResult = { ok: true; tree: NotesTree } | { ok: false; error: string; waitMs?: number };
 
-function isBox(v: unknown): v is SealedBox {
+/** The highest scrypt cost accepted from a file (128 MB of memory), so that one can't stop the app. */
+const MAX_N = 1 << 17;
+
+export function isBox(v: unknown): v is SealedBox {
   const b = v as SealedBox | null;
-  return !!b && b.v === 1 && typeof b.salt === 'string' && typeof b.iv === 'string' && typeof b.tag === 'string' && typeof b.data === 'string' && Number.isInteger(b.N);
+  return !!b && b.v === 1 && typeof b.salt === 'string' && typeof b.iv === 'string' && typeof b.tag === 'string' && typeof b.data === 'string' && Number.isInteger(b.N) && b.N > 1 && b.N <= MAX_N && (b.N & (b.N - 1)) === 0;
 }
 
 function derive(password: string, salt: Buffer, N: number): Buffer {
@@ -53,6 +66,17 @@ function open(box: SealedBox, key: Buffer): FileFolder['children'] | null {
   } catch {
     return null;
   }
+}
+
+const newId = () => `n-${randomUUID()}`;
+
+function idsInFile(kids: FileFolder['children']): Set<string> {
+  return new Set(kids.flatMap((c) => [c.id, ...(c.type === 'folder' ? idsInFile(c.children) : [])]));
+}
+
+/** Every id in a tree that can be seen now. */
+function idsIn(root: NoteFolder): Set<string> {
+  return new Set([root.id, ...root.children.flatMap((c) => (c.type === 'folder' ? [...idsIn(c)] : [c.id]))]);
 }
 
 /** Reads a folder from disk, keeping boxes as they are. */
@@ -178,8 +202,7 @@ export class NotesStore {
     this.save(view);
     const r = this.tryPassword(folderId, password);
     if ('error' in r) return { ok: false, error: r.error, waitMs: r.waitMs };
-    this.keys.set(folderId, r.key);
-    return { ok: true, tree: this.view() };
+    return { ok: true, tree: this.openWith(folderId, r.key) };
   }
 
   /** Locks one folder (and the locked folders inside it), or every folder when no id is given. */
@@ -200,8 +223,7 @@ export class NotesStore {
     this.save(view);
     const r = this.tryPassword(folderId, password);
     if ('error' in r) return { ok: false, error: r.error, waitMs: r.waitMs };
-    this.keys.set(folderId, r.key);
-    const tree = this.view(); // opened with the key, so its contents are there
+    const tree = this.openWith(folderId, r.key); // its contents are there now
     const hit = findNote(tree.root, folderId);
     if (hit?.node.type === 'folder') { hit.node.protected = false; hit.node.sealed = false; }
     this.keys.delete(folderId);
@@ -226,7 +248,7 @@ export class NotesStore {
     const toItem = (n: Note | FileFolder): ExportItem => {
       if (n.type === 'note') return { type: 'note', name: n.title, text: n.text, updated: n.updated };
       const key = opened.get(n.id);
-      if (n.lock && !key) return { type: 'locked', name: n.name, box: n.lock };
+      if (n.lock && !key) return { type: 'locked', name: n.name, id: n.id, box: n.lock };
       return { type: 'folder', name: n.name, children: contents(n, key).map(toItem) };
     };
     /** The item, and the nearest folder with a password around it. */
@@ -251,8 +273,88 @@ export class NotesStore {
       kept.set(guard.id, group);
     }
     // Part of a locked folder: only that part goes in a new box, under the folder's own password.
-    for (const { folder, nodes } of kept.values()) items.push({ type: 'locked', name: folder.name, box: seal(nodes, this.keys.get(folder.id)!) });
+    for (const { folder, nodes } of kept.values()) items.push({ type: 'locked', name: folder.name, id: folder.id, box: seal(nodes, this.keys.get(folder.id)!) });
     return { ok: true, items };
+  }
+
+  /**
+   * Adds imported notes to a folder. `passwords` has one for each of lockedItems(items): the folder
+   * is opened with it and keeps it as its password. Folders without one are left out.
+   */
+  importItems(view: NotesTree, targetId: string, items: ExportItem[], passwords: (string | null)[], copySuffix = '(imported)'): ImportResult {
+    const tree = this.save(view);
+    const locked = lockedItems(items);
+    const contents = new Map<ExportItem, FileFolder['children']>();
+    for (const [index, item] of locked.entries()) {
+      const password = passwords[index];
+      if (!password) continue;
+      const kids = open(item.box, derive(password, Buffer.from(item.box.salt, 'base64'), item.box.N));
+      if (!kids) return { ok: false, error: 'That password is not right.', index };
+      contents.set(item, kids);
+    }
+    const taken = idsIn(tree.root);
+    const keys = new Map<string, FolderKey>();
+    const folders: (string | null)[] = locked.map(() => null);
+    const add = (list: ExportItem[], parentId: string) => {
+      const parent = findNote(tree.root, parentId)?.node;
+      const siblings = new Set(parent?.type === 'folder' ? parent.children.map((c) => `${c.type} ${nodeName(c)}`) : []);
+      for (const item of list) {
+        if (item.type === 'locked' && !contents.has(item)) continue;
+        const kind = item.type === 'note' ? 'note' : 'folder';
+        const name = parentId === targetId && siblings.has(`${kind} ${item.name}`) ? `${item.name} ${copySuffix}` : item.name;
+        if (item.type === 'note') { addNote(tree, parentId, { id: newId(), title: name, text: item.text, updated: item.updated || this.now() }); continue; }
+        // A folder that is gone from the app comes back as itself; beside the original it is a copy.
+        const back = item.type === 'locked' && item.id && !taken.has(item.id) ? item.id : null;
+        const folder = addNoteFolder(tree, parentId, back ?? newId(), name);
+        taken.add(folder.id);
+        if (item.type === 'folder') { add(item.children, folder.id); continue; }
+        const index = locked.indexOf(item);
+        const salt = randomBytes(16);
+        keys.set(folder.id, { key: derive(passwords[index]!, salt, this.N), salt, N: this.N });
+        folder.protected = true;
+        folder.children = this.adopt(contents.get(item)!, taken, !back);
+        folders[index] = folder.id;
+      }
+    };
+    add(items, targetId);
+    for (const [id, key] of keys) this.keys.set(id, key);
+    return { ok: true, tree: this.save(tree), folders };
+  }
+
+  /**
+   * Contents of an opened box as the window shows them, folders with their own password sealed.
+   * Ids already in use (or all, with `fresh`) are replaced: two items with one id would be taken
+   * for the same item, and one of them lost.
+   */
+  private adopt(kids: FileFolder['children'], taken: Set<string>, fresh: boolean): NoteNode[] {
+    const clean = readFolder({ type: 'folder', id: 'imported', children: kids })?.children ?? [];
+    const idFor = (id: string) => { const v = fresh || taken.has(id) ? newId() : id; taken.add(v); return v; };
+    const adoptNode = (c: Note | FileFolder): NoteNode => {
+      const id = idFor(c.id);
+      if (c.type === 'note') return { ...c, id };
+      const out: NoteFolder = { type: 'folder', id, name: c.name, children: [] };
+      if (!c.lock) { out.children = c.children.map(adoptNode); return out; }
+      out.protected = true;
+      out.sealed = true;
+      this.keys.delete(id);
+      this.boxes.set(id, c.lock);
+      return out;
+    };
+    return clean.map(adoptNode);
+  }
+
+  /** Unlocks a folder whose key is known to fit. An imported copy may hold the same ids as this one. */
+  private openWith(folderId: string, key: FolderKey): NotesTree {
+    const tree = this.view();
+    const folder = findNote(tree.root, folderId)?.node;
+    const kids = open(this.boxes.get(folderId)!, key.key) ?? [];
+    this.keys.set(folderId, key);
+    if (folder?.type !== 'folder' || !folder.sealed) return this.view();
+    const taken = idsIn(tree.root);
+    if (![...idsInFile(kids)].some((id) => taken.has(id))) return this.view();
+    folder.sealed = false;
+    folder.children = this.adopt(kids, taken, false);
+    return this.save(tree);
   }
 
   /** True when some folder is unlocked now. */

@@ -288,6 +288,7 @@ export const MENU_HELP: Record<string, string> = {
   "Quick Connect": "Connect to a host without saving it first. Use for one-off logins; tick Save session to keep it.",
   "Session Manager": "Shows or hides the list of saved sessions. Use it to connect, organize folders and edit sessions.",
   "Notes": "Shows or hides your notes: commands, configurations and playbooks in folders. A folder can be locked with its own password.",
+  "Import Notes": "Reads notes from an exported zip, or from the page of a locked folder, into the folder selected in the notes.",
   "New Note": "Makes a note in the folder selected in the notes and opens it. Link it to an extension to run it on a device.",
   "Show or Hide Notes in Screen Sharing": "Chooses whether people you share your screen with can see your notes. On at first. Off moves them from the main window into a window of their own that is left out of the shared picture.",
   "Copy to Notes": "Adds the text selected in the terminal to the open note, or to a new note when none is open or it is read-only.",

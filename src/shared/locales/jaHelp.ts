@@ -366,6 +366,7 @@ export const jaHelp: Record<string, string> = {
   "Locks Key’s Gate whenever you lock the computer's screen or it goes to sleep.": "コンピューターの画面をロックしたときやスリープしたときに Key’s Gate をロックします。",
   "Shows or hides your notes: commands, configurations and playbooks in folders. A folder can be locked with its own password.": "メモの表示と非表示を切り替えます。コマンド、設定、プレイブックをフォルダーに分けて保存できます。フォルダーは専用のパスワードでロックできます。",
   "Chooses whether people you share your screen with can see your notes. On at first. Off moves them from the main window into a window of their own that is left out of the shared picture.": "画面を共有している相手にメモが見えるかどうかを切り替えます。最初はオンです。オフにすると、メモはメイン ウィンドウから、共有した画面に映らない専用のウィンドウに移ります。",
+  "Reads notes from an exported zip, or from the page of a locked folder, into the folder selected in the notes.": "エクスポートした Zip、またはロックされたフォルダーのページから、メモで選択中のフォルダーにメモを読み込みます。",
   "Makes a note in the folder selected in the notes and opens it. Link it to an extension to run it on a device.": "メモで選択中のフォルダーに新しいメモを作って開きます。拡張機能にリンクすると機器で実行できます。",
   "Adds the text selected in the terminal to the open note, or to a new note when none is open or it is read-only.": "端末で選択したテキストを開いているメモに追加します。メモが開いていないか読み取り専用のときは新しいメモに入れます。",
 };

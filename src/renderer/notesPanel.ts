@@ -518,6 +518,7 @@ export class NotesPanel {
       items = [
         item('New Note...', () => void this.newNote(node.id)),
         item('New Folder...', () => void this.newFolder(node.id)),
+        item('Import Notes...', () => void this.importNotes(node.id)),
         isRoot ? null : h('hr'),
         isRoot ? null : node.protected
           ? item('Lock Now', () => void this.lockFolder(node.id))
@@ -815,6 +816,71 @@ export class NotesPanel {
         h('div', { class: 'dlg-foot' },
           h('button', { class: 'btn', onclick: () => done(null) }, 'Cancel'),
           h('button', { class: 'btn primary', onclick: ok }, 'Export...')),
+      ];
+    }, null));
+  }
+
+  // ---------- import ----------
+
+  /** Reads exported notes (a zip, or the page of a locked folder) into a folder. */
+  async importNotes(folderId = this.targetFolderId()): Promise<void> {
+    if (this.disabled) return;
+    this.show(false);
+    const opened = await api.notesImportOpen();
+    if (!opened.ok) { this.status(`${tr('Notes were not imported:')} ${tr(opened.error)}`); return; }
+    if (!opened.value) return;
+    const { file, locked, skipped } = opened.value;
+    let passwords: { password: string; entryId?: string }[] = locked.map(() => ({ password: '' }));
+    let error: { text: string; index?: number } | null = null;
+    for (;;) {
+      if (locked.length) {
+        const typed = await this.askImport(file, locked, passwords, error);
+        if (!typed) return;
+        passwords = typed;
+      }
+      await this.flush();
+      const r = await api.notesImport(this.tree, folderId, passwords.map((p) => p.password || null));
+      if (!r.ok) {
+        if (r.index === undefined) { this.status(`${tr('Notes were not imported:')} ${tr(r.error)}`); return; }
+        error = { text: tr(r.error), index: r.index };
+        continue;
+      }
+      // The vault entry a password came from opens the imported folder too.
+      r.folders.forEach((id, i) => { const entry = passwords[i].entryId; if (id && entry) void api.pwVaultLink(entry, notesFolderLink(id)); });
+      this.collapsed.delete(folderId);
+      this.replaceTree(r.tree);
+      const left = skipped + r.folders.filter((id) => !id).length;
+      this.status(left ? tr('Notes imported. Left out: {n}').replace('{n}', String(left)) : 'Notes imported.');
+      return;
+    }
+  }
+
+  /** Asks for the password of each locked folder in a file being imported. */
+  private askImport(file: string, locked: { name: string; id?: string }[], before: { password: string; entryId?: string }[], error: { text: string; index?: number } | null): Promise<{ password: string; entryId?: string }[] | null> {
+    return this.asking(() => modal<{ password: string; entryId?: string }[] | null>((done) => {
+      const errorEl = h('div', { class: 'field-error', role: 'alert' }, error?.text ?? '');
+      const rows = locked.map(({ name, id }, i) => {
+        const input = h('input', { type: 'password', autocomplete: 'off', autofocus: i === (error?.index ?? 0) });
+        input.value = before[i].password;
+        const va = vaultAssist(input, { kind: 'existing', title: () => `Key’s Gate notes folder ${name}`, link: () => (id ? notesFolderLink(id) : undefined), source: () => `${tr('Notes folder')} “${name}”` });
+        return { input, el: h('div', { class: 'row' }, h('label', { 'data-no-i18n': true }, name), va.el), entryId: () => va.entryId() ?? (input.value === before[i].password ? before[i].entryId : undefined) };
+      });
+      const ok = () => {
+        if (rows.every((r) => !r.input.value)) { errorEl.textContent = tr('Type the password.'); rows[0].input.focus(); return; }
+        done(rows.map((r) => ({ password: r.input.value, entryId: r.entryId() })));
+      };
+      return [
+        h('div', { class: 'dlg-title' }, 'Import Notes'),
+        h('div', { class: 'dlg-body' },
+          h('p', { class: 'muted small' }, h('span', {}, 'File:'), ' ', h('b', { 'data-no-i18n': true }, file)),
+          h('p', {}, 'These folders are locked. Type the password each one had when it was exported, or take it from your password vault. The folder keeps that password here.'),
+          locked.length > 1 ? h('p', { class: 'muted small' }, 'A folder whose password you leave empty is not imported.') : null,
+          h('form', { class: 'form-grid', onsubmit: (e: Event) => { e.preventDefault(); ok(); } },
+            ...rows.map((r) => r.el), h('button', { type: 'submit', hidden: true })),
+          errorEl),
+        h('div', { class: 'dlg-foot' },
+          h('button', { class: 'btn', onclick: () => done(null) }, 'Cancel'),
+          h('button', { class: 'btn primary', onclick: ok }, 'Import')),
       ];
     }, null));
   }

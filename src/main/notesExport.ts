@@ -38,7 +38,7 @@ export function notesZip(items: ExportItem[], tr: (text: string) => string, lang
         const ext = TEXT_FILE.exec(base)?.[0] ?? '';
         entries.push({ path: unique(ext ? base.slice(0, -ext.length) : base, ext || '.txt'), data: Buffer.from(item.text, 'utf8'), modified: item.updated || now });
       } else {
-        entries.push({ path: unique(`${base} (${tr('locked')})`, '.html'), data: Buffer.from(lockedNotesPage(item.name, item.box, tr, lang), 'utf8'), modified: now });
+        entries.push({ path: unique(`${base} (${tr('locked')})`, '.html'), data: Buffer.from(lockedNotesPage(item, tr, lang), 'utf8'), modified: now });
       }
     }
   };
