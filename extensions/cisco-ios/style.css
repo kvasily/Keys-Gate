@@ -5,9 +5,9 @@ dialog:has(.ios-help) { max-width: 760px; }
 .ios-controls select { flex: none; }
 .ios-results { max-height: 52vh; }
 .ios-head { display: flex; gap: 10px; align-items: baseline; justify-content: space-between; margin-bottom: 4px; }
-.ios-syntax, .ios-context code { font: 13px Consolas, "DejaVu Sans Mono", Menlo, monospace; color: var(--accent, inherit); white-space: pre-wrap; }
+.ios-syntax, .ios-context code { font: 13px var(--amp-mono, Consolas), Consolas, "DejaVu Sans Mono", Menlo, monospace; color: var(--accent, inherit); white-space: pre-wrap; }
 .ios-mode { flex: none; font-size: 11px; padding: 1px 6px; border: 1px solid var(--border); border-radius: 4px; color: var(--muted); margin-left: 8px; }
-.ios-example { margin: 0 0 6px; padding: 6px 8px; background: var(--bg); border-radius: 4px; font: 12px Consolas, "DejaVu Sans Mono", Menlo, monospace; white-space: pre-wrap; }
+.ios-example { margin: 0 0 6px; padding: 6px 8px; background: var(--bg); border-radius: 4px; font: 12px var(--amp-mono, Consolas), Consolas, "DejaVu Sans Mono", Menlo, monospace; white-space: pre-wrap; }
 .ios-context { padding: 6px 8px; border: 1px solid var(--border); border-radius: 6px; }
 .ios-note { margin: 4px 0 0; }
 
@@ -17,7 +17,7 @@ dialog:has(.cx-dialog) { max-width: 900px; width: 90vw; }
 .cx-where { padding: 10px 12px; border: 1px solid var(--border); border-radius: 6px; }
 .cx-where p { margin: 6px 0; }
 .cx-where-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-.cx-where code { font: 13px Consolas, "DejaVu Sans Mono", Menlo, monospace; }
+.cx-where code { font: 13px var(--amp-mono, Consolas), Consolas, "DejaVu Sans Mono", Menlo, monospace; }
 .cx-mode-badge { font-weight: 600; padding: 2px 8px; border-radius: 10px; background: var(--cx-m, #5b8def); color: #fff; }
 .cx-legend { display: flex; flex-wrap: wrap; gap: 6px; }
 .cx-chip { font-size: 11px; padding: 1px 8px; border-radius: 10px; border: 1px solid var(--border); }
@@ -26,7 +26,7 @@ dialog:has(.cx-dialog) { max-width: 900px; width: 90vw; }
 .cx-has-note { cursor: pointer; }
 .cx-has-note:hover { background: rgba(127, 127, 127, .12); }
 .cx-link .cx-text { text-decoration: underline dotted rgba(127, 127, 127, .6); }
-.cx-text { margin: 0; font: 12.5px Consolas, "DejaVu Sans Mono", Menlo, monospace; white-space: pre-wrap; word-break: break-all; }
+.cx-text { margin: 0; font: 12.5px var(--amp-mono, Consolas), Consolas, "DejaVu Sans Mono", Menlo, monospace; white-space: pre-wrap; word-break: break-all; }
 .cx-note { font-size: 12px; margin: 1px 0 5px 2px; color: var(--muted); line-height: 1.4; }
 .cx-tone-good { border-left-color: #3fb950; }
 .cx-tone-bad { border-left-color: #f85149; background: rgba(248, 81, 73, .07); }
@@ -94,14 +94,14 @@ dialog:has(.cx-dialog) { max-width: 900px; width: 90vw; }
 .rc-item { padding: 5px 10px; border-top: 1px solid var(--border); cursor: pointer; }
 .rc-item:hover { background: rgba(127, 127, 127, .1); }
 .rc-item-head { display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; }
-.rc-name { font: 12.5px Consolas, "DejaVu Sans Mono", Menlo, monospace; color: #79c0ff; font-weight: 600; }
+.rc-name { font: 12.5px var(--amp-mono, Consolas), Consolas, "DejaVu Sans Mono", Menlo, monospace; color: #79c0ff; font-weight: 600; }
 .rc-facts { display: flex; flex-wrap: wrap; gap: 4px 10px; font-size: 12px; }
 .rc-label { color: var(--muted); }
-.rc-value { font-family: Consolas, "DejaVu Sans Mono", Menlo, monospace; }
+.rc-value { font-family: var(--amp-mono, Consolas), Consolas, "DejaVu Sans Mono", Menlo, monospace; }
 .rc-good .rc-value { color: #3fb950; }
 .rc-warn .rc-value { color: #d29922; }
 .rc-bad .rc-value { color: #f85149; }
-.rc-raw { margin: 6px 0 2px; padding: 6px 8px; background: var(--bg); border-radius: 4px; font: 12px Consolas, "DejaVu Sans Mono", Menlo, monospace; white-space: pre-wrap; cursor: text; user-select: text; }
+.rc-raw { margin: 6px 0 2px; padding: 6px 8px; background: var(--bg); border-radius: 4px; font: 12px var(--amp-mono, Consolas), Consolas, "DejaVu Sans Mono", Menlo, monospace; white-space: pre-wrap; cursor: text; user-select: text; }
 .rc-idle { padding: 5px 10px; border-top: 1px solid var(--border); font-size: 12px; }
 .rc-hidden { margin: 6px 0; }
 

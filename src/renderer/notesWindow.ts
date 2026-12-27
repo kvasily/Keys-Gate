@@ -224,16 +224,17 @@ export class NotesWindow {
     ]);
   }
 
-  /** Light or dark, and the brightness, as in the main window. */
+  /** Light or dark, the brightness and Key’s Ampersand, as in the main window. */
   private followLook(doc: Document): void {
     const sync = () => {
       doc.body.classList.toggle('light', document.body.classList.contains('light'));
+      doc.documentElement.className = document.documentElement.className;
       doc.documentElement.style.cssText = document.documentElement.style.cssText;
     };
     sync();
     const o = new MutationObserver(sync);
     o.observe(document.body, { attributes: true, attributeFilter: ['class'] });
-    o.observe(document.documentElement, { attributes: true, attributeFilter: ['style'] });
+    o.observe(document.documentElement, { attributes: true, attributeFilter: ['style', 'class'] });
     this.cleanups.push(() => o.disconnect());
   }
 

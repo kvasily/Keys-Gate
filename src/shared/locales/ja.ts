@@ -218,8 +218,8 @@ export const ja: Record<string, string> = {
   'Key Mapping changes what a key sends, for example Backspace or Alt as Meta. Menu shortcuts are listed next to each command in this search.':
     'キー マッピングでは、Backspace や Alt を Meta として扱うなど、キーが送る内容を変更します。メニューのショートカットは、この検索の各コマンドの横に表示されます。',
   'Colors, fonts and language': '色、フォント、言語',
-  'Appearance sets the terminal color scheme, the app theme, the brightness of the app and of the terminal, and the interface language; use New Scheme or Edit there to make your own colors. Terminal Guide is made for new users: it follows light or dark mode and shows a color key under the terminal. Font, font size, spacing and colors for one session are on its Terminal page; Default Session sets them for new sessions.':
-    '[外観] では端末の配色、アプリのテーマ、アプリと端末の明るさ、表示言語を設定します。[新しい配色] や [編集] で独自の色も作れます。端末ガイドは初心者向けの配色で、ライト/ダーク モードに合わせて切り替わり、端末の下に色の意味を表示します。セッションごとのフォント、フォント サイズ、間隔、配色は [端末] ページで、新しいセッションの既定値は [既定のセッション] で設定します。',
+  'Appearance sets the terminal color scheme, the app theme, the brightness of the app and of the terminal, and the interface language; use New Scheme or Edit there to make your own colors. Key’s Ampersand there shows & as a hand-drawn mark everywhere but in terminals. Terminal Guide is made for new users: it follows light or dark mode and shows a color key under the terminal. Font, font size, spacing and colors for one session are on its Terminal page; Default Session sets them for new sessions.':
+    '[外観] では端末の配色、アプリのテーマ、アプリと端末の明るさ、表示言語を設定します。[新しい配色] や [編集] で独自の色も作れます。Key’s アンパサンドをオンにすると、端末以外の & が手書き風の記号で表示されます。端末ガイドは初心者向けの配色で、ライト/ダーク モードに合わせて切り替わり、端末の下に色の意味を表示します。セッションごとのフォント、フォント サイズ、間隔、配色は [端末] ページで、新しいセッションの既定値は [既定のセッション] で設定します。',
   'Tabs and tiled layouts': 'タブと並べて表示',
   'Move to Its Own Tab': '個別のタブに移動', 'Show Below the Current Tab': '現在のタブの下に表示',
   'Close this window and keep the session in its own tab': 'このウィンドウを閉じ、セッションは個別のタブで続ける',
@@ -719,6 +719,7 @@ export const ja: Record<string, string> = {
   "Reset": "リセット",
   "Follows light or dark mode": "ライト/ダーク モードに合わせて切り替わります",
   "Show the color key under the terminal (for schemes that have one, such as Terminal Guide)": "端末の下に色の意味を表示する (端末ガイドなど、対応する配色のみ)",
+  "Key’s Ampersand: show & as a hand-drawn mark, except in terminals": "Key’s アンパサンド: & を手書き風の記号で表示する (端末を除く)",
   "How would you like the app to look?": "アプリの見た目はどちらにしますか?",
   "You can change this, the terminal colors and the brightness any time in Tools > Appearance.": "これと端末の配色、明るさは、[ツール] > [外観] でいつでも変更できます。",
   "Try the New to Linux Look?": "Linux 初心者向けの見た目を使いますか?",

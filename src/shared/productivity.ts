@@ -123,6 +123,8 @@ export interface AppSettings {
   terminalBrightness?: number;
   /** Show the color key under the terminal for schemes that have one (on unless turned off). */
   showColorKey?: boolean;
+  /** Key’s Ampersand: draw "&" as the app's own mark outside terminals (off unless turned on). */
+  keysAmpersand?: boolean;
   /** How long to remember key passphrases: minutes, 0 until the app closes, -1 never. */
   passphraseCacheMinutes: number;
   behavior: TerminalBehavior;
@@ -171,12 +173,14 @@ export interface Appearance {
   appBrightness: number;
   terminalBrightness: number;
   colorKey: boolean;
+  keysAmpersand: boolean;
 }
 
 export function appearanceOf(s: AppSettings): Appearance {
   return {
     scheme: s.terminalScheme, ui: s.uiTheme, appBrightness: clampBrightness(s.appBrightness),
     terminalBrightness: clampBrightness(s.terminalBrightness), colorKey: s.showColorKey !== false,
+    keysAmpersand: s.keysAmpersand === true,
   };
 }
 
@@ -273,6 +277,7 @@ export function normaliseSettings(raw: unknown): AppSettings {
     appBrightness: clampBrightness(r.appBrightness),
     terminalBrightness: clampBrightness(r.terminalBrightness),
     showColorKey: r.showColorKey !== false,
+    keysAmpersand: r.keysAmpersand === true,
     // Older settings only had "send to all" on or off.
     commandTarget: typeof r.commandTarget === 'string' ? r.commandTarget : r.commandSendToAll ? 'all' : 'current',
   };

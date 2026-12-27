@@ -5,14 +5,14 @@ dialog:has(.lx-help) { max-width: 780px; }
 .lx-controls select { flex: none; }
 .lx-results { max-height: 50vh; }
 .lx-head { display: flex; gap: 10px; align-items: baseline; justify-content: space-between; margin-bottom: 4px; }
-.lx-syntax, .lx-breakdown code { font: 13px Consolas, "DejaVu Sans Mono", Menlo, monospace; color: var(--accent, inherit); white-space: pre-wrap; }
+.lx-syntax, .lx-breakdown code { font: 13px var(--amp-mono, Consolas), Consolas, "DejaVu Sans Mono", Menlo, monospace; color: var(--accent, inherit); white-space: pre-wrap; }
 .lx-tags { display: flex; gap: 6px; flex: none; }
 .lx-tag { font-size: 11px; padding: 1px 6px; border: 1px solid var(--border); border-radius: 4px; color: var(--muted); }
 .lx-tag.lx-admin { color: #d29922; border-color: #d29922; }
-.lx-example { margin: 0 0 6px; padding: 6px 8px; background: var(--bg); border-radius: 4px; font: 12px Consolas, "DejaVu Sans Mono", Menlo, monospace; white-space: pre-wrap; }
+.lx-example { margin: 0 0 6px; padding: 6px 8px; background: var(--bg); border-radius: 4px; font: 12px var(--amp-mono, Consolas), Consolas, "DejaVu Sans Mono", Menlo, monospace; white-space: pre-wrap; }
 .lx-opts summary { cursor: pointer; font-size: 12px; color: var(--muted); margin-bottom: 4px; }
 .lx-opts dl, .lx-optlist { display: grid; grid-template-columns: max-content 1fr; gap: 2px 12px; margin: 0 0 6px; font-size: 12px; }
-.lx-opts dt, .lx-optlist dt { font: 12px Consolas, "DejaVu Sans Mono", Menlo, monospace; color: #ffa657; }
+.lx-opts dt, .lx-optlist dt { font: 12px var(--amp-mono, Consolas), Consolas, "DejaVu Sans Mono", Menlo, monospace; color: #ffa657; }
 .lx-opts dd, .lx-optlist dd { margin: 0; }
 .lx-opts dt.lx-hit { background: rgba(255, 166, 87, .18); border-radius: 3px; }
 .lx-breakdown { padding: 8px 10px; border: 1px solid var(--border); border-radius: 6px; display: flex; flex-direction: column; gap: 8px; max-height: 30vh; overflow: auto; }
@@ -26,7 +26,7 @@ dialog:has(.lx-dialog) { max-width: 920px; width: 90vw; }
 .lx-where { padding: 10px 12px; border: 1px solid var(--border); border-radius: 6px; }
 .lx-where p { margin: 6px 0; }
 .lx-where-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
-.lx-where code { font: 13px Consolas, "DejaVu Sans Mono", Menlo, monospace; }
+.lx-where code { font: 13px var(--amp-mono, Consolas), Consolas, "DejaVu Sans Mono", Menlo, monospace; }
 .lx-mode-badge { font-weight: 600; padding: 2px 8px; border-radius: 10px; background: var(--lx-m, #5b8def); color: #fff; }
 .lx-legend { display: flex; flex-wrap: wrap; gap: 6px; }
 .lx-chip { font-size: 11px; padding: 1px 8px; border-radius: 10px; border: 1px solid currentColor; }
@@ -35,7 +35,7 @@ dialog:has(.lx-dialog) { max-width: 920px; width: 90vw; }
 .lx-has-note { cursor: pointer; }
 .lx-has-note:hover { background: rgba(127, 127, 127, .12); }
 .lx-link .lx-text { text-decoration: underline dotted rgba(127, 127, 127, .6); }
-.lx-text { margin: 0; font: 12.5px Consolas, "DejaVu Sans Mono", Menlo, monospace; white-space: pre-wrap; word-break: break-all; }
+.lx-text { margin: 0; font: 12.5px var(--amp-mono, Consolas), Consolas, "DejaVu Sans Mono", Menlo, monospace; white-space: pre-wrap; word-break: break-all; }
 .lx-linenote { font-size: 12px; margin: 1px 0 5px 2px; color: var(--muted); line-height: 1.4; }
 .lx-tone-good { border-left-color: #3fb950; }
 .lx-tone-bad { border-left-color: #f85149; background: rgba(248, 81, 73, .07); }
@@ -80,7 +80,7 @@ dialog:has(.lx-dialog) { max-width: 920px; width: 90vw; }
 .lx-line.lx-here { outline: 1px solid var(--accent, #2bb3a3); outline-offset: -1px; }
 .lx-line:hover { background: rgba(127, 127, 127, .12); }
 .lx-facts { display: flex; flex-wrap: wrap; gap: 4px 12px; margin-top: 6px; }
-.lx-fact code { font: 12.5px Consolas, "DejaVu Sans Mono", Menlo, monospace; }
+.lx-fact code { font: 12.5px var(--amp-mono, Consolas), Consolas, "DejaVu Sans Mono", Menlo, monospace; }
 .ext-panel .lx-lines:empty { display: none; }
 .lx-about > summary { cursor: pointer; margin-top: 6px; }
 .ext-panel .lx-controls { flex-wrap: wrap; } .ext-panel .lx-controls input { flex: 1 1 200px; }

@@ -35,6 +35,7 @@ const builds = [
 mkdirSync('dist/renderer', { recursive: true });
 cpSync('src/renderer/index.html', 'dist/renderer/index.html');
 cpSync('src/renderer/styles.css', 'dist/renderer/styles.css');
+cpSync('src/renderer/fonts', 'dist/renderer/fonts', { recursive: true });
 cpSync('node_modules/@xterm/xterm/css/xterm.css', 'dist/renderer/xterm.css');
 
 if (watch) {
