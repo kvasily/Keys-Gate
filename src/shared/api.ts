@@ -24,7 +24,7 @@ export type MenuAction =
   | 'layout-tabs' | 'layout-tile-v' | 'layout-tile-h' | 'layout-grid' | 'layout-cycle'
   | TransferAction | 'ind-file' | 'cancel-transfer' | 'send-break' | 'transfer-options' | 'toggle-hex-view'
   | 'default-session' | 'bulk-edit' | 'command-manager' | 'command-picker' | 'active-sessions' | 'focus-connect-bar'
-  | 'quick-highlight' | 'clear-highlights' | 'lock-tab' | 'lock-all' | 'lock-app' | 'app-lock' | 'master-password' | 'lock-vault' | 'password-vault' | 'pause-logging' | 'record-script' | 'register-links' | 'search-help' | 'larp-mode' | 'larp-speed-slow' | 'larp-speed-normal' | 'larp-speed-fast' | 'pgp-keys' | 'extensions' | 'welcome-tour' | 'toggle-notes' | 'copy-to-notes' | 'new-note' | 'notes-sharing';
+  | 'quick-highlight' | 'clear-highlights' | 'lock-tab' | 'lock-all' | 'lock-app' | 'app-lock' | 'master-password' | 'lock-vault' | 'password-vault' | 'pause-logging' | 'record-script' | 'register-links' | 'search-help' | 'larp-mode' | 'larp-speed-slow' | 'larp-speed-normal' | 'larp-speed-fast' | 'pgp-keys' | 'extensions' | 'welcome-tour' | 'toggle-notes' | 'copy-to-notes' | 'new-note' | 'notes-sharing' | 'import-notes';
 
 export type TransferAction =
   | 'zmodem-send' | 'xmodem-send' | 'xmodem-1k-send' | 'ymodem-send'
@@ -133,6 +133,10 @@ export interface KgApi {
    * is the folder whose password was wrong. `name` suggests a file name; without it, a neutral one.
    */
   notesExport(tree: import('./notes').NotesTree, ids: string[], choices: import('./notes').ExportChoices, name: string | null): Promise<{ ok: true; path: string | null } | { ok: false; error: string; waitMs?: number; folderId?: string }>;
+  /** Asks for an exported file to import (null when cancelled). `locked` are the folders in it that have a password. */
+  notesImportOpen(): Promise<Result<{ file: string; locked: { name: string; id?: string }[]; skipped: number } | null>>;
+  /** Adds the file opened last to a folder. `passwords` go with `locked`; a folder without one is left out. */
+  notesImport(tree: import('./notes').NotesTree, folderId: string, passwords: (string | null)[]): Promise<{ ok: true; tree: import('./notes').NotesTree; folders: (string | null)[] } | { ok: false; error: string; index?: number }>;
   /** Shows the notes window (opened with window.open and kept out of screen captures); says how well that works here. */
   notesWindowShow(opts: { focus: boolean; pinned: boolean }): Promise<import('./notesPrivacy').CaptureHiding>;
   notesWindowPin(on: boolean): Promise<void>;

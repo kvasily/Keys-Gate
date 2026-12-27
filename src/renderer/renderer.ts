@@ -1191,6 +1191,7 @@ async function runAction(action: MenuAction): Promise<void> {
     }
     case 'toggle-notes': return notes.toggle();
     case 'new-note': return void notes.newNote();
+    case 'import-notes': return void notes.importNotes();
     case 'notes-sharing': return notes.toggleShared();
     case 'copy-to-notes': return copyToNotes();
     case 'connect-selected': {
