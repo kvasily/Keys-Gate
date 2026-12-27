@@ -5,6 +5,7 @@
 // unlocked folders opened and the others marked sealed and empty. Electron-free, so testable.
 import { createCipheriv, createDecipheriv, randomBytes, randomUUID, scryptSync } from 'node:crypto';
 import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import type { NoteFormat } from '../shared/noteFormat';
 import { NOTES_ROOT_ID, addNote, addNoteFolder, emptyNotes, findNote, nodeName, parseNotes, topmostNotes, type ExportChoices, type Note, type NoteFolder, type NoteNode, type NotesTree } from '../shared/notes';
 
 export interface SealedBox { v: 1; salt: string; N: number; iv: string; tag: string; data: string }
@@ -18,7 +19,7 @@ const DEFAULT_N = 1 << 15;
 
 /** What an export holds: notes and folders in the clear, and folders that stay encrypted. */
 export type ExportItem =
-  | { type: 'note'; name: string; text: string; updated: number }
+  | { type: 'note'; name: string; text: string; format?: NoteFormat; updated: number }
   | { type: 'folder'; name: string; children: ExportItem[] }
   | { type: 'locked'; name: string; id?: string; box: SealedBox };
 
@@ -246,7 +247,7 @@ export class NotesStore {
     }
     const contents = (f: FileFolder, key?: FolderKey): FileFolder['children'] => (f.lock ? (key && open(f.lock, key.key)) ?? [] : f.children);
     const toItem = (n: Note | FileFolder): ExportItem => {
-      if (n.type === 'note') return { type: 'note', name: n.title, text: n.text, updated: n.updated };
+      if (n.type === 'note') return { type: 'note', name: n.title, text: n.text, ...(n.format && { format: n.format }), updated: n.updated };
       const key = opened.get(n.id);
       if (n.lock && !key) return { type: 'locked', name: n.name, id: n.id, box: n.lock };
       return { type: 'folder', name: n.name, children: contents(n, key).map(toItem) };
@@ -302,7 +303,7 @@ export class NotesStore {
         if (item.type === 'locked' && !contents.has(item)) continue;
         const kind = item.type === 'note' ? 'note' : 'folder';
         const name = parentId === targetId && siblings.has(`${kind} ${item.name}`) ? `${item.name} ${copySuffix}` : item.name;
-        if (item.type === 'note') { addNote(tree, parentId, { id: newId(), title: name, text: item.text, updated: item.updated || this.now() }); continue; }
+        if (item.type === 'note') { addNote(tree, parentId, { id: newId(), title: name, text: item.text, ...(item.format && { format: item.format }), updated: item.updated || this.now() }); continue; }
         // A folder that is gone from the app comes back as itself; beside the original it is a copy.
         const back = item.type === 'locked' && item.id && !taken.has(item.id) ? item.id : null;
         const folder = addNoteFolder(tree, parentId, back ?? newId(), name);

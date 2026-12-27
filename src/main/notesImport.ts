@@ -1,8 +1,9 @@
 // Reads exported notes back: a zip from notesExport.ts (also one unpacked, changed and zipped
-// again), or one page of a locked folder. Files that aren't text are left out and counted.
+// again), or one page of a locked folder or a formatted note. Files that aren't text are left out and counted.
 // Electron-free, so testable.
 import { MAX_NOTE_TEXT } from '../shared/notes';
 import { readLockedNotesPage } from './lockedNotesPage';
+import { readNotePage } from './notePage';
 import type { ExportItem } from './notesStore';
 import { readZip } from './zipReader';
 
@@ -29,6 +30,8 @@ function fileItem(name: string, data: Buffer, modified: number): ExportItem | nu
   if (/\.html?$/i.test(name)) {
     const page = readLockedNotesPage(data.toString('utf8'));
     if (page) return { type: 'locked', name: page.name || name.replace(/( \([^()]*\))?\.html?$/i, ''), id: page.id, box: page.box };
+    const note = readNotePage(data.toString('utf8'));
+    if (note) return { type: 'note', name: note.title || name.replace(/\.html?$/i, ''), text: note.text, ...(note.format && { format: note.format }), updated: modified };
   }
   const text = asText(data);
   return text === null ? null : { type: 'note', name: name.replace(/\.txt$/i, ''), text, updated: modified };

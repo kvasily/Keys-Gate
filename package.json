@@ -1,6 +1,6 @@
 {
   "name": "keysgate",
-  "version": "1.0.46",
+  "version": "1.0.47",
   "description": "A free, open-source tabbed SSH and terminal client with a session manager.",
   "main": "dist/main/main.js",
   "license": "SEE LICENSE IN LICENSE",
@@ -123,6 +123,13 @@
     "kdbxweb": "^2.1.1",
     "node-pty": "^1.1.0",
     "openpgp": "^6.3.3",
+    "prosemirror-commands": "^1.7.3",
+    "prosemirror-history": "^1.5.3",
+    "prosemirror-keymap": "^1.2.3",
+    "prosemirror-model": "^1.26.0",
+    "prosemirror-state": "^1.4.4",
+    "prosemirror-transform": "^1.13.1",
+    "prosemirror-view": "^1.45.0",
     "serialport": "^13.0.0",
     "ssh2": "^1.17.0",
     "zmodem.js": "^0.1.10"

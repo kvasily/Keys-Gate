@@ -1,8 +1,9 @@
-// Turns exported notes into the files of a zip: a text file for each note, a folder for each
-// folder, and for a folder that stays locked one web page that asks for its password
+// Turns exported notes into the files of a zip: a text file for each note (a web page
+// for one with formatting, notePage.ts), a folder for each folder, and for a folder that stays locked one web page that asks for its password
 // (lockedNotesPage.ts). Electron-free, so testable.
 import type { ExportItem } from './notesStore';
 import { lockedNotesPage } from './lockedNotesPage';
+import { notePage } from './notePage';
 import { writeZip, type ZipEntry } from './zipWriter';
 
 /** Titles that already end like a text file keep their ending ("site.yml"). */
@@ -34,6 +35,8 @@ export function notesZip(items: ExportItem[], tr: (text: string) => string, lang
         const path = `${unique(base, '')}/`;
         entries.push({ path, data: Buffer.alloc(0), modified: now });
         add(item.children, path);
+      } else if (item.type === 'note' && item.format) {
+        entries.push({ path: unique(base, '.html'), data: Buffer.from(notePage({ title: item.name, text: item.text, format: item.format }, lang), 'utf8'), modified: item.updated || now });
       } else if (item.type === 'note') {
         const ext = TEXT_FILE.exec(base)?.[0] ?? '';
         entries.push({ path: unique(ext ? base.slice(0, -ext.length) : base, ext || '.txt'), data: Buffer.from(item.text, 'utf8'), modified: item.updated || now });

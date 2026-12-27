@@ -2,6 +2,7 @@
 // notes.json, and the code to open it: the reader types the folder's password and the page shows
 // the notes, in any current browser and without a network. Nothing in it is readable before that
 // except the folder's name. Folders inside that have their own password ask for it in turn.
+import { NOTE_LOOK, NOTE_PAGE_CSS, noteHtml } from '../shared/noteFormat';
 import { isBox, type SealedBox } from './notesStore';
 
 /**
@@ -102,7 +103,9 @@ function show(nodes, into) {
       copy.addEventListener('click', function () {
         navigator.clipboard.writeText(n.text).then(function () { copy.textContent = words.copied; setTimeout(function () { copy.textContent = words.copy; }, 1500); });
       });
-      inside.append(copy, el('pre', '', n.text));
+      var body = el(n.format ? 'div' : 'pre', n.format ? 'rich' : '', n.text);
+      if (n.format) try { body.innerHTML = noteHtml(n.text, n.format, noteLook, false); } catch (e) { /* the plain text stays */ }
+      inside.append(copy, body);
       if (nodes.length === 1) d.open = true;
     }
     into.append(d);
@@ -133,7 +136,10 @@ summary { padding: 8px 12px; cursor: pointer; overflow-wrap: anywhere; }
 pre { font: 13px/1.5 Consolas, "DejaVu Sans Mono", Menlo, monospace; white-space: pre-wrap; overflow-wrap: anywhere; margin: 10px 0 0; }
 `;
 
-const escapeHtml = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+/** Draws formatted notes, with the same code as exported pages and the clipboard. */
+const RICH_JS = `var noteLook = ${JSON.stringify(NOTE_LOOK)}, noteHtml = ${noteHtml.toString()};\n`;
+
+export const escapeHtml = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 
 const DATA_TAG = '<script type="application/json" id="box">';
 
@@ -183,13 +189,13 @@ export function lockedNotesPage(folder: LockedNotes, tr: (text: string) => strin
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${name}</title>
-<style>${CSS}</style>
+<style>${CSS}${NOTE_PAGE_CSS}</style>
 </head>
 <body>
 <h1>${name}</h1>
 <main id="notes"></main>
 ${DATA_TAG}${data}</script>
-<script>${UNLOCK_JS}${PAGE_JS}</script>
+<script>${UNLOCK_JS}${RICH_JS}${PAGE_JS}</script>
 </body>
 </html>
 `;

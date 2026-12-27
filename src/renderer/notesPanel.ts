@@ -9,7 +9,7 @@
 import type { NoteView } from '../shared/extensionApi';
 import {
   NOTES_ROOT_ID, addNote, addNoteFolder, appendToNote, emptyNotes, exportLocks, filterNotes, findNote, moveNoteNode, nodeName, notePath,
-  notesFolderLink, openProtectedFolders, removeNoteNode, renameNoteNode, setNoteKind, setNoteReadOnly, setNoteText,
+  notesFolderLink, openProtectedFolders, removeNoteNode, renameNoteNode, setNoteContent, setNoteKind, setNoteReadOnly, setNoteText,
   splitNoteKind, topmostNotes, type ExportChoices, type ExportLock, type Note, type NoteFolder, type NoteNode, type NotesTree,
 } from '../shared/notes';
 import { whenUnlocked } from './appLock';
@@ -17,7 +17,10 @@ import { confirmDialog, modal, textDialog, withDialogsIn } from './dialogs';
 import { h, icon, uid } from './dom';
 import type { ExtensionManager } from './extensionHost';
 import { tr } from './localize';
-import { NoteSearch } from './noteSearch';
+import { cleanLink } from '../shared/noteFormat';
+import { RichNote } from './noteRich';
+import { NoteSearch, PlainText } from './noteSearch';
+import { NoteToolbar } from './noteToolbar';
 import { NotesWindow } from './notesWindow';
 import { vaultAssist } from './vaultAssist';
 
@@ -26,7 +29,12 @@ const SHOWN_KEY = 'notes-shown';
 const SPLIT_KEY = 'notes-split';
 /** '0' when notes are hidden from screen sharing. Otherwise (the default) they are part of the main window. */
 const SHARED_KEY = 'notes-in-screen-sharing';
+/** '0' when the formatting buttons are put away. */
+const TOOLBAR_KEY = 'notes-formatting';
 const SAVE_DELAY = 500;
+/** Longer notes (a whole show tech, a log) stay plain: the formatting editor would be slow with them. */
+const MAX_RICH_TEXT = 300_000;
+const MAX_RICH_LINES = 5000;
 
 export interface NotesDeps {
   extensions: ExtensionManager;
@@ -63,6 +71,9 @@ export class NotesPanel {
   private readonly tabs = new Map<string, NoteTabHandle>();
   /** The search box of each open note. */
   private readonly searches = new Map<string, NoteSearch>();
+  /** The editor of each open note that has formatting, or had some since it was opened. */
+  private readonly rich = new Map<string, RichNote>();
+  private readonly toolbars = new Map<string, NoteToolbar>();
   private readonly collapsed = new Set<string>();
   private filter = '';
   private saveTimer: ReturnType<typeof setTimeout> | undefined;
@@ -216,6 +227,7 @@ export class NotesPanel {
     if (!this.window.isOpen) return;
     (this.window.document?.activeElement as HTMLElement | null)?.blur?.(); // a title being typed is taken on blur
     this.parked = [...this.tabs.keys()];
+    for (const id of this.parked) this.dropEditor(id);
     this.tabs.clear();
     this.aside.append(this.pane); // not shown there without the with-notes class
     for (const el of this.pane.querySelectorAll('[data-tip]')) { el.setAttribute('title', el.getAttribute('data-tip')!); el.removeAttribute('data-tip'); }
@@ -575,7 +587,7 @@ export class NotesPanel {
 
   private duplicate(note: Note): void {
     const parent = findNote(this.tree.root, note.id)?.parent?.id ?? NOTES_ROOT_ID;
-    const copy = addNote(this.tree, parent, { id: uid('n'), title: `${note.title} ${tr('(copy)')}`, text: note.text, kind: note.kind });
+    const copy = addNote(this.tree, parent, { id: uid('n'), title: `${note.title} ${tr('(copy)')}`, text: note.text, ...(note.format && { format: structuredClone(note.format) }), kind: note.kind });
     this.render();
     this.select(copy.id);
     this.changed();
@@ -809,7 +821,7 @@ export class NotesPanel {
         h('div', { class: 'dlg-body' },
           h('p', {}, 'Some of these notes are protected by a folder password.'),
           h('p', { class: 'muted small' }, 'Keep it locked: the notes go into the zip as a web page that asks for the folder’s password. It opens in any current browser, without Key’s Gate or the internet.'),
-          h('p', { class: 'muted small' }, 'Export unlocked: the notes go into the zip as plain text that anyone with the file can read.'),
+          h('p', { class: 'muted small' }, 'Export unlocked: the notes go into the zip as text files and web pages that anyone with the file can read.'),
           h('form', { class: 'form-grid', onsubmit: (e: Event) => { e.preventDefault(); ok(); } },
             ...rows.flatMap((r) => [r.row, r.passwordRow]), h('button', { type: 'submit', hidden: true })),
           errorEl),
@@ -902,7 +914,7 @@ export class NotesPanel {
     if (!this.shared) this.window.open(this.pane, false);
     this.tabs.set(id, this.shared ? this.deps.openTab(id, hit.node.title) : this.window.openTab(id, hit.node.title));
     if (isNew) this.renderEditors(id);
-    if (focus) this.nextFrame(() => (this.tabs.get(id)?.body.querySelector('textarea') as HTMLTextAreaElement | null)?.focus());
+    if (focus) this.nextFrame(() => { const rich = this.rich.get(id); if (rich) rich.focus(); else this.tabs.get(id)?.body.querySelector('textarea')?.focus(); });
   }
 
   /** Goes to the search box of an open note. */
@@ -925,7 +937,52 @@ export class NotesPanel {
   tabClosed(id: string): void {
     this.tabs.delete(id);
     this.searches.delete(id);
+    this.dropEditor(id);
     if (this.openId === id) this.openId = null;
+  }
+
+  private dropEditor(id: string): void {
+    this.rich.get(id)?.destroy();
+    this.rich.delete(id);
+    this.toolbars.get(id)?.dispose();
+    this.toolbars.delete(id);
+  }
+
+  /** The formatting editor of an open note. A plain note gets one, with the same place in the text. */
+  private formatted(id: string): RichNote | null {
+    const open = this.rich.get(id);
+    if (open) return open;
+    const note = findNote(this.tree.root, id)?.node;
+    const plain = this.tabs.get(id)?.body.querySelector<HTMLTextAreaElement>('textarea.ne-text');
+    if (note?.type !== 'note' || note.readOnly || !plain) return null;
+    if (note.text.includes('\r')) setNoteText(this.tree, id, plain.value);
+    if (note.text.length > MAX_RICH_TEXT || note.text.split('\n').length > MAX_RICH_LINES) { this.status('This note is too long for formatting. Split it into smaller notes first.'); return null; }
+    this.rich.set(id, this.newRich(note));
+    this.renderEditors(id);
+    const rich = this.rich.get(id)!;
+    rich.select(plain.selectionStart, plain.selectionEnd);
+    return rich;
+  }
+
+  private newRich(note: Note, before?: RichNote): RichNote {
+    return new RichNote({ text: note.text, format: note.format }, !!note.readOnly, {
+      changed: ({ text, format }) => { if (setNoteContent(this.tree, note.id, text, format)) this.changed(); },
+      moved: () => this.toolbars.get(note.id)?.show(this.rich.get(note.id) ?? null),
+      askLink: () => void this.askLink(note.id),
+    }, before);
+  }
+
+  /** Asks for the address of a link at the cursor or on the selected text. */
+  private async askLink(id: string): Promise<void> {
+    const at = this.formatted(id)?.linkAt();
+    if (!at) return;
+    const typed = await this.asking(() => textDialog('Link', 'Web address', at.url));
+    const rich = this.rich.get(id);
+    if (typed === null || !rich) { rich?.focus(); return; }
+    const url = typed.trim() ? cleanLink(typed) : null;
+    if (typed.trim() && !url) this.status('That is not a web address. Use one like https://example.com.');
+    else if (url || at.url) rich.setLink(at.from, at.to, url);
+    rich.focus();
   }
 
   /** What an extension sees of a note. */
@@ -967,21 +1024,23 @@ export class NotesPanel {
     title.addEventListener('change', () => { if (title.value.trim()) { renameNoteNode(this.tree, note.id, title.value); tab.setTitle(note.title); this.render(); this.changed(); } });
     title.addEventListener('keydown', (e) => { if (e.key === 'Enter') title.blur(); });
 
-    const text = h('textarea', { class: 'ne-text', spellcheck: 'false', wrap: 'off', 'aria-label': 'Note text', 'data-no-i18n': true, readonly: !!note.readOnly });
-    text.value = note.text;
-    text.addEventListener('input', () => { if (setNoteText(this.tree, note.id, text.value)) this.changed(); });
-    text.addEventListener('keydown', (e) => {
-      // Tab types a tab (configs and playbooks are indented); Esc leaves the box.
-      if (e.key === 'Tab' && !e.ctrlKey && !note.readOnly) { e.preventDefault(); text.setRangeText('  ', text.selectionStart, text.selectionEnd, 'end'); text.dispatchEvent(new Event('input')); }
-    });
-
-    const search = new NoteSearch(text, this.searches.get(note.id));
+    const before = this.rich.get(note.id);
+    const old = tab.body.querySelector<HTMLElement>('.ne-text, .ne-rich');
+    const scrollTop = old?.scrollTop ?? 0;
+    const rich = note.format || before ? this.newRich(note, before) : null;
+    this.dropEditor(note.id);
+    if (rich) this.rich.set(note.id, rich);
+    const plain = rich ? null : this.plainEditor(note);
+    const search = new NoteSearch(rich ?? plain!, this.searches.get(note.id));
     this.searches.set(note.id, search);
+
+    const toolbar = note.readOnly ? null : new NoteToolbar((fn) => { const ed = this.formatted(note.id); if (ed) { fn(ed); ed.focus(); } }, () => void this.askLink(note.id));
+    if (toolbar) { this.toolbars.set(note.id, toolbar); toolbar.el.hidden = localStorage.getItem(TOOLBAR_KEY) === '0'; }
 
     // The kind: plain, or one an extension offers.
     const offered = this.deps.extensions.noteKinds();
     const kindSel = h('select', { class: 'ne-kind', 'aria-label': 'Kind of note', title: 'Link this note to an extension to get its buttons, such as running it on the device in front', disabled: !!note.readOnly },
-      h('option', { value: '' }, 'Plain note'),
+      h('option', { value: '' }, 'No extension'),
       ...offered.map((k) => h('option', { value: k.key }, `${tr(k.kind.label)} (${k.extensionName})`)));
     const kind = splitNoteKind(note.kind);
     const current = offered.find((k) => k.key === note.kind);
@@ -1016,17 +1075,47 @@ export class NotesPanel {
     }
 
     // Keep the place in the text when the editor is redrawn (read-only switched, kind changed).
-    const old = tab.body.querySelector<HTMLTextAreaElement>('.ne-text');
-    if (old) { const { scrollTop, selectionStart, selectionEnd } = old; this.nextFrame(() => { text.scrollTop = scrollTop; text.setSelectionRange(selectionStart, selectionEnd); }); }
+    if (plain && old instanceof HTMLTextAreaElement) { const { selectionStart, selectionEnd } = old; this.nextFrame(() => plain.el.setSelectionRange(selectionStart, selectionEnd)); }
+    if (old) this.nextFrame(() => { (rich ?? plain!).el.scrollTop = scrollTop; });
     tab.body.replaceChildren(
       h('div', { class: 'ne-head' },
         title,
         this.readOnlyButton(note, 'ne-ro'),
+        toolbar ? this.toolbarButton() : '',
         kindSel,
         search.bar),
-      actions.children.length || info.childNodes.length ? h('div', { class: 'ne-tools' }, actions, current ? this.targetLine() : '', info.childNodes.length ? info : '') : '',
+      toolbar?.el ?? '',
+      actions.children.length || info.childNodes.length ? h('div', { class: 'ne-tools' }, actions, current ? this.targetLine() : '', current && rich ? h('div', { class: 'muted small' }, 'Only the text of the note is sent: no formatting, list numbers or bullets.') : '', info.childNodes.length ? info : '') : '',
       note.readOnly ? h('div', { class: 'ne-ro-note small' }, icon('noEdit'), h('span', {}, 'Read-only. Click the pencil to edit.')) : '',
-      search.view);
+      rich?.el ?? plain!.view);
+    rich?.start();
+    toolbar?.show(rich);
+  }
+
+  /** The text box of a note without formatting. */
+  private plainEditor(note: Note): PlainText {
+    const text = h('textarea', { class: 'ne-text', spellcheck: 'false', wrap: 'off', 'aria-label': 'Note text', 'data-no-i18n': true, readonly: !!note.readOnly });
+    text.value = note.text;
+    text.addEventListener('input', () => { if (setNoteText(this.tree, note.id, text.value)) this.changed(); });
+    text.addEventListener('keydown', (e) => {
+      if (note.readOnly) return;
+      // Tab types a tab (configs and playbooks are indented); Esc leaves the box.
+      if (e.key === 'Tab' && !e.ctrlKey) { e.preventDefault(); text.setRangeText('  ', text.selectionStart, text.selectionEnd, 'end'); text.dispatchEvent(new Event('input')); }
+      if (!(e.ctrlKey || e.metaKey) || e.shiftKey || e.altKey) return;
+      const key = e.key.toLowerCase();
+      if (key === 'k') { e.preventDefault(); void this.askLink(note.id); }
+      if (key === 'b' || key === 'i' || key === 'u') { e.preventDefault(); const ed = this.formatted(note.id); ed?.toggle(key); ed?.focus(); }
+    });
+    return new PlainText(text);
+  }
+
+  /** Shows the formatting buttons or puts them away, in every open note. */
+  private toolbarButton(): HTMLButtonElement {
+    const shown = localStorage.getItem(TOOLBAR_KEY) !== '0';
+    return h('button', {
+      class: `icon-btn ne-format${shown ? ' on' : ''}`, type: 'button', 'aria-pressed': String(shown), title: 'Show or hide the formatting buttons',
+      onclick: () => { localStorage.setItem(TOOLBAR_KEY, shown ? '0' : '1'); this.renderEditors(); },
+    }, icon('format'));
   }
 
   /** Says which terminal the buttons send to; kept up to date as tabs change. */

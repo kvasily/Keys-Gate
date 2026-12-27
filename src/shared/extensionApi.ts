@@ -93,7 +93,7 @@ export interface NoteView {
   readonly id: string;
   /** User data: never translate it. */
   readonly title: string;
-  /** The text now (it may have changed since the action started). */
+  /** The text now (it may have changed since the action started), without the note's formatting. */
   readonly text: string;
   /** Set by the user so nothing changes the note: setText refuses while it is. */
   readonly readOnly: boolean;
