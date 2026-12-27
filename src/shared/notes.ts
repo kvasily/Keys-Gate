@@ -202,6 +202,46 @@ export function openProtectedFolders(folder: NoteFolder): NoteFolder[] {
   return folder.children.flatMap((c) => (c.type === 'folder' ? [...(c.protected && !c.sealed ? [c] : []), ...openProtectedFolders(c)] : []));
 }
 
+/** For an export: the password of each folder to export unlocked, by folder id. Other folders stay locked. */
+export type ExportChoices = Record<string, string>;
+
+/** The ids that aren't inside another one of them, in tree order. Unknown ids are left out. */
+export function topmostNotes(root: NoteFolder, ids: Iterable<string>): string[] {
+  const wanted = new Set(ids);
+  const walk = (f: NoteFolder): string[] => f.children.flatMap((c) => (wanted.has(c.id) ? [c.id] : c.type === 'folder' ? walk(c) : []));
+  return walk(root);
+}
+
+/** A folder whose password protects something in an export. */
+export interface ExportLock {
+  folder: NoteFolder;
+  /** The lock around it in the same export: while that one stays locked, so does this. */
+  inside: string | null;
+}
+
+/** The folders with a password that an export of `ids` has to ask about, outer ones first. */
+export function exportLocks(root: NoteFolder, ids: Iterable<string>): ExportLock[] {
+  const out = new Map<string, ExportLock>();
+  const add = (folder: NoteFolder, inside: string | null) => {
+    const known = out.get(folder.id);
+    if (!known) out.set(folder.id, { folder, inside });
+    else if (inside === null) known.inside = null;
+  };
+  const within = (n: NoteNode, inside: string | null) => {
+    if (n.type !== 'folder') return;
+    if (n.protected) add(n, inside);
+    for (const c of n.children) within(c, n.protected ? n.id : inside);
+  };
+  for (const id of topmostNotes(root, ids)) {
+    const node = findNote(root, id)!.node;
+    const guard = node.type === 'folder' && node.protected ? undefined
+      : notePath(root, id).map((f) => findNote(root, f)!.node as NoteFolder).filter((f) => f.protected).pop();
+    if (guard) add(guard, null);
+    within(node, guard?.id ?? null);
+  }
+  return [...out.values()];
+}
+
 /** Splits "<extension>/<kind>". */
 export function splitNoteKind(kind: string | undefined): { extension: string; kind: string } | null {
   const m = /^([a-z0-9][a-z0-9-]*)\/([A-Za-z0-9._-]+)$/.exec(kind ?? '');

@@ -8,9 +8,9 @@
 // own that screen captures leave out (notesWindow.ts), and the main window shows nothing of them.
 import type { NoteView } from '../shared/extensionApi';
 import {
-  NOTES_ROOT_ID, addNote, addNoteFolder, appendToNote, emptyNotes, filterNotes, findNote, moveNoteNode, notePath,
+  NOTES_ROOT_ID, addNote, addNoteFolder, appendToNote, emptyNotes, exportLocks, filterNotes, findNote, moveNoteNode, nodeName, notePath,
   notesFolderLink, openProtectedFolders, removeNoteNode, renameNoteNode, setNoteKind, setNoteReadOnly, setNoteText,
-  splitNoteKind, type Note, type NoteFolder, type NoteNode, type NotesTree,
+  splitNoteKind, topmostNotes, type ExportChoices, type ExportLock, type Note, type NoteFolder, type NoteNode, type NotesTree,
 } from '../shared/notes';
 import { whenUnlocked } from './appLock';
 import { confirmDialog, modal, textDialog, withDialogsIn } from './dialogs';
@@ -53,6 +53,10 @@ export interface NoteTabHandle {
 export class NotesPanel {
   private tree: NotesTree = emptyNotes();
   private selectedId: string | null = null;
+  /** Every selected row, `selectedId` among them: Ctrl or Shift and a click select several to export. */
+  private selection = new Set<string>();
+  /** Where a Shift range starts. */
+  private anchorId: string | null = null;
   /** The note whose tab was in front last: Copy to Notes adds to it. */
   private openId: string | null = null;
   /** Notes open in tabs. */
@@ -90,7 +94,7 @@ export class NotesPanel {
     filterInput.addEventListener('input', () => { this.filter = filterInput.value; this.render(); });
     this.lockAllBtn = h('button', { class: 'icon-btn', title: 'Lock every notes folder that has a password', hidden: true, onclick: () => void this.lockAll() }, icon('lock'));
     this.shareBtn = h('button', { class: 'icon-btn nt-share', title: 'Screen sharing can see your notes. Click to hide them from it.', onclick: () => this.setShared(false) }, icon('eye'));
-    this.list = h('ul', { id: 'notes-tree', role: 'tree', tabindex: 0, 'aria-label': 'Notes' });
+    this.list = h('ul', { id: 'notes-tree', role: 'tree', 'aria-multiselectable': 'true', tabindex: 0, 'aria-label': 'Notes' });
     this.pane = h('section', { id: 'notes-pane', 'aria-label': 'Notes' },
       h('div', { class: 'pane-header' },
         h('span', {}, 'Notes'),
@@ -295,7 +299,7 @@ export class NotesPanel {
   /** Takes a new tree from main (after unlocking or locking), keeping what is open where it still exists. */
   private replaceTree(tree: NotesTree): void {
     this.tree = tree;
-    if (this.selectedId && !findNote(tree.root, this.selectedId)) this.selectedId = null;
+    if (this.selectedId && !findNote(tree.root, this.selectedId)) this.selectedId = [...this.selection].find((id) => findNote(tree.root, id)) ?? null;
     this.render();
     this.renderEditors(); // closes the tabs of notes that went away (their folder locked)
   }
@@ -310,8 +314,39 @@ export class NotesPanel {
   }
 
   private select(id: string | null): void {
+    this.selection = new Set(id ? [id] : []);
+    this.anchorId = id;
+    this.focusRow(id);
+  }
+
+  /** Ctrl+click: adds a row to the selection, or takes it out. */
+  private toggleSelected(id: string): void {
+    this.anchorId = id;
+    if (!this.selection.delete(id)) { this.selection.add(id); this.focusRow(id); return; }
+    this.focusRow([...this.selection].pop() ?? null);
+  }
+
+  /** Shift+click: selects the rows from the last one clicked to this one. */
+  private selectRange(id: string): void {
+    const ids = this.rowIds();
+    const from = ids.indexOf(this.anchorId ?? '');
+    if (from < 0) { this.select(id); return; }
+    const to = ids.indexOf(id);
+    this.selection = new Set(ids.slice(Math.min(from, to), Math.max(from, to) + 1));
+    this.focusRow(id);
+  }
+
+  private rowIds(): string[] {
+    return [...this.list.querySelectorAll<HTMLElement>('.node-row')].map((r) => r.dataset.id!);
+  }
+
+  private focusRow(id: string | null): void {
     this.selectedId = id;
-    for (const row of this.list.querySelectorAll<HTMLElement>('.node-row')) row.classList.toggle('selected', row.dataset.id === id);
+    for (const row of this.list.querySelectorAll<HTMLElement>('.node-row')) {
+      const on = this.selection.has(row.dataset.id!);
+      row.classList.toggle('selected', on);
+      row.setAttribute('aria-selected', String(on));
+    }
     const row = id ? this.list.querySelector<HTMLElement>(`.node-row[data-id="${CSS.escape(id)}"]`) : null;
     row?.scrollIntoView({ block: 'nearest' });
   }
@@ -325,7 +360,11 @@ export class NotesPanel {
       return;
     }
     for (const child of root.children) this.list.append(this.renderNode(child, 0));
-    this.select(this.selectedId);
+    // Rows that went out of sight (deleted, filtered, folded away) must not be exported unnoticed.
+    const shown = this.selection.size > 1 ? this.rowIds().filter((id) => this.selection.has(id)) : [];
+    if (shown.length < 2) { this.select(shown[0] ?? this.selectedId); return; }
+    this.selection = new Set(shown);
+    this.focusRow(this.selection.has(this.selectedId ?? '') ? this.selectedId : shown[0]);
   }
 
   private renderNode(node: NoteNode, depth: number): HTMLLIElement {
@@ -355,14 +394,22 @@ export class NotesPanel {
     }
 
     row.addEventListener('click', (e) => {
+      if (e.shiftKey) { this.selectRange(node.id); return; }
+      if (e.ctrlKey || e.metaKey) { this.toggleSelected(node.id); return; }
       this.select(node.id);
       if (isFolder && node.sealed) void this.unlock(node.id);
       else if (isFolder && (e.target as HTMLElement).classList.contains('twisty')) this.toggleFolder(node.id);
       else if (!isFolder) this.openNote(node.id, false);
     });
-    row.addEventListener('dblclick', () => (isFolder ? (node.sealed ? undefined : this.toggleFolder(node.id)) : this.openNote(node.id, true)));
-    row.addEventListener('contextmenu', (e) => { e.preventDefault(); e.stopPropagation(); this.select(node.id); this.showMenu(e, node); });
-    row.addEventListener('dragstart', (e) => { e.dataTransfer!.setData('application/x-kg-note', node.id); e.dataTransfer!.effectAllowed = 'move'; if (!isFolder && this.shared) this.deps.dragNote(node.id); });
+    row.addEventListener('dblclick', (e) => (e.shiftKey || e.ctrlKey || e.metaKey ? undefined : isFolder ? (node.sealed ? undefined : this.toggleFolder(node.id)) : this.openNote(node.id, true)));
+    row.addEventListener('contextmenu', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      if (e.shiftKey) this.selectRange(node.id);
+      else if (!this.selection.has(node.id)) this.select(node.id);
+      this.showMenu(e, node);
+    });
+    row.addEventListener('dragstart', (e) => { this.select(node.id); e.dataTransfer!.setData('application/x-kg-note', node.id); e.dataTransfer!.effectAllowed = 'move'; if (!isFolder && this.shared) this.deps.dragNote(node.id); });
     row.addEventListener('dragend', () => this.deps.dragNote(null));
     if (isFolder && !node.sealed) {
       row.addEventListener('dragover', (e) => { e.preventDefault(); row.classList.add('drop-target'); });
@@ -409,6 +456,16 @@ export class NotesPanel {
     const rows = [...this.list.querySelectorAll<HTMLElement>('.node-row')];
     const idx = rows.findIndex((r) => r.dataset.id === this.selectedId);
     const hit = this.selectedId ? findNote(this.tree.root, this.selectedId) : null;
+    if (this.selection.size > 1 && ['Enter', 'F2', 'Delete'].includes(e.key)) {
+      this.status('Several notes are selected. Click one first.');
+      e.preventDefault();
+      return;
+    }
+    if (e.shiftKey && (e.key === 'ArrowDown' || e.key === 'ArrowUp') && rows.length) {
+      this.selectRange(rows[Math.max(0, Math.min(rows.length - 1, idx + (e.key === 'ArrowDown' ? 1 : -1)))].dataset.id!);
+      e.preventDefault();
+      return;
+    }
     switch (e.key) {
       case 'ArrowDown': this.select(rows[Math.min(rows.length - 1, idx + 1)]?.dataset.id ?? null); break;
       case 'ArrowUp': this.select(rows[Math.max(0, idx - 1)]?.dataset.id ?? null); break;
@@ -431,7 +488,11 @@ export class NotesPanel {
     const item = (label: string, fn: () => void, cls = '') => h('button', { class: cls, onclick: () => { menu.hidden = true; fn(); } }, label);
     const isRoot = node.id === NOTES_ROOT_ID;
     let items: (HTMLElement | null)[];
-    if (node.type === 'note') {
+    const exportItem = () => item('Export as Zip...', () => void this.exportZip([node.id]));
+    if (this.selection.size > 1 && this.selection.has(node.id)) {
+      const ids = [...this.selection];
+      items = [item(tr('Export {n} Selected Items as Zip...').replace('{n}', String(ids.length)), () => void this.exportZip(ids))];
+    } else if (node.type === 'note') {
       const folderId = findNote(this.tree.root, node.id)?.parent?.id ?? NOTES_ROOT_ID;
       items = [
         item('Open', () => this.openNote(node.id, true)),
@@ -440,6 +501,7 @@ export class NotesPanel {
         h('hr'),
         item('Rename...', () => void this.rename(node.id)),
         item('Duplicate', () => this.duplicate(node)),
+        exportItem(),
         item('Delete', () => void this.remove(node.id), 'danger'),
         h('hr'),
         item('New Note...', () => void this.newNote(folderId)),
@@ -448,6 +510,7 @@ export class NotesPanel {
       items = [
         item('Unlock...', () => void this.unlock(node.id)),
         h('hr'),
+        exportItem(),
         item('Rename...', () => void this.rename(node.id)),
         item('Delete', () => void this.remove(node.id), 'danger'),
       ];
@@ -461,6 +524,7 @@ export class NotesPanel {
           : item('Lock with a Password...', () => void this.protect(node.id)),
         isRoot || !node.protected ? null : item('Remove Password...', () => void this.unprotect(node.id)),
         isRoot ? null : h('hr'),
+        isRoot ? null : exportItem(),
         isRoot ? null : item('Rename...', () => void this.rename(node.id)),
         isRoot ? null : item('Delete', () => void this.remove(node.id), 'danger'),
       ];
@@ -500,8 +564,8 @@ export class NotesPanel {
     try {
       const f = addNoteFolder(this.tree, parentId, uid('nf'), name);
       this.collapsed.delete(parentId);
-      this.selectedId = f.id;
       this.render();
+      this.select(f.id);
       this.changed();
     } catch (e) {
       this.status((e as Error).message);
@@ -511,8 +575,8 @@ export class NotesPanel {
   private duplicate(note: Note): void {
     const parent = findNote(this.tree.root, note.id)?.parent?.id ?? NOTES_ROOT_ID;
     const copy = addNote(this.tree, parent, { id: uid('n'), title: `${note.title} ${tr('(copy)')}`, text: note.text, kind: note.kind });
-    this.selectedId = copy.id;
     this.render();
+    this.select(copy.id);
     this.changed();
   }
 
@@ -539,7 +603,7 @@ export class NotesPanel {
       : 'Delete this note? This cannot be undone.';
     if (!(await this.asking(() => confirmDialog('Delete', msg, 'Delete', true)))) return;
     removeNoteNode(this.tree, id);
-    if (this.selectedId === id) this.selectedId = null;
+    if (this.selectedId === id) this.select(null);
     this.render();
     this.renderEditors();
     this.changed();
@@ -674,6 +738,85 @@ export class NotesPanel {
     await this.flush();
     const r = await api.notesLock(this.tree);
     if (r.ok) this.replaceTree(r.value);
+  }
+
+  // ---------- export ----------
+
+  /** Saves notes and folders as a zip. Asks first what to do with folders that have a password. */
+  private async exportZip(ids: string[]): Promise<void> {
+    const top = topmostNotes(this.tree.root, ids);
+    // The system's save window shows in screen sharing, so hidden notes don't give it a title.
+    const name = top.length === 1 && this.shared ? nodeName(findNote(this.tree.root, top[0])!.node) : null;
+    const locks = exportLocks(this.tree.root, top);
+    let choices: ExportChoices = {};
+    let error: { text: string; folderId?: string } | null = null;
+    for (;;) {
+      if (locks.length) {
+        const picked = await this.askExport(locks, choices, error);
+        if (!picked) return;
+        choices = picked;
+      }
+      await this.flush();
+      const r = await api.notesExport(this.tree, top, choices, name);
+      if (r.ok) {
+        if (r.path) this.status(tr('Notes exported to {path}').replace('{path}', () => r.path!));
+        return;
+      }
+      const text = r.waitMs ? tr('Too many wrong tries. Wait {n} seconds.').replace('{n}', String(Math.ceil(r.waitMs / 1000))) : tr(r.error);
+      if (!r.folderId) { this.status(`${tr('Notes were not exported:')} ${text}`); return; }
+      error = { text, folderId: r.folderId };
+    }
+  }
+
+  /** For each folder with a password: keep it locked in the zip, or give the password to export it unlocked. */
+  private askExport(locks: ExportLock[], before: ExportChoices, error: { text: string; folderId?: string } | null): Promise<ExportChoices | null> {
+    return this.asking(() => modal<ExportChoices | null>((done) => {
+      const errorEl = h('div', { class: 'field-error', role: 'alert' }, error?.text ?? '');
+      const rows = locks.map(({ folder, inside }) => {
+        const mode = h('select', { 'aria-label': tr('How to export {name}').replace('{name}', () => folder.name) },
+          h('option', { value: 'locked' }, 'Keep it locked'), h('option', { value: 'open' }, 'Export unlocked'));
+        mode.value = folder.id in before ? 'open' : 'locked';
+        const input = h('input', { type: 'password', autocomplete: 'off', autofocus: error?.folderId === folder.id });
+        input.value = before[folder.id] ?? '';
+        const va = vaultAssist(input, { kind: 'existing', title: () => `Key’s Gate notes folder ${folder.name}`, link: () => notesFolderLink(folder.id), source: () => `${tr('Notes folder')} “${folder.name}”` });
+        const passwordRow = h('div', { class: 'row' }, h('label', {}, 'Password'), va.el);
+        const row = h('div', { class: 'row' }, h('label', { 'data-no-i18n': true }, folder.name), mode);
+        return { id: folder.id, inside, mode, input, row, passwordRow };
+      });
+      const isOpen = (id: string): boolean => {
+        const r = rows.find((x) => x.id === id)!;
+        return r.mode.value === 'open' && (r.inside === null || isOpen(r.inside));
+      };
+      const sync = () => {
+        for (const r of rows) {
+          // A folder inside one that stays locked is locked in with it.
+          const free = r.inside === null || isOpen(r.inside);
+          r.mode.disabled = !free;
+          r.passwordRow.hidden = !isOpen(r.id);
+        }
+      };
+      for (const r of rows) r.mode.addEventListener('change', () => { sync(); if (isOpen(r.id)) r.input.focus(); });
+      sync();
+      const ok = () => {
+        const open = rows.filter((r) => isOpen(r.id));
+        const missing = open.find((r) => !r.input.value);
+        if (missing) { errorEl.textContent = tr('Type the password of each folder you export unlocked.'); missing.input.focus(); return; }
+        done(Object.fromEntries(open.map((r) => [r.id, r.input.value])));
+      };
+      return [
+        h('div', { class: 'dlg-title' }, 'Export Notes'),
+        h('div', { class: 'dlg-body' },
+          h('p', {}, 'Some of these notes are protected by a folder password.'),
+          h('p', { class: 'muted small' }, 'Keep it locked: the notes go into the zip as a web page that asks for the folder’s password. It opens in any current browser, without Key’s Gate or the internet.'),
+          h('p', { class: 'muted small' }, 'Export unlocked: the notes go into the zip as plain text that anyone with the file can read.'),
+          h('form', { class: 'form-grid', onsubmit: (e: Event) => { e.preventDefault(); ok(); } },
+            ...rows.flatMap((r) => [r.row, r.passwordRow]), h('button', { type: 'submit', hidden: true })),
+          errorEl),
+        h('div', { class: 'dlg-foot' },
+          h('button', { class: 'btn', onclick: () => done(null) }, 'Cancel'),
+          h('button', { class: 'btn primary', onclick: ok }, 'Export...')),
+      ];
+    }, null));
   }
 
   // ---------- the editor ----------
