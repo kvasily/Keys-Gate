@@ -2,7 +2,7 @@
 // notes.json, and the code to open it: the reader types the folder's password and the page shows
 // the notes, in any current browser and without a network. Nothing in it is readable before that
 // except the folder's name. Folders inside that have their own password ask for it in turn.
-import type { SealedBox } from './notesStore';
+import { isBox, type SealedBox } from './notesStore';
 
 /**
  * Opens a box in the browser: scrypt (RFC 7914, r=8 p=1; browsers have PBKDF2 but not scrypt),
@@ -135,7 +135,32 @@ pre { font: 13px/1.5 Consolas, "DejaVu Sans Mono", Menlo, monospace; white-space
 
 const escapeHtml = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 
-export function lockedNotesPage(folderName: string, box: SealedBox, tr: (text: string) => string, lang: string): string {
+const DATA_TAG = '<script type="application/json" id="box">';
+
+export interface LockedNotes {
+  /** The folder's name and, so that its password can be found in the vault, its id. */
+  name: string;
+  id?: string;
+  box: SealedBox;
+}
+
+/** The locked folder in a page made here, or null for any other page. */
+export function readLockedNotesPage(html: string): LockedNotes | null {
+  const from = html.indexOf(DATA_TAG);
+  const to = from < 0 ? -1 : html.indexOf('</script>', from);
+  if (to < 0) return null;
+  try {
+    const o = JSON.parse(html.slice(from + DATA_TAG.length, to)) as Record<string, unknown> | null;
+    if (!o || !isBox(o.box)) return null;
+    const out: LockedNotes = { name: typeof o.name === 'string' ? o.name.slice(0, 200) : '', box: o.box };
+    if (typeof o.id === 'string' && /^[\w-]{1,80}$/.test(o.id)) out.id = o.id;
+    return out;
+  } catch {
+    return null;
+  }
+}
+
+export function lockedNotesPage(folder: LockedNotes, tr: (text: string) => string, lang: string): string {
   const words = {
     ask: tr('These notes are locked. Type the password of this folder to read them.'),
     password: tr('Password'),
@@ -148,8 +173,8 @@ export function lockedNotesPage(folderName: string, box: SealedBox, tr: (text: s
     copied: tr('Copied'),
     old: tr('This browser can’t open locked notes. Try a current version of Chrome, Edge, Firefox or Safari.'),
   };
-  const data = JSON.stringify({ box, words }).replace(/</g, '\\u003c'); // can't end the script element
-  const name = escapeHtml(folderName);
+  const data = JSON.stringify({ name: folder.name, id: folder.id, box: folder.box, words }).replace(/</g, '\\u003c'); // can't end the script element
+  const name = escapeHtml(folder.name);
   // The policy keeps the page from loading or sending anything, whatever a note contains.
   return `<!DOCTYPE html>
 <html lang="${lang}">
@@ -163,7 +188,7 @@ export function lockedNotesPage(folderName: string, box: SealedBox, tr: (text: s
 <body>
 <h1>${name}</h1>
 <main id="notes"></main>
-<script type="application/json" id="box">${data}</script>
+${DATA_TAG}${data}</script>
 <script>${UNLOCK_JS}${PAGE_JS}</script>
 </body>
 </html>

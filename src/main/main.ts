@@ -1,6 +1,6 @@
 import { app, autoUpdater, BrowserWindow, clipboard, dialog, ipcMain, Menu, net, powerMonitor, protocol, safeStorage, shell, type MenuItemConstructorOptions, type WebContents } from 'electron';
 import { randomUUID } from 'node:crypto';
-import { existsSync, mkdirSync, readdirSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs';
+import { statSync, existsSync, mkdirSync, readdirSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs';
 import { basename, dirname, isAbsolute, join, resolve } from 'node:path';
 import type { MenuAction } from '../shared/api';
 import type { GenerateKeyRequest, HostKeyDecision, SessionConfig, SessionTree } from '../shared/types';
@@ -45,7 +45,9 @@ import { ScriptRun } from './scriptRunner';
 import { sshCatalog } from './sshCatalog';
 import { LockPassword } from './lockPassword';
 import { notesZip, safeFileName } from './notesExport';
-import { NotesStore } from './notesStore';
+import { readNotesFile, type ImportedNotes } from './notesImport';
+import { NotesStore, lockedItems } from './notesStore';
+import { MAX_UNPACKED } from './zipReader';
 import { attachNotesWindow, focusedAppWindow, mainWindow, notesWindowFocused, notesWindowOptions, registerNotesWindowIpc, setQuitting } from './notesWindow';
 import type { ExportChoices, NotesTree } from '../shared/notes';
 import { checkForUpdates, installerUpdateChoice, type ExtensionStepResult, type UpdateOffer } from './updater';
@@ -656,6 +658,31 @@ function registerIpc(): void {
       return { ok: false, error: (err as Error).message };
     }
   });
+  let importing: ImportedNotes | null = null;
+  ipcMain.handle('notes:import-open', () => wrap(async () => {
+    importing = null;
+    const lang = uiLanguage();
+    const opts = {
+      title: translate(lang, 'Import Notes'), defaultPath: downloadDir(), properties: ['openFile'] as 'openFile'[],
+      filters: [{ name: translate(lang, 'Exported notes'), extensions: ['zip', 'html'] }, { name: translate(lang, 'All files'), extensions: ['*'] }],
+    };
+    const win = focusedAppWindow();
+    const path = (await (win ? dialog.showOpenDialog(win, opts) : dialog.showOpenDialog(opts))).filePaths[0];
+    if (!path) return null;
+    if (statSync(path).size > MAX_UNPACKED) throw new Error('That file is too large to import.');
+    importing = readNotesFile(basename(path), readFileSync(path));
+    return { file: basename(path), locked: lockedItems(importing.items).map(({ name, id }) => ({ name, id })), skipped: importing.skipped };
+  }));
+  ipcMain.handle('notes:import', (_e, tree: NotesTree, folderId: string, passwords: (string | null)[]) => {
+    try {
+      if (!importing) throw new Error('Choose the file again.');
+      const r = notes.importItems(tree, folderId, importing.items, passwords, translate(uiLanguage(), '(imported)'));
+      if (r.ok) importing = null;
+      return r;
+    } catch (err) {
+      return { ok: false, error: (err as Error).message };
+    }
+  });
   ipcMain.handle('lock:verify', (_e, password: string) => lockPassword.verify(password, vault.hasMaster ? (p) => vault.verify(p) : undefined));
   ipcMain.handle('print:text', (e, title: string, pages: string[]) => wrap(() => printText(BrowserWindow.fromWebContents(e.sender), title, pages)));
   ipcMain.handle('pkcs11:list', (_e, library: string, token: string) => wrap(() => {
@@ -1038,7 +1065,7 @@ async function startTransfer(owner: WebContents, id: string, action: TransferAct
 }
 
 /** Menu commands that act on the notes window while it has the focus. */
-const NOTES_WINDOW_ACTIONS = new Set<MenuAction>(['toggle-notes', 'new-note', 'notes-sharing', 'copy', 'paste', 'select-all', 'find', 'close-tab', 'lock-app']);
+const NOTES_WINDOW_ACTIONS = new Set<MenuAction>(['toggle-notes', 'new-note', 'notes-sharing', 'import-notes', 'copy', 'paste', 'select-all', 'find', 'close-tab', 'lock-app']);
 
 function buildMenu(): void {
   const actions = new WeakMap<object, MenuAction>();
@@ -1063,6 +1090,7 @@ function buildMenu(): void {
         { label: 'Session Manager', accelerator: 'Alt+M', click: act('toggle-session-manager') },
         { label: 'Notes', accelerator: 'Alt+N', click: act('toggle-notes') },
         { label: 'New Note', click: act('new-note') },
+        { label: 'Import Notes...', click: act('import-notes') },
         { label: 'Show or Hide Notes in Screen Sharing', click: act('notes-sharing') },
         { label: 'New Session...', click: act('new-session') },
         { label: 'New Local Shell', accelerator: 'CmdOrCtrl+Shift+L', click: act('new-local-shell') },

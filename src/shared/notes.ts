@@ -248,7 +248,8 @@ export function splitNoteKind(kind: string | undefined): { extension: string; ki
   return m ? { extension: m[1], kind: m[2] } : null;
 }
 
-const MAX_TEXT = 1024 * 1024;
+/** A note's longest text, in characters. */
+export const MAX_NOTE_TEXT = 1024 * 1024;
 
 /** Checks a notes tree read from disk or sent by the window; anything malformed is dropped. */
 export function parseNotes(raw: unknown): NotesTree {
@@ -276,7 +277,7 @@ export function parseNotes(raw: unknown): NotesTree {
     if (o.type !== 'note') return null;
     const nid = id(o.id);
     if (!nid) return null;
-    const n: Note = { type: 'note', id: nid, title: String(o.title ?? '').slice(0, 200) || 'Untitled', text: String(o.text ?? '').slice(0, MAX_TEXT), updated: Number(o.updated) || 0 };
+    const n: Note = { type: 'note', id: nid, title: String(o.title ?? '').slice(0, 200) || 'Untitled', text: String(o.text ?? '').slice(0, MAX_NOTE_TEXT), updated: Number(o.updated) || 0 };
     if (o.readOnly === true) n.readOnly = true;
     if (typeof o.kind === 'string' && splitNoteKind(o.kind)) n.kind = o.kind;
     return n;
